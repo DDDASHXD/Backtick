@@ -29,7 +29,7 @@ export const NotificationsLink = ({
         className={cn(
           "relative flex items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground",
           compact
-            ? "ml-auto size-11 justify-center"
+            ? "size-11 justify-center"
             : "gap-2.5 px-3 py-2 text-[13px] leading-4 aria-[current=page]:font-medium"
         )}
       />

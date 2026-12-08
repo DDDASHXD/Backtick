@@ -179,18 +179,6 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
             standalone && "max-md:order-last max-md:px-3 max-md:py-2"
           )}
         >
-          <Button
-            ref={navigationButton}
-            variant="ghost"
-            size="lg"
-            className="h-11 rounded-full"
-            aria-expanded={mobileOpen}
-            aria-controls={navigationId}
-            onClick={() => setMobileOpen((open) => !open)}
-          >
-            <HugeiconsIcon icon={mobileOpen ? Cancel01Icon : Menu01Icon} aria-hidden="true" />
-            Navigation
-          </Button>
           <NotificationsLink
             unread={unreadNotifications}
             active={pathname === "/notifications"}
@@ -198,6 +186,18 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
             onNavigate={closeNavigation}
           />
           <CommandPaletteButton compact className="size-11 rounded-full" />
+          <Button
+            ref={navigationButton}
+            variant="ghost"
+            size="lg"
+            className="ms-auto h-11 rounded-full"
+            aria-expanded={mobileOpen}
+            aria-controls={navigationId}
+            onClick={() => setMobileOpen((open) => !open)}
+          >
+            Navigation
+            <HugeiconsIcon icon={mobileOpen ? Cancel01Icon : Menu01Icon} aria-hidden="true" />
+          </Button>
         </nav>
         <div
           data-nav-open={mobileOpen}
