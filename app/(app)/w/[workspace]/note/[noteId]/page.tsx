@@ -10,11 +10,13 @@ import { restoreNote } from "@/lib/server/mutations"
 
 const NotePage = async ({
   params,
+  searchParams,
 }: {
   params: Promise<{ workspace: string; noteId: string }>
+  searchParams: Promise<{ draft?: string | string[] }>
 }) => {
-  const { workspace, noteId } = await params
-  const loaded = await getNoteForUser(workspace, noteId)
+  const [{ workspace, noteId }, { draft }] = await Promise.all([params, searchParams])
+  const loaded = await getNoteForUser(workspace, noteId, draft === "quick")
   if (!loaded) notFound()
   const viewer = { id: loaded.user.id }
   const membership = { role: loaded.workspace.role }
@@ -55,6 +57,7 @@ const NotePage = async ({
             workspace={loaded.workspace}
             folders={loaded.folders}
             folderId={loaded.note.folderId}
+            quickNote={loaded.note.quick}
             leaf={loaded.note.title || "Untitled"}
           />
           <h1 className="workspace-title mt-3 wrap-anywhere">{loaded.note.title}</h1>
@@ -72,6 +75,7 @@ const NotePage = async ({
       key={loaded.note.id}
       noteId={loaded.note.id}
       initialTitle={loaded.note.title}
+      initialAutoTitle={loaded.note.autoTitle}
       initialContent={loaded.note.content}
       initialTags={loaded.note.tags}
       initialRevision={loaded.note.revision}
@@ -87,6 +91,7 @@ const NotePage = async ({
       publicationTopics={loaded.note.publicationTopics}
       folders={loaded.folders}
       folderId={loaded.note.folderId}
+      quickNote={loaded.note.quick}
       canManage={manageable}
       workspace={{ slug: loaded.workspace.slug, name: loaded.workspace.name }}
     />

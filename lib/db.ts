@@ -1,4 +1,5 @@
 import { MongoClient, ObjectId, type Collection, type Db } from "mongodb"
+import type { HackmdFolder } from "@/lib/hackmd-import"
 
 import type {
   Access,
@@ -63,6 +64,7 @@ export type FolderDoc = {
   createdAt: Date
   updatedAt: Date
   deletedAt: Date | null
+  hackmdImportId?: ObjectId
 }
 
 export type PublicationDoc = {
@@ -78,7 +80,9 @@ export type NoteDoc = {
   _id: ObjectId
   workspaceId: ObjectId
   folderId: ObjectId | null
+  quick?: boolean
   title: string
+  autoTitle?: boolean
   content: string
   tags: string[]
   createdBy: ObjectId
@@ -92,6 +96,7 @@ export type NoteDoc = {
   writePermission: Access
   commentsEnabled: boolean
   publication: PublicationDoc | null
+  hackmdImportId?: ObjectId
 }
 
 export type CommentDoc = {
@@ -145,6 +150,28 @@ export type UploadDoc = {
   createdAt: Date
 }
 
+export type HackmdImportDoc = {
+  _id: ObjectId
+  workspaceId: ObjectId
+  userId: ObjectId
+  sourceId: string
+  sourceKey: string
+  sourceAccountId: string
+  sourceName: string
+  memberRead: boolean
+  folders: HackmdFolder[]
+  notes: { id: string; folderId?: string | null }[]
+  processedFolders: number
+  processedNotes: number
+  addedFolders: number
+  addedNotes: number
+  unavailable: number
+  active: boolean
+  lease?: { id: ObjectId; expiresAt: Date }
+  createdAt: Date
+  expiresAt?: Date
+}
+
 const globalForMongo = globalThis as unknown as {
   mongo?: MongoClient
   mongoIndexes?: Promise<void>
@@ -188,6 +215,12 @@ const ensureIndexes = async (database: Db) => {
       }
     ),
     database.collection("notes").createIndex({ workspaceId: 1, folderId: 1 }),
+    database.collection("hackmd-imports").createIndex({ workspaceId: 1, userId: 1, active: 1 }),
+    database.collection("hackmd-imports").createIndex(
+      { workspaceId: 1, sourceKey: 1 },
+      { unique: true, partialFilterExpression: { active: true } }
+    ),
+    database.collection("hackmd-imports").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection("notes").createIndex(
       { shareSlug: 1 },
       {
@@ -239,6 +272,8 @@ export const folders = async () =>
   (await getDb()).collection<FolderDoc>("folders")
 
 export const notes = async () => (await getDb()).collection<NoteDoc>("notes")
+
+export const hackmdImports = async () => (await getDb()).collection<HackmdImportDoc>("hackmd-imports")
 
 export const comments = async () =>
   (await getDb()).collection<CommentDoc>("comments")
@@ -300,6 +335,7 @@ export const toNote = (note: NoteDoc, withContent: boolean): NoteRecord | NoteDo
     id: note._id.toString(),
     workspaceId: note.workspaceId.toString(),
     folderId: idString(note.folderId),
+    quick: note.quick === true,
     title: note.title,
     tags: note.tags ?? [],
     createdBy: note.createdBy.toString(),
@@ -320,7 +356,7 @@ export const toNote = (note: NoteDoc, withContent: boolean): NoteRecord | NoteDo
     publishedAt: iso(note.publication?.publishedAt ?? null),
   }
   if (!withContent) return record
-  return { ...record, content: note.content }
+  return { ...record, content: note.content, autoTitle: note.autoTitle === true }
 }
 
 export type Collections = {

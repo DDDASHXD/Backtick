@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import * as React from "react"
 import { toast } from "sonner"
 
+import { HackmdImportForm } from "@/components/hackmd-import-form"
 import { removeWorkspace, renameWorkspace } from "@/lib/server/mutations"
 import type { WorkspaceKind, WorkspaceRole } from "@/lib/types"
 import { SettingsPage, SettingsRow } from "@/components/settings-layout"
@@ -37,6 +38,8 @@ export const WorkspaceSettings = ({
   const [error, setError] = React.useState<string | null>(null)
   const [pending, setPending] = React.useState(false)
   const [confirmOpen, setConfirmOpen] = React.useState(false)
+  const [importOpen, setImportOpen] = React.useState(false)
+  const [importBusy, setImportBusy] = React.useState(false)
   const canRename = role === "owner" || role === "admin"
   const canDelete = kind === "team" && role === "owner"
 
@@ -108,6 +111,18 @@ export const WorkspaceSettings = ({
         </Button>
       </SettingsRow>
       <SettingsRow
+        title="Import from HackMD"
+        description="Add the folders and notes from a HackMD workspace without changing existing content."
+      >
+        {canRename ? (
+          <Button variant="outline" size="lg" onClick={() => setImportOpen(true)}>
+            Import or resume
+          </Button>
+        ) : (
+          <p className="text-sm text-muted-foreground">Only owners and admins can import into this workspace.</p>
+        )}
+      </SettingsRow>
+      <SettingsRow
         title="Delete workspace"
         description={canDelete ? `Permanently deletes every note, folder, and invite in ${name}.` : undefined}
       >
@@ -123,6 +138,31 @@ export const WorkspaceSettings = ({
           </p>
         )}
       </SettingsRow>
+      {canRename ? (
+        <Dialog open={importOpen} onOpenChange={(open) => {
+          if (importBusy) return
+          setImportOpen(open)
+          if (!open) router.refresh()
+        }}>
+          <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg" showCloseButton={!importBusy}>
+            <DialogHeader className="pr-8">
+              <DialogTitle>Import from HackMD</DialogTitle>
+              <DialogDescription>Add folders and notes to {name}, or resume a pending import.</DialogDescription>
+            </DialogHeader>
+            {importOpen ? (
+              <HackmdImportForm
+                slug={slug}
+                workspaceName={name}
+                onBusyChange={setImportBusy}
+                onClose={() => {
+                  setImportOpen(false)
+                  router.refresh()
+                }}
+              />
+            ) : null}
+          </DialogContent>
+        </Dialog>
+      ) : null}
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
           <DialogHeader>

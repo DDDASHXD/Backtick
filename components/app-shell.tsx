@@ -1,6 +1,11 @@
 "use client"
 
-import { Cancel01Icon, Menu01Icon } from "@hugeicons/core-free-icons"
+import {
+  Cancel01Icon,
+  Menu01Icon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+} from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { usePathname, useRouter } from "next/navigation"
 import * as React from "react"
@@ -8,11 +13,14 @@ import { toast } from "sonner"
 
 import { ActionHost, type ActionHostValue } from "@/components/action-host"
 import { CommandPaletteButton } from "@/components/command-palette"
+import { NewWorkspaceDialog } from "@/components/new-workspace-dialog"
 import { NotificationsLink } from "@/components/notifications-link"
 import { useNotificationCount } from "@/hooks/use-notification-count"
 import { canManageNote } from "@/lib/permissions"
+import { rememberSidebar } from "@/lib/sidebar-preference"
 import type { ShellData } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { rememberWorkspace } from "@/lib/workspace-preference"
 import { WorkspaceSidebar } from "@/components/workspace-sidebar"
 import { Button } from "@/components/ui/button"
 import {
@@ -24,31 +32,48 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { createWorkspace } from "@/lib/server/mutations"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 const standaloneQuery = "(display-mode: standalone), (display-mode: minimal-ui)"
+const desktopQuery = "(min-width: 48rem)"
 
 const getStandaloneMode = () =>
   window.matchMedia(standaloneQuery).matches ||
   (window.navigator as Navigator & { standalone?: boolean }).standalone === true
 
-const subscribeStandaloneMode = (onChange: () => void) => {
-  const media = window.matchMedia(standaloneQuery)
+const subscribeMedia = (query: string, onChange: () => void) => {
+  const media = window.matchMedia(query)
   media.addEventListener("change", onChange)
   return () => media.removeEventListener("change", onChange)
 }
 
-export const AppShell = ({ data, children }: { data: ShellData; children: React.ReactNode }) => {
+const subscribeStandaloneMode = (onChange: () => void) => subscribeMedia(standaloneQuery, onChange)
+const subscribeDesktop = (onChange: () => void) => subscribeMedia(desktopQuery, onChange)
+const getDesktop = () => window.matchMedia(desktopQuery).matches
+
+export const AppShell = ({
+  data,
+  initialSidebarCollapsed,
+  children,
+}: {
+  data: ShellData
+  initialSidebarCollapsed: boolean
+  children: React.ReactNode
+}) => {
   const pathname = usePathname()
   const router = useRouter()
   const standalone = React.useSyncExternalStore(subscribeStandaloneMode, getStandaloneMode, () => false)
+  const desktop = React.useSyncExternalStore(subscribeDesktop, getDesktop, () => false)
   const refreshInbox = React.useCallback(() => router.refresh(), [router])
   const unreadNotifications = useNotificationCount(data.user.id, pathname, refreshInbox)
   const parts = pathname.split("/").filter(Boolean)
-  const workspaceSlug = parts[0] === "w" && parts[1] ? parts[1] : data.personalSlug
+  const routeWorkspaceSlug = parts[0] === "w" ? parts[1] : undefined
+  const workspaceSlug = routeWorkspaceSlug ?? data.personalSlug
   const noteId = parts[2] === "note" ? (parts[3] ?? null) : null
   const tree = data.trees[workspaceSlug] ?? data.trees[data.personalSlug]
   const activeWorkspace = data.workspaces.find((workspace) => workspace.slug === workspaceSlug)
+  const visitedWorkspaceId = routeWorkspaceSlug ? activeWorkspace?.id : undefined
+  const userId = data.user.id
   const activeNote = noteId ? tree?.notes.find((note) => note.id === noteId) : undefined
   const openFolderId = parts[2] === "folder" ? parts.at(-1) : undefined
   const activeFolder = openFolderId
@@ -59,6 +84,8 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
   )
   const [workspaceOpen, setWorkspaceOpen] = React.useState(false)
   const [mobileOpen, setMobileOpen] = React.useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(initialSidebarCollapsed)
+  const sidebarToggleLabel = sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
   const navigationId = React.useId()
   const navigationButton = React.useRef<HTMLButtonElement>(null)
   const closeNavigation = React.useCallback(() => setMobileOpen(false), [])
@@ -66,12 +93,13 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
     closeNavigation()
     navigationButton.current?.focus()
   }
-  const [promptRequest, setPromptRequest] = React.useState<{
-    title: string
-    placeholder?: string
-    initialValue?: string
-    resolve: (value: string | null) => void
-  } | null>(null)
+  const promptInput = React.useRef<HTMLInputElement>(null)
+  const selectPromptValueOnFocus = React.useRef(false)
+  const [promptRequest, setPromptRequest] = React.useState<
+    (Parameters<ActionHostValue["ui"]["prompt"]>[0] & {
+      resolve: (value: string | null) => void
+    }) | null
+  >(null)
   const [confirmRequest, setConfirmRequest] = React.useState<{
     title: string
     message: string
@@ -81,13 +109,14 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
   const [promptValue, setPromptValue] = React.useState("")
 
   React.useEffect(() => {
+    if (visitedWorkspaceId) rememberWorkspace(userId, visitedWorkspaceId)
+  }, [userId, visitedWorkspaceId])
+
+  React.useEffect(() => {
     if (!mobileOpen) return
-    const desktop = window.matchMedia("(min-width: 48rem)")
-    const onResize = (event: MediaQueryListEvent) => {
-      if (event.matches) closeNavigation()
-    }
-    desktop.addEventListener("change", onResize)
-    return () => desktop.removeEventListener("change", onResize)
+    return subscribeDesktop(() => {
+      if (getDesktop()) closeNavigation()
+    })
   }, [closeNavigation, mobileOpen])
 
   const context = React.useMemo<ActionHostValue>(
@@ -96,6 +125,7 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
       folderId: activeFolder?.id ?? activeNote?.folderId ?? null,
       folderName: activeFolder?.name,
       noteId,
+      noteIsDraft: Boolean(noteId && !activeNote),
       noteInTrash: Boolean(activeNote?.deletedAt),
       canManageNote: mayManageNote,
       role: data.user.role,
@@ -107,6 +137,7 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
         },
         prompt: (request) =>
           new Promise((resolve) => {
+            selectPromptValueOnFocus.current = request.selectInitialValue === true
             setPromptValue(request.initialValue ?? "")
             setPromptRequest({ ...request, resolve })
           }),
@@ -140,6 +171,9 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
   const sidebar = (
     <React.Suspense fallback={null}>
       <WorkspaceSidebar
+        id={navigationId}
+        collapsed={sidebarCollapsed}
+        desktop={desktop}
         user={data.user}
         workspaces={data.workspaces}
         activeSlug={workspaceSlug}
@@ -202,19 +236,43 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
         <div
           data-nav-open={mobileOpen}
           className={cn(
-            "grid min-h-0 min-w-0 flex-1 max-md:@container-size/workspace motion-safe:max-md:transition-[grid-template-rows] motion-safe:max-md:duration-300 md:flex md:gap-2.5",
+            "relative grid min-h-0 min-w-0 flex-1 max-md:@container-size/workspace motion-safe:max-md:transition-[grid-template-rows] motion-safe:max-md:duration-300 md:flex md:gap-2.5",
             "[--nav-height:0%] data-[nav-open=true]:[--nav-height:calc(100%_-_clamp(4rem,15svh,8rem))]",
             standalone
               ? "grid-rows-[minmax(0,1fr)_var(--nav-height)]"
               : "grid-rows-[var(--nav-height)_minmax(0,1fr)]"
           )}
         >
+          <div className="workspace-navigation absolute start-0 top-2.5 z-10 hidden md:block">
+            <Tooltip>
+              <TooltipTrigger
+                type="button"
+                delay={350}
+                className="workspace-sidebar-icon-button"
+                aria-label={sidebarToggleLabel}
+                aria-expanded={!sidebarCollapsed}
+                aria-controls={navigationId}
+                onClick={() => {
+                  const collapsed = !sidebarCollapsed
+                  setSidebarCollapsed(collapsed)
+                  rememberSidebar(collapsed)
+                }}
+              >
+                <HugeiconsIcon
+                  icon={sidebarCollapsed ? PanelLeftOpenIcon : PanelLeftCloseIcon}
+                  aria-hidden="true"
+                  className="size-4 rtl:scale-x-[-1]"
+                />
+              </TooltipTrigger>
+              <TooltipContent side="inline-end">{sidebarToggleLabel}</TooltipContent>
+            </Tooltip>
+          </div>
           <aside
-            id={navigationId}
+            data-sidebar-collapsed={sidebarCollapsed}
             className={cn(
-              "min-h-0 shrink-0 max-md:overflow-y-auto max-md:overscroll-contain md:w-52 lg:w-56 xl:w-60",
+              "workspace-sidebar-panel min-h-0 shrink-0 max-md:overflow-y-auto max-md:overscroll-contain md:relative md:[--sidebar-expanded-width:13rem] lg:[--sidebar-expanded-width:14rem] xl:[--sidebar-expanded-width:15rem]",
               standalone && "max-md:row-start-2",
-              !mobileOpen && "hidden md:block"
+              !mobileOpen && "max-md:hidden"
             )}
           >
             {sidebar}
@@ -247,14 +305,7 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
           </div>
         </div>
       </div>
-      <Dialog open={workspaceOpen} onOpenChange={setWorkspaceOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>New workspace</DialogTitle>
-          </DialogHeader>
-          <WorkspaceCreateForm />
-        </DialogContent>
-      </Dialog>
+      <NewWorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
       <Dialog
         open={Boolean(promptRequest)}
         onOpenChange={(open) => {
@@ -264,7 +315,7 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
           }
         }}
       >
-        <DialogContent>
+        <DialogContent initialFocus={promptRequest?.selectInitialValue ? promptInput : undefined}>
           <DialogHeader>
             <DialogTitle>{promptRequest?.title}</DialogTitle>
           </DialogHeader>
@@ -277,9 +328,15 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
             }}
           >
             <Input
+              ref={promptInput}
               value={promptValue}
               aria-label={promptRequest?.placeholder ?? promptRequest?.title}
               placeholder={promptRequest?.placeholder}
+              onFocus={(event) => {
+                if (!selectPromptValueOnFocus.current) return
+                selectPromptValueOnFocus.current = false
+                event.currentTarget.select()
+              }}
               onChange={(event) => setPromptValue(event.target.value)}
             />
             <DialogFooter>
@@ -325,31 +382,5 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
         </DialogContent>
       </Dialog>
     </ActionHost>
-  )
-}
-
-const WorkspaceCreateForm = () => {
-  const [error, submit, pending] = React.useActionState(
-    async (_previous: string | null, formData: FormData) => {
-      const result = await createWorkspace(formData)
-      return result.error
-    },
-    null
-  )
-
-  return (
-    <form className="grid gap-3" action={submit}>
-      <Input name="name" aria-label="Workspace name" placeholder="Workspace name" required />
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-      <DialogFooter>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Creating…" : "Create"}
-        </Button>
-      </DialogFooter>
-    </form>
   )
 }

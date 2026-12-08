@@ -1,5 +1,10 @@
 import type { FolderRecord, NoteRecord } from "@/lib/types"
 
+export const quickNotesView = "quick-notes"
+
+export const quickNotesPath = (workspaceSlug: string) =>
+  `/w/${workspaceSlug}?view=${quickNotesView}`
+
 export const folderChain = (folders: FolderRecord[], folderId: string | null) => {
   const byId = new Map(folders.map((folder) => [folder.id, folder]))
   const chain: FolderRecord[] = []
@@ -23,7 +28,10 @@ export const publishedSite = (
   return null
 }
 
-export const notePublicPath = (folders: FolderRecord[], note: NoteRecord) => {
+export const notePublicPath = (
+  folders: FolderRecord[],
+  note: Pick<NoteRecord, "folderId" | "published" | "publicationSlug">
+) => {
   if (!note.published || !note.publicationSlug) return null
   const site = publishedSite(folders, note.folderId)
   if (!site?.siteSlug) return `/p/${note.publicationSlug}`

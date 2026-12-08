@@ -7,6 +7,7 @@ import {
   bookmarks,
   comments,
   folders,
+  hackmdImports,
   invalidateUserCount,
   invites,
   isRegistrationAllowed,
@@ -27,10 +28,14 @@ import {
   type UserDoc,
 } from "@/lib/db"
 import { inviteLink, sendInviteEmail } from "@/lib/mail"
+import { normalizeNoteTitle, noteTitleFromMarkdown } from "@/lib/note-title"
 import { hashPassword, verifyPassword } from "@/lib/password"
 import { canManageNote, canReadNote, canWriteNote, writeFitsRead } from "@/lib/permissions"
+import { parseQuickNoteDraft } from "@/lib/quick-note"
+import { newNoteDocument } from "@/lib/server/new-note"
 import { deliverNotification } from "@/lib/server/notifications"
 import { endSession, getCurrentUser, startSession } from "@/lib/server/session"
+import { homeWorkspaceSlug, personalWorkspaceSlug } from "@/lib/server/workspace-home"
 import {
   escapeRegex,
   isEmail,
@@ -39,6 +44,7 @@ import {
   slugify,
 } from "@/lib/slug"
 import type { Access, ShareView, WorkspaceRole } from "@/lib/types"
+import { isWorkspaceSlug, suggestWorkspaceSlug, type WorkspaceInviteDraft } from "@/lib/workspace-setup"
 
 export type Result<T extends object = Record<string, never>> =
   | ({ ok: true } & T)
@@ -62,7 +68,7 @@ const requireUser = async () => {
   return user
 }
 
-const loadMembership = async (user: UserDoc, slug: string) => {
+export const loadMembership = async (user: UserDoc, slug: string) => {
   const workspace = await (await workspaces()).findOne({ slug })
   if (!workspace) return null
   const membership = await (
@@ -83,7 +89,7 @@ const uniqueWorkspaceSlug = async (base: string) => {
   return slug
 }
 
-const uniqueFolderSlug = async (
+export const uniqueFolderSlug = async (
   workspaceId: ObjectId,
   parentId: ObjectId | null,
   base: string
@@ -232,21 +238,6 @@ const finishInvite = async (invite: ClaimedInvite) => {
   if (!updated.matchedCount) throw new Error("Invitation claim was lost.")
 }
 
-const personalSlug = async (userId: ObjectId) => {
-  const membership = await (
-    await memberships()
-  )
-    .find({ userId, role: "owner" })
-    .toArray()
-  const workspace = await (
-    await workspaces()
-  ).findOne({
-    _id: { $in: membership.map((item) => item.workspaceId) },
-    kind: "personal",
-  })
-  return workspace?.slug ?? null
-}
-
 export const setupAccount = async (name: string, email: string, password: string) => {
   if ((await (await users()).countDocuments()) > 0) {
     return fail("An admin already exists.")
@@ -275,7 +266,7 @@ export const login = async (email: string, password: string) => {
     return fail("Email or password is wrong.")
   }
   await startSession(user)
-  const slug = await personalSlug(user._id)
+  const slug = await homeWorkspaceSlug(user._id)
   refresh()
   return { ok: true as const, slug: slug ?? "" }
 }
@@ -354,34 +345,37 @@ export const updateProfile = async (input: {
   return { ok: true as const }
 }
 
-export const createTeam = async (name: string) => {
+export const createTeam = async (name: string, address = "", workspaceId = new ObjectId()) => {
   const user = await requireUser()
   if (!user) return fail("Sign in first.")
   const trimmed = name.trim()
   if (trimmed.length < 1 || trimmed.length > 80) return fail("Enter a workspace name.")
-  const slug = await uniqueWorkspaceSlug(trimmed)
-  const workspaceId = new ObjectId()
-  await (
-    await workspaces()
-  ).insertOne({
-    _id: workspaceId,
-    name: trimmed,
-    slug,
-    ownerId: user._id,
-    kind: "team",
-    createdAt: new Date(),
-  })
-  await (
-    await memberships()
-  ).insertOne({
-    _id: new ObjectId(),
-    workspaceId,
-    userId: user._id,
-    role: "owner",
-    createdAt: new Date(),
-  })
+  if (address && !isWorkspaceSlug(address)) return fail("Enter a valid workspace address.")
+  const collection = await workspaces()
+  const sameWorkspace = { _id: workspaceId, ownerId: user._id, kind: "team" as const }
+  let workspace = await collection.findOne(sameWorkspace)
+  let suffix = 1
+  const base = suggestWorkspaceSlug(trimmed)
+  while (!workspace) {
+    const tail = suffix === 1 ? "" : `-${suffix}`
+    const slug = address || `${base.slice(0, 60 - tail.length).replace(/-+$/, "")}${tail}`
+    const next = { ...sameWorkspace, name: trimmed, slug, createdAt: new Date() }
+    try {
+      await collection.insertOne(next)
+      workspace = next
+    } catch (error) {
+      if (!duplicate(error)) throw error
+      workspace = await collection.findOne(sameWorkspace)
+      if (!workspace && address) return fail(`The workspace address /w/${address} is already in use.`)
+      if (!workspace && await collection.findOne({ _id: workspaceId })) {
+        return fail("Could not create the workspace. Try again.")
+      }
+      suffix += 1
+    }
+  }
+  await addMember(workspaceId, user._id, "owner")
   refresh()
-  return { ok: true as const, slug }
+  return { ok: true as const, slug: workspace.slug, workspaceId }
 }
 
 export const renameTeam = async (slug: string, name: string) => {
@@ -405,6 +399,7 @@ export const deleteTeam = async (slug: string) => {
   if (loaded.workspace.kind === "personal") return fail("The personal workspace stays.")
   if (loaded.membership.role !== "owner") return fail("Only the owner can delete it.")
   const workspaceId = loaded.workspace._id
+  await (await hackmdImports()).deleteMany({ workspaceId })
   const noteIds = await (await notes())
     .find({ workspaceId })
     .project<{ _id: ObjectId }>({ _id: 1 })
@@ -418,30 +413,32 @@ export const deleteTeam = async (slug: string) => {
   await (await invites()).deleteMany({ workspaceId })
   await (await workspaces()).deleteOne({ _id: workspaceId })
   refresh()
-  return { ok: true as const, slug: (await personalSlug(user._id)) ?? "" }
+  return { ok: true as const, slug: (await personalWorkspaceSlug(user._id)) ?? "" }
 }
 
-const canInvite = (role: WorkspaceRole) => role === "owner" || role === "admin"
+export const canInvite = (role: WorkspaceRole) => role === "owner" || role === "admin"
 
-export const searchPeople = async (slug: string, query: string) => {
-  if (typeof slug !== "string" || typeof query !== "string") return []
+export const searchPeople = async (slug: string | null, query: string) => {
+  if ((slug !== null && typeof slug !== "string") || typeof query !== "string") return []
   const trimmed = query.trim()
   if (trimmed.length < 2 || trimmed.length > 254) return []
   const user = await requireUser()
   if (!user) return []
-  const loaded = await loadMembership(user, slug)
-  if (!loaded || !canInvite(loaded.membership.role)) return []
-
-  const memberIds = await (await memberships()).distinct("userId", {
-    workspaceId: loaded.workspace._id,
-  })
+  // A signed-in workspace creator is the only member until invitations are accepted.
+  let memberIds = [user._id]
+  if (slug !== null) {
+    const loaded = await loadMembership(user, slug)
+    if (!loaded || !canInvite(loaded.membership.role)) return []
+    memberIds = await (await memberships()).distinct("userId", {
+      workspaceId: loaded.workspace._id,
+    })
+  }
   const regex = new RegExp(escapeRegex(trimmed), "i")
   const found = await (await users())
-    .find({
-      _id: { $nin: memberIds },
-      disabled: { $ne: true },
-      $or: [{ name: regex }, { email: regex }],
-    })
+    .find(
+      { _id: { $nin: memberIds }, disabled: { $ne: true }, $or: [{ name: regex }, { email: regex }] },
+      { projection: { name: 1, email: 1 } },
+    )
     .sort({ name: 1, email: 1 })
     .limit(8)
     .toArray()
@@ -466,7 +463,7 @@ const addMember = async (
         _id: new ObjectId(),
         workspaceId,
         userId,
-        role: role === "owner" ? "admin" : role,
+        role,
         createdAt: new Date(),
       },
     },
@@ -589,6 +586,21 @@ export const inviteMember = async (
     workspace: loaded.workspace,
     recipientId: existing && (selectedUserId || !existing.emailUnverified) ? existing._id : undefined,
   })
+}
+
+export const sendWorkspaceInvites = async (slug: string, drafts: WorkspaceInviteDraft[]) => {
+  const failed: { email: string; error: string }[] = []
+  let linkOnly = 0
+  for (const { email, role, selectedUserId } of drafts) {
+    try {
+      const result = await inviteMember(slug, email, role, selectedUserId)
+      if (!result.ok) failed.push({ email, error: result.error })
+      else if (!result.emailed && !result.inApp) linkOnly += 1
+    } catch {
+      failed.push({ email, error: "Could not send this invitation." })
+    }
+  }
+  return { failed, linkOnly }
 }
 
 export const removeMember = async (slug: string, userId: string) => {
@@ -935,30 +947,17 @@ export const createNoteFor = async (slug: string, folderId: string | null) => {
     if (!folder) return fail("Folder not found.")
     parent = folder._id
   }
-  const now = new Date()
   const id = new ObjectId()
-  const note: NoteDoc = {
-    _id: id,
-    workspaceId: loaded.workspace._id,
-    folderId: parent,
-    title: "Untitled",
-    content: "",
-    tags: [],
-    createdBy: user._id,
-    createdAt: now,
-    updatedAt: now,
-    deletedAt: null,
-    revision: 1,
-    shareSlug: null,
-    shareView: "view",
-    readPermission: "owner",
-    writePermission: "owner",
-    commentsEnabled: false,
-    publication: null,
-  }
-  await (await notes()).insertOne(note)
+  await (await notes()).insertOne(newNoteDocument(id, loaded.workspace._id, user._id, parent))
   refresh()
   return { ok: true as const, id: id.toString() }
+}
+
+export const startQuickNoteFor = async (slug: string) => {
+  const user = await requireUser()
+  if (!user) return fail("Sign in first.")
+  if (!(await loadMembership(user, slug))) return fail("Workspace not found.")
+  return { ok: true as const, id: new ObjectId().toHexString() }
 }
 
 export const duplicateNoteFor = async (slug: string, noteId: string) => {
@@ -983,6 +982,7 @@ export const duplicateNoteFor = async (slug: string, noteId: string) => {
     ...note,
     _id: id,
     title: `Copy of ${note.title}`.slice(0, 200),
+    autoTitle: false,
     createdBy: user._id,
     createdAt: now,
     updatedAt: now,
@@ -1136,6 +1136,52 @@ const cleanTags = (tags: string[]) =>
     .slice(0, 20)
     .map((tag) => tag.slice(0, 40))
 
+export const createQuickNoteFor = async (user: UserDoc, noteId: string, input: unknown) => {
+  const id = oid(noteId)
+  const draft = parseQuickNoteDraft(input)
+  if (!id || !draft) {
+    return { ok: false as const, status: 400, error: "Enter a title or some Markdown." }
+  }
+  const loaded = await loadMembership(user, draft.workspace)
+  if (!loaded) return { ok: false as const, status: 404, error: "Workspace not found." }
+
+  const note = {
+    ...newNoteDocument(id, loaded.workspace._id, user._id, null),
+    quick: true,
+    autoTitle: draft.title === undefined,
+    title: draft.title === undefined
+      ? noteTitleFromMarkdown(draft.content)
+      : normalizeNoteTitle(draft.title),
+    content: draft.content,
+    tags: cleanTags(draft.tags),
+  }
+  try {
+    // Retrying the first save can match the original insert, but must never overwrite a note.
+    const saved = await (await notes()).findOneAndUpdate(
+      {
+        _id: id,
+        workspaceId: note.workspaceId,
+        createdBy: note.createdBy,
+        quick: true,
+        deletedAt: null,
+        revision: 1,
+        autoTitle: note.autoTitle,
+        title: note.title,
+        content: note.content,
+        tags: note.tags,
+      },
+      { $setOnInsert: note },
+      { upsert: true, returnDocument: "after" }
+    )
+    if (!saved) throw new Error("Quick note creation did not return a note.")
+    refresh()
+    return { ok: true as const, revision: saved.revision }
+  } catch (error) {
+    if (!duplicate(error)) throw error
+    return { ok: false as const, status: 409, error: "This note changed somewhere else." }
+  }
+}
+
 export const patchNoteFor = async (
   user: UserDoc,
   noteId: string,
@@ -1166,14 +1212,23 @@ export const patchNoteFor = async (
   }
   const $set: Partial<NoteDoc> = { updatedAt: new Date() }
   if (patch.title !== undefined) {
-    const title = patch.title.trim().slice(0, 200)
-    $set.title = title || "Untitled"
+    if (typeof patch.title !== "string") {
+      return { ok: false as const, status: 400, error: "Invalid title." }
+    }
+    $set.title = normalizeNoteTitle(patch.title)
+    $set.autoTitle = false
   }
   if (patch.content !== undefined) {
+    if (typeof patch.content !== "string") {
+      return { ok: false as const, status: 400, error: "Invalid content." }
+    }
     if (patch.content.length > 500_000) {
       return { ok: false as const, status: 400, error: "This note is too long." }
     }
     $set.content = patch.content
+    if (patch.title === undefined && note.autoTitle === true) {
+      $set.title = noteTitleFromMarkdown(patch.content)
+    }
   }
   if (patch.tags) $set.tags = cleanTags(patch.tags)
   if (patch.share) {
@@ -1273,6 +1328,8 @@ export const patchNoteFor = async (
     ok: true as const,
     revision: updated.revision,
     updatedAt: updated.updatedAt.toISOString(),
+    title: updated.title,
+    autoTitle: updated.autoTitle === true,
   }
 }
 
@@ -1444,7 +1501,7 @@ const acceptInviteFor = async (user: UserDoc, invite: InviteDoc) => {
   refresh()
   const slug = invite.workspaceId
     ? (await (await workspaces()).findOne({ _id: invite.workspaceId }))?.slug
-    : await personalSlug(user._id)
+    : await personalWorkspaceSlug(user._id)
   return { ok: true as const, slug: slug ?? "" }
 }
 

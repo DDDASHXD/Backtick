@@ -59,6 +59,10 @@ Passwords are `scrypt` strings: `scrypt$<salt>$<hash>`.
 
 Each new user gets a personal workspace they cannot delete. They can create team workspaces. Workspace roles are `owner`, `admin`, and `member`. App roles are `admin` and `member`.
 
+The New workspace dialog accepts an optional custom address (`/w/<slug>`) and pending member or admin invitations. Search for an existing account by name or email to send an in-app invite, or enter an email to invite by link. A blank address is generated from the name; an explicitly chosen address must be available. If SMTP isn't configured and an invite isn't sent in-app, copy its link from the Members page.
+
+The app remembers the last workspace visited in a cookie scoped to the account in that browser or installed web app. `/` and sign-in without a specific destination reopen it if the account is still a member; otherwise they use the personal workspace.
+
 Invites last 14 days.
 
 - An admin can create a user directly, create an account invite, or send an eligible existing account an invitation to accept the instance admin role.
@@ -66,6 +70,14 @@ Invites last 14 days.
 - The recipient must accept an invitation before access is granted. Signing in does not accept invitations automatically. In-app invitations are tied to the recipient account ID, including when opened through a copied link.
 - Email-only invites retain a shareable `/invite/[token]` link and are emailed when SMTP is configured. If an invited address doesn't have an account yet, its link can create one even when registration is closed. Existing email-link invitations remain usable.
 - The notifications inbox keeps read state and invitation history. Marking a notification read does not accept or decline it. The shell checks unread counts while visible, on focus, and after inbox actions.
+
+### Import from HackMD
+
+Open **New workspace > Import from HackMD**, or **Workspace settings > Import from HackMD** in an existing workspace. Enter a [HackMD API token](https://hackmd.io/settings#api) and choose a personal or team workspace. Importing into an existing workspace requires the owner or admin role.
+
+The importer copies nested and empty folders, note placement, raw Markdown, titles, and tags. Existing folders and notes are never matched by name or overwritten; importing the same source again skips items already copied. Imported notes are unpublished and private to the importer and workspace owners/admins unless member read access is explicitly enabled. Notes that HackMD no longer makes available are reported as skipped. HackMD-hosted images and note links remain in the Markdown as-is. Memberships, comments, and edit history are not copied.
+
+Progress is saved in batches. If the import is paused or hits HackMD's rate limit, the person who started it can reopen the destination workspace settings and resume with a token from the same HackMD account. Tokens are never stored. Ending an import keeps anything already added.
 
 ## Collections
 
@@ -81,9 +93,13 @@ Database name comes from `MONGODB_URI` (`whackmd` in the compose files). Indexes
 
 `memberships`: `workspaceId`, `userId` (unique together), `role`, `createdAt`.
 
+`hackmd-imports`: source and destination IDs, a folder and note inventory, progress counters, and a short processing lease. Pending jobs expire after 30 days of inactivity; imported content is retained.
+
 `folders`: `workspaceId`, `parentId` (null at the workspace root), `name`, `slug` (unique among living siblings), `siteSlug` (unique when it is a string), `siteIndexNoteId`, `publishedAt`, `createdAt`, `updatedAt`, `deletedAt`. Nesting is unlimited.
 
-`notes`: `workspaceId`, `folderId`, `title`, `content` (markdown string), `tags`, `createdBy`, `revision` (integer, starts at 1), `shareSlug` (unique when it is a string), `shareView` (`edit`, `view`, `book`, `slide`), `readPermission` and `writePermission` (`owner`, `workspace`, `link`), `commentsEnabled`, `publication` or null, timestamps, `deletedAt`.
+`notes`: `workspaceId`, `folderId`, `quick` (optional; true for quick notes), `title`, `autoTitle` (optional; true while the title follows the opening heading), `content` (markdown string), `tags`, `createdBy`, `revision` (integer, starts at 1), `shareSlug` (unique when it is a string), `shareView` (`edit`, `view`, `book`, `slide`), `readPermission` and `writePermission` (`owner`, `workspace`, `link`), `commentsEnabled`, `publication` or null, timestamps, `deletedAt`.
+
+Quick notes have no folder and appear in the workspace's Quick notes library instead of its root file list. Other library filters and note permissions still apply. Existing notes without a `quick` field remain regular notes.
 
 `publication`: `status` (`draft` or `published`), `description`, `coverPath`, `topics`, `slug`, `publishedAt`.
 
@@ -123,8 +139,8 @@ Comments require `commentsEnabled` and a signed-in user who can see the note, or
 | `/sign-in` | public | Email and password. Optional `next` path, only same-origin paths. |
 | `/register` | public when enabled | Create a member account. Supports the same optional `next` path as sign-in. |
 | `/invite/[token]` | public | Create an account or accept an invite. |
-| `/` | session | Redirects to the personal workspace. |
-| `/w/[workspace]` | member | Root folder. `?view=untagged`, `bookmarks`, `activity`, `trash`, or `tag` plus `?tag=`. |
+| `/` | session | Redirects to the last workspace visited, or the personal workspace if unavailable. |
+| `/w/[workspace]` | member | Root folder. `?view=quick-notes`, `untagged`, `bookmarks`, `activity`, `trash`, or `tag` plus `?tag=`. |
 | `/w/[workspace]/folder/[...path]` | member | Nested folder. `path` is folder ids from the root down. |
 | `/w/[workspace]/note/[noteId]` | member who can read | Editor, or a read-only preview. Trash notes offer restore. |
 | `/w/[workspace]/members` | member | Rename, invite, roles, pending invites, delete a team. |
@@ -135,17 +151,24 @@ Comments require `commentsEnabled` and a signed-in user who can see the note, or
 | `/p/[site]` | public | Published folder site, or a standalone published note. |
 | `/p/[site]/[...path]` | public | Nested folder listing or published page. |
 | `GET /api/notifications/unread` | session | Returns `{ unread }` for the signed-in account. |
+| `POST /api/notes/[noteId]` | workspace member | First save of a quick note. |
 | `PATCH /api/notes/[noteId]` | session | Note body, title, tags, share, publication. |
-| `POST /api/uploads` | session | Image upload, multipart `file` and `noteId`. |
+| `POST /api/uploads` | session | Image upload, multipart `file` and optional `noteId`. |
 | `GET /api/uploads/[id]` | public | The image bytes. |
 
 The signed-in shell is `app/(app)/layout.tsx`: workspace switcher, the Search launcher, new note, nested folders, untagged, bookmarks, activity, trash, tags, and the user menu. The launcher searches commands and workspace metadata already loaded in the shell. From two characters, it also uses `searchWorkspace` to match note bodies in the active workspace.
 
 Creating a note or folder happens in the folder that is open. Creating a note navigates to it. Wide screens open split view: CodeMirror 6 on the left (markdown language, autocomplete, indent, history) and a GFM preview on the right. Modes are split, editor, preview, book, and slides. Slides split the markdown on a line that is only `---`. Under 800px the first open is editor only.
 
+## POST `/api/notes/[noteId]`
+
+New quick notes open as unsaved drafts. The first save sends `{ workspace, content, title?, tags }`, where `workspace` is the slug. `content` or `title` must contain non-whitespace text. The response is `201` with `{ revision: 1 }`; later edits use PATCH.
+
 ## PATCH `/api/notes/[noteId]`
 
-JSON body. `revision` is required. Send at least one of `content`, `title`, `tags`, `share`, or `publication`. The update matches that revision and increments it. A mismatch is `409` with `{ error, revision }`. Success is `{ revision, updatedAt }`.
+JSON body. `revision` is required. Send at least one of `content`, `title`, `tags`, `share`, or `publication`. The update matches that revision and increments it. A mismatch is `409` with `{ error, revision }`. Success is `{ revision, updatedAt, title, autoTitle }`.
+
+New regular and quick notes derive their title from the first line when it is a Markdown heading (`#` through `######`, or a heading underlined with `=` or `-`). In automatic mode, a note without an opening heading is `Untitled`. Sending `title` explicitly makes the title manual, even if it matches the heading. Existing notes without `autoTitle` and duplicates keep their saved titles.
 
 ```json
 {
@@ -173,7 +196,7 @@ JSON body. `revision` is required. Send at least one of `content`, `title`, `tag
 
 Share slugs and public slugs are lowercase letters, numbers, dashes, and underscores, and do not start or end with a dash or underscore. An empty share slug clears the link. Content is limited to 500,000 characters. Titles are limited to 200. Images are PNG, JPEG, GIF, or WebP, up to 5 MB.
 
-The editor debounces a content/title/tags PATCH by about 700ms and also flushes on Cmd/Ctrl+S. Share and publish dialogs flush first, then PATCH with the new revision. The browser reloads after those dialogs save so the shell picks up the new slug.
+The editor debounces saves by about 700ms and also flushes on Cmd/Ctrl+S. It omits `title` while it follows the heading. Share and publish dialogs flush first, then PATCH with the new revision. The browser reloads after those dialogs save so the shell picks up the new slug.
 
 `lib/collab/provider.ts` exports `CollabProvider` with `connect`, `disconnect`, and `broadcastLocal`. `localCollabProvider` does nothing. The editor calls it. A future provider can broadcast the revision; the document stays a markdown string plus `revision`. Do not add a CRDT until that work starts.
 
@@ -207,6 +230,7 @@ Mutations that are forms or buttons live in `lib/server/mutations.ts` (`"use ser
 | `createFolder` / `renameFolder` / `deleteFolder` / `restoreFolder` | Nested folders. |
 | `publishFolder` / `unpublishFolder` | Folder site. Owners and workspace admins. |
 | `createNote` / `duplicateNote` / `deleteNote` / `restoreNote` | Notes. Duplicate clears share and publication. |
+| `startQuickNote` | Reserves an ID for an unsaved quick-note draft without writing to the database. |
 | `toggleBookmark` | Per user. |
 | `searchWorkspace` | Titles, tags, bodies, and folder names. |
 | `addComment` / `removeComment` | Discussion. Author or note manager can remove. |

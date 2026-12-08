@@ -18,13 +18,14 @@ import {
 } from "@/components/action-context-menu"
 import { FolderTrail } from "@/components/folder-trail"
 import { formatWhen } from "@/lib/format"
-import { folderChain } from "@/lib/paths"
+import { folderChain, quickNotesView } from "@/lib/paths"
 import { canManageNote } from "@/lib/permissions"
 import { publishFolder, unpublishFolder } from "@/lib/server/mutations"
 import type { FolderRecord, NoteRecord, WorkspaceSummary } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { createFileActions, folderActions, noteActions } from "@/lib/workspace-menu-actions"
 import { NewMenu } from "@/components/new-menu"
+import { QuickNoteButton } from "@/components/quick-note-button"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -65,6 +66,7 @@ export const FolderBrowser = ({
     folders.filter((folder) => !folder.deletedAt),
     folderId
   )
+  const inQuickNotes = view === quickNotesView
   const title =
     view === "trash"
       ? "Trash"
@@ -76,7 +78,9 @@ export const FolderBrowser = ({
             ? "Untagged"
             : view === "tag"
               ? tag || "Tag"
-              : (chain.at(-1)?.name ?? workspace.name)
+              : inQuickNotes
+                ? "Quick notes"
+                : (chain.at(-1)?.name ?? workspace.name)
 
   let shownFolders: FolderRecord[] = []
   let shownNotes: NoteRecord[] = []
@@ -94,9 +98,13 @@ export const FolderBrowser = ({
     shownNotes = notes.filter((note) => !note.deletedAt && note.tags.length === 0)
   } else if (view === "tag") {
     shownNotes = notes.filter((note) => !note.deletedAt && note.tags.includes(tag ?? ""))
+  } else if (inQuickNotes) {
+    shownNotes = notes
+      .filter((note) => !note.deletedAt && note.quick)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
   } else {
     shownFolders = folders.filter((folder) => !folder.deletedAt && folder.parentId === folderId)
-    shownNotes = notes.filter((note) => !note.deletedAt && note.folderId === folderId)
+    shownNotes = notes.filter((note) => !note.deletedAt && !note.quick && note.folderId === folderId)
   }
 
   const hrefFor = (id: string) => {
@@ -160,10 +168,11 @@ export const FolderBrowser = ({
             </ActionContextMenu>
           </div>
           {inFiles ? <NewMenu className="rounded-full px-3" /> : null}
+          {inQuickNotes ? <QuickNoteButton className="rounded-full px-3" /> : null}
         </header>
         {shownFolders.length === 0 && shownNotes.length === 0 ? (
           <p className="rounded-2xl bg-workspace-tile px-5 py-6 text-sm text-muted-foreground">
-            Nothing in here yet.
+            {inQuickNotes ? "No quick notes yet." : "Nothing in here yet."}
           </p>
         ) : (
           <div className="flex flex-col divide-y divide-border/70">

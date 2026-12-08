@@ -5,26 +5,29 @@ import {
   BreadcrumbItem,
   BreadcrumbList,
 } from "@/components/ui/breadcrumb"
-import { folderChain } from "@/lib/paths"
+import { folderChain, quickNotesPath } from "@/lib/paths"
 import type { FolderRecord } from "@/lib/types"
 
 export const FolderTrail = ({
   workspace,
   folders,
   folderId,
+  quickNote = false,
   leaf,
 }: {
   workspace: { slug: string; name: string }
   folders: FolderRecord[]
   folderId: string | null
+  quickNote?: boolean
   leaf?: string
 }) => {
   const chain = folderChain(folders.filter((folder) => !folder.deletedAt), folderId)
-  if (chain.length === 0 && !leaf) return null
+  if (chain.length === 0 && !quickNote && !leaf) return null
 
   const root = `/w/${workspace.slug}`
   const parts = [
     { href: root, label: workspace.name },
+    ...(quickNote ? [{ href: quickNotesPath(workspace.slug), label: "Quick notes" }] : []),
     ...chain.map((folder, index) => ({
       href: `${root}/folder/${chain.slice(0, index + 1).map(({ id }) => id).join("/")}`,
       label: folder.name,

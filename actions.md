@@ -52,7 +52,7 @@ type ActionContext = {
     closeCommandPalette: () => void
     openShortcuts: () => void
     openNewWorkspace: () => void
-    prompt: (request: { title: string; placeholder?: string; initialValue?: string }) => Promise<string | null>
+    prompt: (request: { title: string; placeholder?: string; initialValue?: string; selectInitialValue?: boolean }) => Promise<string | null>
     confirm: (request: { title: string; message: string; confirmLabel: string }) => Promise<boolean>
     toast: (message: string) => void
     navigate: (href: string) => void
@@ -101,6 +101,7 @@ Apple labels join Option, Shift, and Command with the key (`⌥⌘K`). Other pla
 | Chord | Id | Name | Notes |
 | --- | --- | --- | --- |
 | ⌥⌘N | `file.newNote` | New note | Creates a note in the open folder and opens it. |
+| | `file.newQuickNote` | New quick note | Opens an unsaved draft. It appears in Quick notes after you enter a title or Markdown. |
 | ⌥⇧⌘N | `file.newFolder` | New folder | Prompts for a name. |
 | | `file.renameFolder` | Rename folder | Uses the open folder, or pass its id and current name. |
 | | `file.deleteFolder` | Move folder to trash | Uses the open folder, or pass its id. Confirms before moving descendants to Trash. |
@@ -140,7 +141,7 @@ Apple labels join Option, Shift, and Command with the key (`⌥⌘K`). Other pla
 | | `workspace.members` | Workspace members | |
 | | `workspace.settings` | Workspace settings | |
 | | `workspace.openItem` | Open workspace item | Parameterized action used by workspace search results. |
-| | `workspace.bookmarks`, `workspace.activity`, `workspace.trash` | Open library view | Uses the current workspace. |
+| | `workspace.quick-notes`, `workspace.bookmarks`, `workspace.activity`, `workspace.trash` | Open library view | Uses the current workspace. |
 | | `account.settings` | Account settings | |
 | | `account.notifications` | Open notifications | |
 | | `account.admin` | Admin | Enabled for app admins. |

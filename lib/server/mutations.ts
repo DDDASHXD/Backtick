@@ -21,6 +21,7 @@ import {
   deleteTeam,
   duplicateNoteFor,
   inviteMember,
+  sendWorkspaceInvites,
   login,
   logout,
   publishFolderFor,
@@ -35,10 +36,12 @@ import {
   searchWorkspaceFor,
   setMemberRole,
   setupAccount,
+  startQuickNoteFor,
   toggleBookmarkFor,
   unpublishFolderFor,
   updateProfile,
 } from "@/lib/server/store"
+import { parseWorkspaceSetup, type WorkspaceSetup } from "@/lib/workspace-setup"
 import { markAllNotificationsReadFor, markNotificationReadFor } from "@/lib/server/notifications"
 import { safeNextPath } from "@/lib/slug"
 import type { WorkspaceRole } from "@/lib/types"
@@ -108,10 +111,14 @@ export const saveAccount = async (formData: FormData) =>
     nextPassword: String(formData.get("nextPassword") ?? ""),
   })
 
-export const createWorkspace = async (formData: FormData) => {
-  const result = await createTeam(String(formData.get("name") ?? ""))
+export const createWorkspace = async (input: WorkspaceSetup) => {
+  const parsed = parseWorkspaceSetup(input)
+  if (!parsed.setup) return { ok: false as const, error: parsed.error }
+  const { name, slug, invites } = parsed.setup
+  const result = await createTeam(name, slug)
   if (!result.ok) return result
-  redirect(`/w/${result.slug}`)
+  const invitations = await sendWorkspaceInvites(result.slug, invites)
+  return { ok: true as const, slug: result.slug, invitations }
 }
 
 export const renameWorkspace = async (slug: string, name: string) =>
@@ -139,7 +146,7 @@ export const changeWorkspaceRole = async (
   role: WorkspaceRole
 ) => setMemberRole(slug, userId, role)
 
-export const searchUsers = async (slug: string, query: string) => searchPeople(slug, query)
+export const searchUsers = async (slug: string | null, query: string) => searchPeople(slug, query)
 
 export const createFolder = async (
   slug: string,
@@ -168,6 +175,8 @@ export const unpublishFolder = async (slug: string, folderId: string) =>
 
 export const createNote = async (slug: string, folderId: string | null) =>
   createNoteFor(slug, folderId)
+
+export const startQuickNote = async (slug: string) => startQuickNoteFor(slug)
 
 export const duplicateNote = async (slug: string, noteId: string) =>
   duplicateNoteFor(slug, noteId)

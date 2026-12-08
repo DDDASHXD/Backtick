@@ -44,6 +44,7 @@ export type NoteRecord = {
   id: string
   workspaceId: string
   folderId: string | null
+  quick: boolean
   title: string
   tags: string[]
   createdBy: string
@@ -66,6 +67,7 @@ export type NoteRecord = {
 
 export type NoteDocument = NoteRecord & {
   content: string
+  autoTitle: boolean
 }
 
 export type CommentRecord = {

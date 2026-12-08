@@ -20,6 +20,7 @@ export type ActionContext = {
   folderId: string | null
   folderName?: string
   noteId: string | null
+  noteIsDraft?: boolean
   noteInTrash?: boolean
   canManageNote?: boolean
   role: "admin" | "member" | null
@@ -34,6 +35,7 @@ export type ActionContext = {
       title: string
       placeholder?: string
       initialValue?: string
+      selectInitialValue?: boolean
     }) => Promise<string | null>
     confirm: (request: {
       title: string

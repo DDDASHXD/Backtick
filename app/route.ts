@@ -1,5 +1,6 @@
-import { countUsers, memberships, workspaces } from "@/lib/db"
+import { countUsers } from "@/lib/db"
 import { getCurrentUser } from "@/lib/server/session"
+import { homeWorkspaceSlug } from "@/lib/server/workspace-home"
 
 // Home only redirects, so it doesn't need to start a Server Component render.
 const redirectTo = (location: string) =>
@@ -13,10 +14,6 @@ export const GET = async () => {
   const user = await getCurrentUser()
   if (!user) return redirectTo("/sign-in")
 
-  const owned = await (await memberships()).find({ userId: user._id, role: "owner" }).toArray()
-  const workspace = await (await workspaces()).findOne({
-    _id: { $in: owned.map((membership) => membership.workspaceId) },
-    kind: "personal",
-  })
-  return redirectTo(workspace ? `/w/${workspace.slug}` : "/sign-in")
+  const slug = await homeWorkspaceSlug(user._id)
+  return redirectTo(slug ? `/w/${slug}` : "/sign-in")
 }

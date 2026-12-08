@@ -44,6 +44,7 @@ const SharePage = async ({ params }: { params: Promise<{ slug: string }> }) => {
             key={shared.note.id}
             noteId={shared.note.id}
             initialTitle={shared.note.title}
+            initialAutoTitle={shared.note.autoTitle}
             initialContent={shared.note.content}
             initialTags={shared.note.tags}
             initialRevision={shared.note.revision}

@@ -22,6 +22,7 @@ import {
 } from "@/lib/db"
 import { inviteLink } from "@/lib/mail"
 import { canManageNote, canReadNote, canWriteNote } from "@/lib/permissions"
+import { newNoteDocument } from "@/lib/server/new-note"
 import { getCurrentUser } from "@/lib/server/session"
 import type {
   Access,
@@ -156,7 +157,7 @@ export const getShellData = cache(async (): Promise<ShellData | null> => {
   }
 })
 
-export const getNoteForUser = async (slug: string, noteId: string) => {
+export const getNoteForUser = async (slug: string, noteId: string, includeQuickDraft = false) => {
   const user = await getCurrentUser()
   const noteObjectId = oid(noteId)
   if (!user || !noteObjectId) return null
@@ -164,8 +165,13 @@ export const getNoteForUser = async (slug: string, noteId: string) => {
   if (!workspace) return null
   const membership = await membershipFor(user._id, workspace._id)
   if (!membership) return null
-  const note = await (await notes()).findOne({ _id: noteObjectId, workspaceId: workspace._id })
-  if (!note) return null
+  const saved = await (await notes()).findOne({ _id: noteObjectId, workspaceId: workspace._id })
+  if (!saved && !includeQuickDraft) return null
+  const note = saved ?? {
+    ...newNoteDocument(noteObjectId, workspace._id, user._id, null),
+    revision: 0,
+    quick: true,
+  }
   const record = toNote(note, true) as NoteDocument
   const allowed = canReadNote(
     { id: user._id.toString() },

@@ -6,6 +6,7 @@ import {
   history,
   historyKeymap,
   indentWithTab,
+  isolateHistory,
 } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
 import {
@@ -54,6 +55,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { tags as tokenTags } from "@lezer/highlight"
+import { useRouter } from "next/navigation"
 import { useTheme } from "next-themes"
 import * as React from "react"
 import { toast } from "sonner"
@@ -62,7 +64,9 @@ import { actions } from "@/lib/actions"
 import { editorShortcut } from "@/lib/actions/shortcuts"
 import { localCollabProvider } from "@/lib/collab/provider"
 import { registerNoteUi, setEditorBridge } from "@/lib/editor-bridge"
+import { noteTitleFromMarkdown, untitledNoteTitle } from "@/lib/note-title"
 import { notePublicPath } from "@/lib/paths"
+import { hasQuickNoteText } from "@/lib/quick-note"
 import { connectSplitScroll } from "@/lib/split-scroll"
 import type { Access, FolderRecord, ShareView } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -278,9 +282,12 @@ const overflowViews = [
   { action: actions.view.slide, mode: "slide", label: "Slides" },
 ] as const
 
+type NoteEdits = { content: string; title: string | undefined; tags: string[] }
+
 export const NoteEditor = ({
   noteId,
   initialTitle,
+  initialAutoTitle,
   initialContent,
   initialTags,
   initialRevision,
@@ -296,11 +303,13 @@ export const NoteEditor = ({
   publicationTopics,
   folders,
   folderId,
-  canManage,
+  quickNote,
+  canManage: canManageSavedNote,
   workspace,
 }: {
   noteId: string
   initialTitle: string
+  initialAutoTitle: boolean
   initialContent: string
   initialTags: string[]
   initialRevision: number
@@ -316,6 +325,7 @@ export const NoteEditor = ({
   publicationTopics: string[]
   folders: FolderRecord[]
   folderId: string | null
+  quickNote?: boolean
   canManage: boolean
   workspace?: { slug: string; name: string }
 }) => {
@@ -326,42 +336,71 @@ export const NoteEditor = ({
   const imageInput = React.useRef<HTMLInputElement>(null)
   const formattingApplied = React.useRef(false)
   const { resolvedTheme } = useTheme()
-  const [title, setTitle] = React.useState(initialTitle)
+  const { refresh } = useRouter()
+  const workspaceSlug = workspace?.slug
+  const initialManualTitle = initialAutoTitle ? undefined : initialTitle
+  const [manualTitle, setManualTitle] = React.useState(initialManualTitle)
   const [content, setContent] = React.useState(initialContent)
+  const title = React.useMemo(
+    () => manualTitle ?? noteTitleFromMarkdown(content),
+    [content, manualTitle]
+  )
   const [tags, setTags] = React.useState(initialTags)
   const [tagDraft, setTagDraft] = React.useState("")
-  const [status, setStatus] = React.useState("Saved")
+  const [persisted, setPersisted] = React.useState(initialRevision > 0)
+  const [status, setStatus] = React.useState(initialRevision > 0 ? "Saved" : "Draft")
   const [shareOpen, setShareOpen] = React.useState(false)
   const [publishOpen, setPublishOpen] = React.useState(false)
   const mode = React.useSyncExternalStore(subscribeViewMode, getViewMode, () => "split" as const)
   const previousMode = React.useRef(mode)
   const revisionRef = React.useRef(initialRevision)
   const contentRef = React.useRef(initialContent)
-  const titleRef = React.useRef(initialTitle)
+  const manualTitleRef = React.useRef(initialManualTitle)
   const tagsRef = React.useRef(initialTags)
-  const saving = React.useRef(false)
-  const dirty = React.useRef(false)
+  const lastSaved = React.useRef<NoteEdits>({
+    content: initialContent,
+    title: initialManualTitle,
+    tags: initialTags,
+  })
+  const pendingCreation = React.useRef<NoteEdits | null>(null)
+  const saving = React.useRef<Promise<number> | null>(null)
   const timer = React.useRef<number | null>(null)
+  const canManage = canManageSavedNote && persisted
 
-  const flush = React.useCallback(async () => {
-    if (saving.current) {
-      dirty.current = true
-      return revisionRef.current
-    }
-    saving.current = true
-    try {
-      do {
-        dirty.current = false
+  const flush = React.useCallback(() => {
+    if (saving.current) return saving.current
+    const save = async () => {
+      while (true) {
+        const creating = revisionRef.current === 0
+        const edits = pendingCreation.current ?? {
+          content: contentRef.current,
+          title: manualTitleRef.current,
+          tags: tagsRef.current,
+        }
+        if (creating) {
+          if (!workspaceSlug || !hasQuickNoteText(edits.content, edits.title)) {
+            setStatus("Draft")
+            return revisionRef.current
+          }
+          pendingCreation.current = edits
+        } else if (
+          edits.content === lastSaved.current.content &&
+          edits.title === lastSaved.current.title &&
+          edits.tags === lastSaved.current.tags
+        ) {
+          setStatus("Saved")
+          return revisionRef.current
+        }
         setStatus("Saving")
+        const body = JSON.stringify({
+          ...edits,
+          ...(creating ? { workspace: workspaceSlug } : { revision: revisionRef.current }),
+        })
         const response = await fetch(`/api/notes/${noteId}`, {
-          method: "PATCH",
+          method: creating ? "POST" : "PATCH",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            revision: revisionRef.current,
-            content: contentRef.current,
-            title: titleRef.current,
-            tags: tagsRef.current,
-          }),
+          body,
+          keepalive: new Blob([body]).size <= 64 * 1024,
         })
         if (response.status === 409) {
           setStatus("Out of date")
@@ -369,24 +408,42 @@ export const NoteEditor = ({
           return revisionRef.current
         }
         if (!response.ok) {
+          if (creating && response.status < 500) pendingCreation.current = null
           setStatus("Not saved")
           return revisionRef.current
         }
         const data = (await response.json()) as { revision: number }
         revisionRef.current = data.revision
-        setStatus("Saved")
+        lastSaved.current = edits
+        pendingCreation.current = null
         localCollabProvider.broadcastLocal({ noteId, revision: data.revision })
-      } while (dirty.current)
-      return revisionRef.current
-    } finally {
-      saving.current = false
+        if (creating) {
+          setPersisted(true)
+          const url = new URL(window.location.href)
+          if (url.pathname === `/w/${workspaceSlug}/note/${noteId}` && url.searchParams.get("draft") === "quick") {
+            url.searchParams.delete("draft")
+            window.history.replaceState(null, "", url)
+          }
+          refresh()
+        }
+      }
     }
-  }, [noteId])
+    saving.current = save()
+      .catch(() => {
+        setStatus("Not saved")
+        return revisionRef.current
+      })
+      .finally(() => {
+        saving.current = null
+      })
+    return saving.current
+  }, [noteId, refresh, workspaceSlug])
 
   const schedule = React.useCallback(() => {
     setStatus("Unsaved")
     if (timer.current) window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => {
+      timer.current = null
       void flush()
     }, 700)
   }, [flush])
@@ -405,7 +462,12 @@ export const NoteEditor = ({
 
   React.useEffect(() => {
     localCollabProvider.connect(noteId)
+    const saveWhenHidden = () => {
+      if (document.visibilityState === "hidden") void flush()
+    }
+    document.addEventListener("visibilitychange", saveWhenHidden)
     return () => {
+      document.removeEventListener("visibilitychange", saveWhenHidden)
       localCollabProvider.disconnect()
       if (timer.current) window.clearTimeout(timer.current)
       void flush()
@@ -521,8 +583,8 @@ export const NoteEditor = ({
   }, [noteId, resolvedTheme, schedule])
 
   const onTitle = (value: string) => {
-    titleRef.current = value
-    setTitle(value)
+    manualTitleRef.current = value
+    setManualTitle(value)
     schedule()
   }
 
@@ -550,7 +612,7 @@ export const NoteEditor = ({
     if (!file) return
     const body = new FormData()
     body.set("file", file)
-    body.set("noteId", noteId)
+    if (revisionRef.current > 0) body.set("noteId", noteId)
     const response = await fetch("/api/uploads", { method: "POST", body })
     const data = (await response.json()) as { url?: string; error?: string }
     if (!response.ok || !data.url) {
@@ -565,6 +627,18 @@ export const NoteEditor = ({
   const split = mode === "split"
   const showEditor = split || mode === "editor"
   const showPreview = split || mode === "preview" || mode === "book"
+  // Match CodeMirror's line endings so preview ranges also work on imported notes.
+  const previewContent = content.replace(/\r\n?/g, "\n")
+
+  const toggleTask = ({ from, to }: { from: number; to: number }, checked: boolean) => {
+    const view = viewRef.current
+    // A render can lag behind a more recent edit. Don't apply old offsets.
+    if (!view || contentRef.current !== content) return
+    view.dispatch({
+      changes: { from, to, insert: checked ? "x" : " " },
+      annotations: isolateHistory.of("full"),
+    })
+  }
 
   React.useEffect(() => {
     const previous = previousMode.current
@@ -597,13 +671,19 @@ export const NoteEditor = ({
       <header className="grid shrink-0 gap-1.5 px-4 pt-3 pb-2 @md:px-7 @md:pt-5 @md:pb-3">
         {workspace ? (
           <div className="-m-1 min-w-0 max-h-20 overflow-y-auto p-1">
-            <FolderTrail workspace={workspace} folders={folders} folderId={folderId} leaf={title || "Untitled"} />
+            <FolderTrail
+              workspace={workspace}
+              folders={folders}
+              folderId={folderId}
+              quickNote={quickNote}
+              leaf={title || "Untitled"}
+            />
           </div>
         ) : null}
         <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-1.5">
           <h1 aria-label={title || "Untitled"} className="min-w-0 flex-[1_1_16rem]">
             <input
-              value={title}
+              value={!persisted && manualTitle === undefined && title === untitledNoteTitle ? "" : title}
               onChange={(event) => onTitle(event.target.value)}
               className="workspace-title h-11 w-full min-w-0 rounded-lg bg-transparent outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 @xl:h-14"
               placeholder="Untitled"
@@ -787,8 +867,9 @@ export const NoteEditor = ({
             <div>
               {content.trim() ? (
                 <MarkdownView
-                  content={content}
+                  content={previewContent}
                   sourceLines={split}
+                  onTaskToggle={toggleTask}
                   className={cn(
                     "markdown prose prose-neutral dark:prose-invert mx-auto px-6 prose-headings:tracking-tight prose-h1:font-semibold prose-h2:font-semibold prose-hr:my-8 @md:px-8",
                     mode === "book"
@@ -1003,27 +1084,9 @@ const PublishDialog = ({
   const [error, setError] = React.useState<string | null>(null)
   const [pending, setPending] = React.useState(false)
   const path = notePublicPath(folders, {
-    id: noteId,
-    workspaceId: "",
     folderId,
-    title,
-    tags: [],
-    createdBy: "",
-    createdAt: "",
-    updatedAt: "",
-    deletedAt: null,
-    revision: 0,
-    shareSlug: null,
-    shareView: "view",
-    readPermission: "owner",
-    writePermission: "owner",
-    commentsEnabled: comments,
     published: true,
     publicationSlug: slug || "page",
-    publicationDescription: description,
-    publicationCover: cover,
-    publicationTopics: [],
-    publishedAt: new Date().toISOString(),
   })
 
   const uploadCover = async (file: File | undefined) => {

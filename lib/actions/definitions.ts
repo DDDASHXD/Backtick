@@ -6,6 +6,7 @@ import { defineAction } from "@/lib/actions/registry"
 import type { ActionContext, ShortcutBinding } from "@/lib/actions/types"
 import { copyText } from "@/lib/clipboard"
 import { getEditorBridge, getNoteUi } from "@/lib/editor-bridge"
+import { quickNotesView } from "@/lib/paths"
 import { getViewMode, setViewMode } from "@/lib/view-mode"
 import type { ViewMode } from "@/lib/types"
 import {
@@ -18,6 +19,7 @@ import {
   restoreFolder,
   restoreNote,
   signOut,
+  startQuickNote,
   toggleBookmark,
 } from "@/lib/server/mutations"
 
@@ -52,6 +54,27 @@ export const newNote = defineAction({
   },
 })
 
+export const newQuickNote = defineAction({
+  id: "file.newQuickNote",
+  name: "New quick note",
+  description: "capture a note outside folders",
+  category: "File",
+  enabled: (ctx) => Boolean(ctx.workspaceSlug),
+  run: async (ctx) => {
+    if (!ctx.workspaceSlug) return
+    try {
+      const result = await startQuickNote(ctx.workspaceSlug)
+      if (!result.ok) {
+        ctx.ui.toast(result.error)
+        return
+      }
+      ctx.ui.navigate(`/w/${ctx.workspaceSlug}/note/${result.id}?draft=quick`)
+    } catch {
+      ctx.ui.toast("Could not create a quick note. Try again.")
+    }
+  },
+})
+
 export const newFolder = defineAction({
   id: "file.newFolder",
   name: "New folder",
@@ -66,6 +89,7 @@ export const newFolder = defineAction({
       title: "New folder",
       placeholder: "Folder name",
       initialValue: "Untitled folder",
+      selectInitialValue: true,
     })
     if (!name) return
     const result = await createFolder(ctx.workspaceSlug, target, name)
@@ -134,7 +158,7 @@ export const duplicate = defineAction({
   id: "file.duplicate",
   name: "Duplicate note",
   category: "File",
-  enabled: (ctx) => Boolean(ctx.noteId && ctx.workspaceSlug && !ctx.noteInTrash),
+  enabled: (ctx) => Boolean(ctx.noteId && ctx.workspaceSlug && !ctx.noteInTrash && !ctx.noteIsDraft),
   run: async (ctx, noteId: unknown) => {
     const id = typeof noteId === "string" ? noteId : ctx.noteId
     if (!ctx.workspaceSlug || !id) return
@@ -185,7 +209,7 @@ export const bookmark = defineAction({
   name: "Toggle bookmark",
   description: "save star favorite note",
   category: "File",
-  enabled: (ctx) => Boolean(ctx.noteId && ctx.workspaceSlug && !ctx.noteInTrash),
+  enabled: (ctx) => Boolean(ctx.noteId && ctx.workspaceSlug && !ctx.noteInTrash && !ctx.noteIsDraft),
   run: async (ctx, noteId: unknown) => {
     const id = typeof noteId === "string" ? noteId : ctx.noteId
     if (!id) return
@@ -433,6 +457,7 @@ const libraryAction = (view: string, name: string, description?: string) =>
     },
   })
 
+export const openQuickNotes = libraryAction(quickNotesView, "Open quick notes")
 export const openBookmarks = libraryAction("bookmarks", "Open bookmarks", "saved starred notes")
 export const openActivity = libraryAction("activity", "Open activity", "recently edited notes")
 export const openTrash = libraryAction("trash", "Open trash", "deleted notes and folders")
