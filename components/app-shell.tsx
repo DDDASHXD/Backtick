@@ -26,9 +26,22 @@ import {
 import { Input } from "@/components/ui/input"
 import { createWorkspace } from "@/lib/server/mutations"
 
+const standaloneQuery = "(display-mode: standalone), (display-mode: minimal-ui)"
+
+const getStandaloneMode = () =>
+  window.matchMedia(standaloneQuery).matches ||
+  (window.navigator as Navigator & { standalone?: boolean }).standalone === true
+
+const subscribeStandaloneMode = (onChange: () => void) => {
+  const media = window.matchMedia(standaloneQuery)
+  media.addEventListener("change", onChange)
+  return () => media.removeEventListener("change", onChange)
+}
+
 export const AppShell = ({ data, children }: { data: ShellData; children: React.ReactNode }) => {
   const pathname = usePathname()
   const router = useRouter()
+  const standalone = React.useSyncExternalStore(subscribeStandaloneMode, getStandaloneMode, () => false)
   const refreshInbox = React.useCallback(() => router.refresh(), [router])
   const unreadNotifications = useNotificationCount(data.user.id, pathname, refreshInbox)
   const parts = pathname.split("/").filter(Boolean)
@@ -151,7 +164,10 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
       >
         <nav
           aria-label="Quick navigation"
-          className="workspace-navigation flex shrink-0 items-center gap-1 px-1 md:hidden"
+          className={cn(
+            "workspace-navigation flex shrink-0 items-center gap-1 px-1 md:hidden",
+            standalone && "max-md:order-last"
+          )}
         >
           <Button
             ref={navigationButton}
@@ -175,12 +191,19 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
         </nav>
         <div
           data-nav-open={mobileOpen}
-          className="grid min-h-0 min-w-0 flex-1 grid-rows-[0%_minmax(0,1fr)] data-[nav-open=true]:grid-rows-[calc(100%_-_clamp(4rem,15svh,8rem))_minmax(0,1fr)] max-md:@container-size/workspace motion-safe:max-md:transition-[grid-template-rows] motion-safe:max-md:duration-300 md:flex md:gap-2.5"
+          className={cn(
+            "grid min-h-0 min-w-0 flex-1 max-md:@container-size/workspace motion-safe:max-md:transition-[grid-template-rows] motion-safe:max-md:duration-300 md:flex md:gap-2.5",
+            "[--nav-height:0%] data-[nav-open=true]:[--nav-height:calc(100%_-_clamp(4rem,15svh,8rem))]",
+            standalone
+              ? "grid-rows-[minmax(0,1fr)_var(--nav-height)]"
+              : "grid-rows-[var(--nav-height)_minmax(0,1fr)]"
+          )}
         >
           <aside
             id={navigationId}
             className={cn(
               "min-h-0 shrink-0 max-md:overflow-y-auto max-md:overscroll-contain md:w-52 lg:w-56 xl:w-60",
+              standalone && "max-md:row-start-2",
               !mobileOpen && "hidden md:block"
             )}
           >
@@ -188,10 +211,19 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
           </aside>
           <div
             data-slot="workspace-content"
-            className="row-start-2 min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl bg-workspace-paper shadow-[0_8px_24px_#0004] ring-1 ring-white/8 max-md:relative md:rounded-2xl"
+            className={cn(
+              "min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl bg-workspace-paper shadow-[0_8px_24px_#0004] ring-1 ring-white/8 max-md:relative md:rounded-2xl",
+              standalone ? "max-md:row-start-1" : "max-md:row-start-2"
+            )}
           >
-            {/* Clip the page from the top without reflowing or remounting the editor. */}
-            <div inert={mobileOpen} className="min-h-0 max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:h-[100cqh] md:h-full">
+            {/* Clip from the navigation edge without reflowing or remounting the editor. */}
+            <div
+              inert={mobileOpen}
+              className={cn(
+                "min-h-0 max-md:absolute max-md:inset-x-0 max-md:h-[100cqh] md:h-full",
+                standalone ? "max-md:top-0" : "max-md:bottom-0"
+              )}
+            >
               {children}
             </div>
             {mobileOpen ? (
