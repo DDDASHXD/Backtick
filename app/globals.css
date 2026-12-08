@@ -90,9 +90,9 @@
     --sidebar: #101012;
     --sidebar-foreground: #efeff1;
     --sidebar-muted: #a4a4ab;
-    --sidebar-primary: #ededf1;
+    --sidebar-primary: #fff;
     --sidebar-primary-foreground: #19191d;
-    --sidebar-active-icon: #ff8875;
+    --sidebar-active-icon: var(--sidebar-primary);
     --sidebar-accent: #242427;
     --sidebar-accent-foreground: #fafafa;
     --sidebar-border: #343439;
@@ -113,7 +113,7 @@
     --editor-surface: oklch(0.195 0.009 260);
     --popover: oklch(0.22 0 0);
     --popover-foreground: oklch(0.94 0 0);
-    --primary: oklch(0.94 0 0);
+    --primary: #fff;
     --primary-foreground: oklch(0.18 0 0);
     --secondary: oklch(0.28 0 0);
     --secondary-foreground: oklch(0.94 0 0);

@@ -1,0 +1,18 @@
+{
+  "id": "/",
+  "name": "WhackMD",
+  "short_name": "WhackMD",
+  "description": "Self-hosted markdown workspaces.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#101012",
+  "theme_color": "#101012",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "16x16 32x32 48x48 256x256",
+      "type": "image/x-icon"
+    }
+  ]
+}
