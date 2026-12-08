@@ -111,21 +111,21 @@ export const WorkspaceTagFilter = ({
       }}
     >
       <PopoverTrigger
-        render={<Button type="button" variant="outline" className="bg-transparent" />}
+        render={<Button type="button" variant="outline" className="shrink-0 bg-transparent" />}
       >
-        <HugeiconsIcon icon={Tag01Icon} />
+        <HugeiconsIcon icon={Tag01Icon} aria-hidden="true" />
         Tags
         {selected.length ? (
           <span className="rounded-full bg-workspace-chip px-1.5 text-xs tabular-nums">
             {selected.length}
           </span>
         ) : null}
-        <HugeiconsIcon icon={ArrowDown01Icon} className="size-3" />
+        <HugeiconsIcon icon={ArrowDown01Icon} className="hidden size-3 @sm/toolbar:block" aria-hidden="true" />
       </PopoverTrigger>
       <PopoverContent
         align="start"
         sideOffset={8}
-        initialFocus={searchRef}
+        initialFocus={(interaction) => interaction === "touch" ? true : searchRef.current}
         className="max-h-[min(29rem,var(--available-height))] w-88 max-w-(--available-width) gap-3 p-3"
       >
         <div className="flex shrink-0 items-center justify-between border-b pb-2">

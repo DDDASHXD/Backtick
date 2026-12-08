@@ -213,7 +213,7 @@ const FolderBrowserContent = ({
           {inQuickNotes ? <QuickNoteButton className="rounded-full px-3" /> : null}
         </header>
         {!inTrash ? (
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-2">
+          <div className="@container/toolbar mb-6 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
             <WorkspaceTagFilter
               tags={filterTags}
               selected={selectedTags}
@@ -221,7 +221,7 @@ const FolderBrowserContent = ({
               onSelected={setSelectedTags}
               onMatch={setTagMatch}
             />
-            <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+            <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1.5 sm:gap-2">
               <WorkspaceViewOptions preferences={preferences} onChange={updatePreferences} />
               {inFiles ? <NewMenu size="default" className="px-3" /> : null}
             </div>

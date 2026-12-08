@@ -121,7 +121,7 @@ export const WorkspaceViewOptions = ({
 }) => {
   const { layout, grouping, groupOrder, groupDirection, sortBy, sortDirection } = preferences
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center gap-1.5 sm:gap-2">
       <IconTabs
         label="Workspace layout"
         options={layoutTabs}
@@ -130,13 +130,21 @@ export const WorkspaceViewOptions = ({
       />
       <Popover>
         <PopoverTrigger
-          render={<Button type="button" variant="outline" className="bg-transparent" />}
+          render={
+            <Button
+              type="button"
+              variant="outline"
+              className="size-8 bg-transparent p-0 @sm/toolbar:w-auto @sm/toolbar:px-2.5"
+            />
+          }
           aria-label="Sort and group notes"
           title="Sort and group notes"
         >
-          <HugeiconsIcon icon={sortDirection === "asc" ? SortByUp01Icon : SortByDown01Icon} />
-          {noteSortOptions.find(([value]) => value === sortBy)?.[1]}
-          <HugeiconsIcon icon={ArrowDown01Icon} className="size-3" />
+          <HugeiconsIcon icon={sortDirection === "asc" ? SortByUp01Icon : SortByDown01Icon} aria-hidden="true" />
+          <span className="hidden @sm/toolbar:inline">
+            {noteSortOptions.find(([value]) => value === sortBy)?.[1]}
+          </span>
+          <HugeiconsIcon icon={ArrowDown01Icon} className="hidden size-3 @sm/toolbar:block" aria-hidden="true" />
         </PopoverTrigger>
         <PopoverContent
           align="end"

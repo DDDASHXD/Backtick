@@ -3,7 +3,10 @@
 import { PlusSignIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
-import { ActionContextMenu, ActionMenuItems } from "@/components/action-context-menu"
+import {
+  ActionContextMenu,
+  ActionMenuItems,
+} from "@/components/action-context-menu"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -23,9 +26,12 @@ export const NewMenu = ({
   return (
     <ActionContextMenu trigger={<div />} actions={menu}>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button size={size} className={className} />}>
-          <HugeiconsIcon icon={PlusSignIcon} />
-          New
+        <DropdownMenuTrigger
+          aria-label="New"
+          render={<Button size={size} className={className} />}
+        >
+          <HugeiconsIcon icon={PlusSignIcon} aria-hidden="true" />
+          <span className="hidden @min-[18rem]/toolbar:inline">New</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-40">
           <ActionMenuItems actions={menu} />

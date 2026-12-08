@@ -670,15 +670,13 @@ export const NoteEditor = ({
     <div className="@container flex h-full min-h-0 flex-col bg-workspace-paper">
       <header className="grid shrink-0 gap-1.5 px-4 pt-3 pb-2 @md:px-7 @md:pt-5 @md:pb-3">
         {workspace ? (
-          <div className="-m-1 min-w-0 max-h-20 overflow-y-auto p-1">
-            <FolderTrail
-              workspace={workspace}
-              folders={folders}
-              folderId={folderId}
-              quickNote={quickNote}
-              leaf={title || "Untitled"}
-            />
-          </div>
+          <FolderTrail
+            workspace={workspace}
+            folders={folders}
+            folderId={folderId}
+            quickNote={quickNote}
+            leaf={title || "Untitled"}
+          />
         ) : null}
         <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-1.5">
           <h1 aria-label={title || "Untitled"} className="min-w-0 flex-[1_1_16rem]">
