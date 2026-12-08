@@ -1,0 +1,96 @@
+import Link from "next/link"
+import { notFound } from "next/navigation"
+
+import { FolderTrail } from "@/components/folder-trail"
+import { NoteEditor } from "@/components/note-editor"
+import { MarkdownView } from "@/components/markdown-view"
+import { canManageNote, canWriteNote } from "@/lib/permissions"
+import { getNoteForUser } from "@/lib/server/queries"
+import { restoreNote } from "@/lib/server/mutations"
+
+const NotePage = async ({
+  params,
+}: {
+  params: Promise<{ workspace: string; noteId: string }>
+}) => {
+  const { workspace, noteId } = await params
+  const loaded = await getNoteForUser(workspace, noteId)
+  if (!loaded) notFound()
+  const viewer = { id: loaded.user.id }
+  const membership = { role: loaded.workspace.role }
+  const writable = canWriteNote(viewer, loaded.note, membership)
+  const manageable = canManageNote(viewer, loaded.note, membership)
+
+  if (loaded.note.deletedAt) {
+    return (
+      <div className="workspace-page">
+        <div className="workspace-page-inner grid max-w-3xl gap-5">
+          <h1 className="workspace-title wrap-anywhere">{loaded.note.title}</h1>
+          <div className="grid gap-3 rounded-2xl bg-workspace-tile/65 p-5">
+            <p className="text-sm text-muted-foreground">This note is in the trash.</p>
+            <form
+              action={async () => {
+                "use server"
+                await restoreNote(workspace, noteId)
+              }}
+            >
+              <button className="rounded-full bg-primary px-3 py-2 text-sm text-primary-foreground" type="submit">
+                Restore
+              </button>
+            </form>
+            <Link href={`/w/${workspace}?view=trash`} className="text-sm text-muted-foreground hover:text-foreground">
+              Back to trash
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  if (!writable) {
+    return (
+      <div className="workspace-page">
+        <article className="workspace-page-inner max-w-3xl">
+          <FolderTrail
+            workspace={loaded.workspace}
+            folders={loaded.folders}
+            folderId={loaded.note.folderId}
+            leaf={loaded.note.title || "Untitled"}
+          />
+          <h1 className="workspace-title mt-3 wrap-anywhere">{loaded.note.title}</h1>
+          <MarkdownView
+            content={loaded.note.content}
+            className="markdown prose prose-neutral dark:prose-invert mt-8 max-w-none prose-headings:tracking-tight"
+          />
+        </article>
+      </div>
+    )
+  }
+
+  return (
+    <NoteEditor
+      key={loaded.note.id}
+      noteId={loaded.note.id}
+      initialTitle={loaded.note.title}
+      initialContent={loaded.note.content}
+      initialTags={loaded.note.tags}
+      initialRevision={loaded.note.revision}
+      shareSlug={loaded.note.shareSlug}
+      shareView={loaded.note.shareView}
+      readPermission={loaded.note.readPermission}
+      writePermission={loaded.note.writePermission}
+      commentsEnabled={loaded.note.commentsEnabled}
+      published={loaded.note.published}
+      publicationSlug={loaded.note.publicationSlug}
+      publicationDescription={loaded.note.publicationDescription}
+      publicationCover={loaded.note.publicationCover}
+      publicationTopics={loaded.note.publicationTopics}
+      folders={loaded.folders}
+      folderId={loaded.note.folderId}
+      canManage={manageable}
+      workspace={{ slug: loaded.workspace.slug, name: loaded.workspace.name }}
+    />
+  )
+}
+
+export default NotePage

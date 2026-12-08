@@ -1,0 +1,67 @@
+import { ObjectId } from "mongodb"
+import { cookies } from "next/headers"
+
+import { decodeSession, encodeSession, SESSION_COOKIE } from "@/lib/cookie"
+import { sessions, users, type UserDoc } from "@/lib/db"
+
+const MONTH = 1000 * 60 * 60 * 24 * 30
+
+export const resolveUser = async (token: string | undefined | null) => {
+  const payload = decodeSession(token)
+  if (!payload || !ObjectId.isValid(payload.sid)) return null
+  const session = await (
+    await sessions()
+  ).findOne({
+    _id: new ObjectId(payload.sid),
+    expiresAt: { $gt: new Date() },
+  })
+  if (!session) return null
+  const user = await (
+    await users()
+  ).findOne({ _id: session.userId, disabled: { $ne: true } })
+  return user
+}
+
+export const getCurrentUser = async () => {
+  const jar = await cookies()
+  return resolveUser(jar.get(SESSION_COOKIE)?.value)
+}
+
+export const setSessionCookie = async (user: UserDoc, sessionId: ObjectId) => {
+  const jar = await cookies()
+  const exp = Date.now() + MONTH
+  jar.set(SESSION_COOKIE, encodeSession({ sid: sessionId.toString(), role: user.role, exp }), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    expires: new Date(exp),
+  })
+}
+
+export const clearSessionCookie = async () => {
+  const jar = await cookies()
+  jar.delete(SESSION_COOKIE)
+}
+
+export const startSession = async (user: UserDoc) => {
+  const sessionId = new ObjectId()
+  await (
+    await sessions()
+  ).insertOne({
+    _id: sessionId,
+    userId: user._id,
+    expiresAt: new Date(Date.now() + MONTH),
+    createdAt: new Date(),
+  })
+  await setSessionCookie(user, sessionId)
+}
+
+export const endSession = async () => {
+  const jar = await cookies()
+  const payload = decodeSession(jar.get(SESSION_COOKIE)?.value)
+  if (payload && ObjectId.isValid(payload.sid)) {
+    await (await sessions()).deleteOne({ _id: new ObjectId(payload.sid) })
+  }
+  await clearSessionCookie()
+}

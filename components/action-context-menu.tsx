@@ -1,0 +1,138 @@
+"use client"
+
+import { ContextMenu } from "@base-ui/react/context-menu"
+import { Copy01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import Link from "next/link"
+import * as React from "react"
+import { toast } from "sonner"
+
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
+import { copyText } from "@/lib/clipboard"
+
+export type MenuAction = {
+  label: string
+  icon?: React.ComponentProps<typeof HugeiconsIcon>["icon"]
+  disabled?: boolean
+  destructive?: boolean
+  separatorBefore?: boolean
+} & (
+  | { href: string; newTab?: boolean; onSelect?: () => void }
+  | { href?: never; newTab?: never; onSelect: () => void }
+)
+
+export const copyAction = (label: string, value: () => string): MenuAction => ({
+  label,
+  icon: Copy01Icon,
+  onSelect: () => {
+    void copyText(value()).then((copied) => {
+      if (copied) toast.success("Copied to clipboard.")
+      else toast.error("Could not copy to the clipboard.")
+    })
+  },
+})
+
+export const linkActions = (href: string, onNavigate?: () => void): MenuAction[] => [
+  { label: "Open", href, onSelect: onNavigate },
+  { label: "Open in new tab", href, newTab: true },
+  copyAction("Copy link", () => new URL(href, window.location.origin).href),
+]
+
+// ContextMenu and DropdownMenu share the same Base UI item primitives.
+export const ActionMenuItems = ({ actions }: { actions: MenuAction[] }) =>
+  actions.map((action, index) => (
+    <React.Fragment key={action.href ? `${action.label}:${action.href}` : action.label}>
+      {action.separatorBefore && index > 0 ? <DropdownMenuSeparator /> : null}
+      <DropdownMenuItem
+        disabled={action.disabled}
+        variant={action.destructive ? "destructive" : "default"}
+        render={
+          action.href ? (
+            <Link
+              href={action.href}
+              target={action.newTab ? "_blank" : undefined}
+              rel={action.newTab ? "noopener noreferrer" : undefined}
+              onNavigate={action.onSelect}
+            />
+          ) : undefined
+        }
+        onClick={action.href ? undefined : action.onSelect}
+      >
+        {action.icon ? <HugeiconsIcon icon={action.icon} aria-hidden="true" /> : null}
+        {action.label}
+      </DropdownMenuItem>
+    </React.Fragment>
+  ))
+
+export const ActionContextMenu = ({
+  actions,
+  trigger,
+  children,
+}: {
+  actions: MenuAction[]
+  trigger: React.ReactElement
+  children?: React.ReactNode
+}) => {
+  const keyboardTarget = React.useRef<HTMLElement | null>(null)
+
+  if (!actions.length) {
+    return children === undefined ? trigger : React.cloneElement(trigger, undefined, children)
+  }
+
+  return (
+    <ContextMenu.Root
+      onOpenChange={(open, details) => {
+        if (open && details.event.type !== "contextmenu") keyboardTarget.current = null
+      }}
+    >
+      <ContextMenu.Trigger
+        render={trigger}
+        data-slot="context-menu-trigger"
+        aria-keyshortcuts="Shift+F10"
+        onContextMenu={(event) => {
+          if (event.target instanceof Node && !event.currentTarget.contains(event.target)) {
+            event.preventBaseUIHandler()
+            return
+          }
+          if (event.nativeEvent.isTrusted) keyboardTarget.current = null
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "ContextMenu" && !(event.shiftKey && event.key === "F10")) return
+          const target = event.target
+          if (!(target instanceof HTMLElement) || !event.currentTarget.contains(target)) return
+
+          event.preventDefault()
+          event.stopPropagation()
+          keyboardTarget.current = target
+          const bounds = target.getBoundingClientRect()
+          target.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              button: 2,
+              clientX: bounds.left + Math.min(bounds.width / 2, 24),
+              clientY: bounds.bottom,
+            })
+          )
+        }}
+      >
+        {children}
+      </ContextMenu.Trigger>
+      <ContextMenu.Portal>
+        <ContextMenu.Positioner className="isolate z-50 outline-none" sideOffset={4}>
+          <ContextMenu.Popup
+            data-slot="context-menu-content"
+            className="max-h-(--available-height) max-w-(--available-width) min-w-44 overflow-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none **:data-[slot$=-item]:data-highlighted:bg-accent **:data-[slot$=-item]:data-highlighted:text-accent-foreground"
+            finalFocus={() => {
+              const target = keyboardTarget.current
+              keyboardTarget.current = null
+              return target?.isConnected ? target : true
+            }}
+          >
+            <ActionMenuItems actions={actions} />
+          </ContextMenu.Popup>
+        </ContextMenu.Positioner>
+      </ContextMenu.Portal>
+    </ContextMenu.Root>
+  )
+}

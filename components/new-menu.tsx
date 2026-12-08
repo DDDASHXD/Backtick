@@ -1,0 +1,36 @@
+"use client"
+
+import { PlusSignIcon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+
+import { ActionContextMenu, ActionMenuItems } from "@/components/action-context-menu"
+import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { createFileActions } from "@/lib/workspace-menu-actions"
+
+export const NewMenu = ({
+  className,
+  size = "sm",
+}: {
+  className?: string
+  size?: "sm" | "default"
+}) => {
+  const menu = createFileActions()
+  return (
+    <ActionContextMenu trigger={<div />} actions={menu}>
+      <DropdownMenu>
+        <DropdownMenuTrigger render={<Button size={size} className={className} />}>
+          <HugeiconsIcon icon={PlusSignIcon} />
+          New
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-40">
+          <ActionMenuItems actions={menu} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </ActionContextMenu>
+  )
+}

@@ -1,0 +1,71 @@
+export type ShortcutBinding = {
+  key?: string
+  code?: string
+  primary?: boolean
+  shift?: boolean
+  alt?: boolean
+}
+
+export type ActionCategory =
+  | "File"
+  | "Edit"
+  | "View"
+  | "Share"
+  | "Workspace"
+  | "Account"
+  | "Help"
+
+export type ActionContext = {
+  workspaceSlug: string | null
+  folderId: string | null
+  folderName?: string
+  noteId: string | null
+  noteInTrash?: boolean
+  canManageNote?: boolean
+  role: "admin" | "member" | null
+  ui: {
+    commandPaletteOpen: boolean
+    overlayOpen: boolean
+    openCommandPalette: () => void
+    closeCommandPalette: () => void
+    openShortcuts: () => void
+    openNewWorkspace: () => void
+    prompt: (request: {
+      title: string
+      placeholder?: string
+      initialValue?: string
+    }) => Promise<string | null>
+    confirm: (request: {
+      title: string
+      message: string
+      confirmLabel: string
+    }) => Promise<boolean>
+    toast: (message: string) => void
+    navigate: (href: string) => void
+    refresh: () => void
+  }
+}
+
+export type ActionSpec = {
+  id: string
+  name: string
+  description?: string
+  shortcut?: readonly ShortcutBinding[]
+  category: ActionCategory
+  palette?: boolean
+  shortcutActive?: boolean
+  enabled?: (ctx: ActionContext) => boolean
+  run: (ctx: ActionContext, ...args: unknown[]) => unknown
+}
+
+export type Action = {
+  (...args: unknown[]): unknown
+  id: string
+  name: string
+  description?: string
+  shortcut?: readonly ShortcutBinding[]
+  category: ActionCategory
+  palette?: boolean
+  shortcutActive: boolean
+  enabled: (context?: ActionContext) => boolean
+}

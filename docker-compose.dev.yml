@@ -1,0 +1,68 @@
+# Local development. Source is mounted into the container, and next dev
+# reloads when files change.
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    image: whackmd-dev
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: development
+      CI: "true"
+      WATCHPACK_POLLING: "true"
+      HOSTNAME: "0.0.0.0"
+      PORT: "3000"
+      MONGODB_URI: mongodb://whackmd:${MONGO_INITDB_ROOT_PASSWORD:-whackmd}@mongodb:27017/whackmd?authSource=admin
+      SESSION_SECRET: ${SESSION_SECRET:-whackmd-dev-session-secret}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - .:/app
+      - dev_node_modules:/app/node_modules
+      - dev_next:/app/.next
+    command: sh -c "npm ci && npm run dev -- --hostname 0.0.0.0 --port 3000"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mongodb:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: whackmd
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-whackmd}
+      MONGO_INITDB_DATABASE: whackmd
+    volumes:
+      - ./data/mongodb:/data/db
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "--username",
+          "whackmd",
+          "--password",
+          "${MONGO_INITDB_ROOT_PASSWORD:-whackmd}",
+          "--authenticationDatabase",
+          "admin",
+          "--eval",
+          "db.runCommand({ ping: 1 }).ok",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  dev_node_modules:
+  dev_next:

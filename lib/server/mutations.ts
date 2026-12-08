@@ -1,0 +1,221 @@
+"use server"
+
+import { redirect } from "next/navigation"
+
+import {
+  acceptNewInvite,
+  claimOpenInvite,
+  addCommentFor,
+  adminCreateAccount,
+  adminInviteFor,
+  adminSetDisabledFor,
+  adminSetRegistrationAllowed,
+  adminSetRoleFor,
+  createFolderFor,
+  createNoteFor,
+  createTeam,
+  deleteCommentFor,
+  deleteFolderFor,
+  deleteInviteFor,
+  deleteNoteFor,
+  deleteTeam,
+  duplicateNoteFor,
+  inviteMember,
+  login,
+  logout,
+  publishFolderFor,
+  registerAccount,
+  removeMember,
+  renameFolderFor,
+  renameTeam,
+  respondToInvitationFor,
+  restoreFolderFor,
+  restoreNoteFor,
+  searchPeople,
+  searchWorkspaceFor,
+  setMemberRole,
+  setupAccount,
+  toggleBookmarkFor,
+  unpublishFolderFor,
+  updateProfile,
+} from "@/lib/server/store"
+import { markAllNotificationsReadFor, markNotificationReadFor } from "@/lib/server/notifications"
+import { safeNextPath } from "@/lib/slug"
+import type { WorkspaceRole } from "@/lib/types"
+
+const accountDestination = (next: FormDataEntryValue | null, slug: string) => {
+  const path = safeNextPath(next)
+  if (path && path !== "/") return path
+  return slug ? `/w/${slug}` : "/"
+}
+
+export const setupAdmin = async (formData: FormData) => {
+  const result = await setupAccount(
+    String(formData.get("name") ?? ""),
+    String(formData.get("email") ?? ""),
+    String(formData.get("password") ?? "")
+  )
+  if (!result.ok) return result
+  redirect(`/w/${result.slug}`)
+}
+
+export const signIn = async (formData: FormData) => {
+  const result = await login(
+    String(formData.get("email") ?? ""),
+    String(formData.get("password") ?? "")
+  )
+  if (!result.ok) return result
+  redirect(accountDestination(formData.get("next"), result.slug))
+}
+
+export const register = async (formData: FormData) => {
+  const name = formData.get("name")
+  const email = formData.get("email")
+  const password = formData.get("password")
+  if (typeof name !== "string" || typeof email !== "string" || typeof password !== "string") {
+    return { ok: false as const, error: "Enter your name, email, and password." }
+  }
+  const result = await registerAccount({ name, email, password })
+  if (!result.ok) return result
+  redirect(accountDestination(formData.get("next"), result.slug))
+}
+
+export const signOut = async () => {
+  await logout()
+  redirect("/sign-in")
+}
+
+export const acceptInvite = async (formData: FormData) => {
+  const result = await acceptNewInvite({
+    token: String(formData.get("token") ?? ""),
+    name: String(formData.get("name") ?? ""),
+    password: String(formData.get("password") ?? ""),
+  })
+  if (!result.ok) return result
+  redirect(`/w/${result.slug}`)
+}
+
+export const claimInvite = async (token: string) => {
+  const result = await claimOpenInvite(token)
+  if (!result.ok) return result
+  redirect(result.slug ? `/w/${result.slug}` : "/")
+}
+
+export const saveAccount = async (formData: FormData) =>
+  updateProfile({
+    name: String(formData.get("name") ?? ""),
+    currentPassword: String(formData.get("currentPassword") ?? ""),
+    nextPassword: String(formData.get("nextPassword") ?? ""),
+  })
+
+export const createWorkspace = async (formData: FormData) => {
+  const result = await createTeam(String(formData.get("name") ?? ""))
+  if (!result.ok) return result
+  redirect(`/w/${result.slug}`)
+}
+
+export const renameWorkspace = async (slug: string, name: string) =>
+  renameTeam(slug, name)
+
+export const removeWorkspace = async (slug: string) => {
+  const result = await deleteTeam(slug)
+  if (!result.ok) return result
+  redirect(result.slug ? `/w/${result.slug}` : "/")
+}
+
+export const inviteToWorkspace = async (
+  slug: string,
+  email: string,
+  role: WorkspaceRole,
+  selectedUserId?: string
+) => inviteMember(slug, email, role, selectedUserId)
+
+export const removeWorkspaceMember = async (slug: string, userId: string) =>
+  removeMember(slug, userId)
+
+export const changeWorkspaceRole = async (
+  slug: string,
+  userId: string,
+  role: WorkspaceRole
+) => setMemberRole(slug, userId, role)
+
+export const searchUsers = async (slug: string, query: string) => searchPeople(slug, query)
+
+export const createFolder = async (
+  slug: string,
+  parentId: string | null,
+  name: string
+) => createFolderFor(slug, parentId, name)
+
+export const renameFolder = async (slug: string, folderId: string, name: string) =>
+  renameFolderFor(slug, folderId, name)
+
+export const deleteFolder = async (slug: string, folderId: string) =>
+  deleteFolderFor(slug, folderId)
+
+export const restoreFolder = async (slug: string, folderId: string) =>
+  restoreFolderFor(slug, folderId)
+
+export const publishFolder = async (
+  slug: string,
+  folderId: string,
+  siteSlug: string,
+  indexNoteId: string | null
+) => publishFolderFor(slug, folderId, siteSlug, indexNoteId)
+
+export const unpublishFolder = async (slug: string, folderId: string) =>
+  unpublishFolderFor(slug, folderId)
+
+export const createNote = async (slug: string, folderId: string | null) =>
+  createNoteFor(slug, folderId)
+
+export const duplicateNote = async (slug: string, noteId: string) =>
+  duplicateNoteFor(slug, noteId)
+
+export const deleteNote = async (slug: string, noteId: string) =>
+  deleteNoteFor(slug, noteId)
+
+export const restoreNote = async (slug: string, noteId: string) =>
+  restoreNoteFor(slug, noteId)
+
+export const toggleBookmark = async (noteId: string) => toggleBookmarkFor(noteId)
+
+export const searchWorkspace = async (slug: string, query: string) =>
+  searchWorkspaceFor(slug, query)
+
+export const addComment = async (noteId: string, body: string) =>
+  addCommentFor(noteId, body)
+
+export const removeComment = async (commentId: string) => deleteCommentFor(commentId)
+
+export const setRegistrationAllowed = async (allowed: boolean) =>
+  adminSetRegistrationAllowed(allowed)
+
+export const createManagedUser = async (formData: FormData) =>
+  adminCreateAccount({
+    name: String(formData.get("name") ?? ""),
+    email: String(formData.get("email") ?? ""),
+    password: String(formData.get("password") ?? ""),
+    role: formData.get("role") === "admin" ? "admin" : "member",
+  })
+
+export const setUserRole = async (userId: string, role: "admin" | "member") =>
+  adminSetRoleFor(userId, role)
+
+export const setUserDisabled = async (userId: string, disabled: boolean) =>
+  adminSetDisabledFor(userId, disabled)
+
+export const createInstanceInvite = async (formData: FormData) =>
+  adminInviteFor(
+    String(formData.get("email") ?? ""),
+    formData.get("role") === "admin" ? "admin" : "member"
+  )
+
+export const revokeInvite = async (inviteId: string) => deleteInviteFor(inviteId)
+
+export const markNotificationRead = async (id: string) => markNotificationReadFor(id)
+
+export const markAllNotificationsRead = async () => markAllNotificationsReadFor()
+
+export const respondToInvitation = async (id: string, response: "accept" | "decline") =>
+  respondToInvitationFor(id, response)

@@ -1,0 +1,328 @@
+import { MongoClient, ObjectId, type Collection, type Db } from "mongodb"
+
+import type {
+  Access,
+  AppRole,
+  FolderRecord,
+  NoteDocument,
+  NoteRecord,
+  ShareView,
+  WorkspaceKind,
+  WorkspaceRole,
+} from "@/lib/types"
+
+export type UserDoc = {
+  _id: ObjectId
+  name: string
+  email: string
+  emailUnverified?: boolean
+  passwordHash: string
+  role: AppRole
+  disabled: boolean
+  createdAt: Date
+}
+
+type InstanceSettingsDoc = {
+  _id: "instance"
+  registrationAllowed: boolean
+}
+
+export type SessionDoc = {
+  _id: ObjectId
+  userId: ObjectId
+  expiresAt: Date
+  createdAt: Date
+}
+
+export type WorkspaceDoc = {
+  _id: ObjectId
+  name: string
+  slug: string
+  ownerId: ObjectId
+  kind: WorkspaceKind
+  createdAt: Date
+}
+
+export type MembershipDoc = {
+  _id: ObjectId
+  workspaceId: ObjectId
+  userId: ObjectId
+  role: WorkspaceRole
+  createdAt: Date
+}
+
+export type FolderDoc = {
+  _id: ObjectId
+  workspaceId: ObjectId
+  parentId: ObjectId | null
+  name: string
+  slug: string
+  siteSlug: string | null
+  siteIndexNoteId: ObjectId | null
+  publishedAt: Date | null
+  createdAt: Date
+  updatedAt: Date
+  deletedAt: Date | null
+}
+
+export type PublicationDoc = {
+  status: "draft" | "published"
+  description: string
+  coverPath: string | null
+  topics: string[]
+  slug: string | null
+  publishedAt: Date | null
+}
+
+export type NoteDoc = {
+  _id: ObjectId
+  workspaceId: ObjectId
+  folderId: ObjectId | null
+  title: string
+  content: string
+  tags: string[]
+  createdBy: ObjectId
+  createdAt: Date
+  updatedAt: Date
+  deletedAt: Date | null
+  revision: number
+  shareSlug: string | null
+  shareView: ShareView
+  readPermission: Access
+  writePermission: Access
+  commentsEnabled: boolean
+  publication: PublicationDoc | null
+}
+
+export type CommentDoc = {
+  _id: ObjectId
+  noteId: ObjectId
+  userId: ObjectId
+  body: string
+  createdAt: Date
+}
+
+export type InviteDoc = {
+  _id: ObjectId
+  email: string
+  kind: "instance" | "workspace"
+  workspaceId: ObjectId | null
+  role: string
+  token: string
+  invitedBy: ObjectId
+  recipientId?: ObjectId | null
+  openKey?: string
+  claim?: { id: ObjectId; until: Date }
+  expiresAt: Date
+  acceptedAt: Date | null
+  declinedAt?: Date | null
+  createdAt: Date
+}
+
+export type NotificationDoc = {
+  _id: ObjectId
+  recipientId: ObjectId
+  dedupeKey?: string
+  title: string
+  body: string
+  createdAt: Date
+  readAt: Date | null
+  event: { type: "invitation"; inviteId: ObjectId }
+}
+
+export type BookmarkDoc = {
+  _id: ObjectId
+  userId: ObjectId
+  noteId: ObjectId
+  createdAt: Date
+}
+
+export type UploadDoc = {
+  _id: ObjectId
+  userId: ObjectId
+  noteId: ObjectId | null
+  contentType: string
+  createdAt: Date
+}
+
+const globalForMongo = globalThis as unknown as {
+  mongo?: MongoClient
+  mongoIndexes?: Promise<void>
+  userCountCache?: { at: number; count: number }
+}
+
+const uri = () =>
+  process.env.MONGODB_URI ??
+  "mongodb://whackmd:whackmd@127.0.0.1:27017/whackmd?authSource=admin"
+
+export const getClient = () => {
+  if (!globalForMongo.mongo) {
+    globalForMongo.mongo = new MongoClient(uri())
+  }
+  return globalForMongo.mongo
+}
+
+export const getDb = async () => {
+  const database = getClient().db()
+  if (!globalForMongo.mongoIndexes) {
+    globalForMongo.mongoIndexes = ensureIndexes(database)
+  }
+  await globalForMongo.mongoIndexes
+  return database
+}
+
+const ensureIndexes = async (database: Db) => {
+  await Promise.all([
+    database.collection("users").createIndex({ email: 1 }, { unique: true }),
+    database.collection("sessions").createIndex({ expiresAt: 1 }),
+    database.collection("workspaces").createIndex({ slug: 1 }, { unique: true }),
+    database
+      .collection("memberships")
+      .createIndex({ workspaceId: 1, userId: 1 }, { unique: true }),
+    database.collection("folders").createIndex({ workspaceId: 1, parentId: 1 }),
+    database.collection("folders").createIndex(
+      { siteSlug: 1 },
+      {
+        unique: true,
+        partialFilterExpression: { siteSlug: { $type: "string" } },
+      }
+    ),
+    database.collection("notes").createIndex({ workspaceId: 1, folderId: 1 }),
+    database.collection("notes").createIndex(
+      { shareSlug: 1 },
+      {
+        unique: true,
+        partialFilterExpression: { shareSlug: { $type: "string" } },
+      }
+    ),
+    database.collection("comments").createIndex({ noteId: 1, createdAt: 1 }),
+    database.collection("invites").createIndex({ token: 1 }, { unique: true }),
+    database.collection("invites").createIndex({ email: 1, acceptedAt: 1 }),
+    database.collection("invites").createIndex({ openKey: 1 }, { sparse: true, unique: true }),
+    database.collection("invites").createIndex({ workspaceId: 1, createdAt: -1 }),
+    database.collection("notifications").createIndex({ recipientId: 1, _id: -1 }),
+    database.collection("notifications").createIndex({ recipientId: 1, readAt: 1 }),
+    database.collection("notifications").createIndex({ dedupeKey: 1 }, { sparse: true, unique: true }),
+    database
+      .collection("bookmarks")
+      .createIndex({ userId: 1, noteId: 1 }, { unique: true }),
+  ])
+}
+
+export const users = async () =>
+  (await getDb()).collection<UserDoc>("users")
+
+const instanceSettings = async () =>
+  (await getDb()).collection<InstanceSettingsDoc>("settings")
+
+export const isRegistrationAllowed = async () =>
+  (await (await instanceSettings()).findOne({ _id: "instance" }))?.registrationAllowed === true
+
+export const writeRegistrationAllowed = async (registrationAllowed: boolean) => {
+  await (await instanceSettings()).updateOne(
+    { _id: "instance" },
+    { $set: { registrationAllowed } },
+    { upsert: true }
+  )
+}
+
+export const sessions = async () =>
+  (await getDb()).collection<SessionDoc>("sessions")
+
+export const workspaces = async () =>
+  (await getDb()).collection<WorkspaceDoc>("workspaces")
+
+export const memberships = async () =>
+  (await getDb()).collection<MembershipDoc>("memberships")
+
+export const folders = async () =>
+  (await getDb()).collection<FolderDoc>("folders")
+
+export const notes = async () => (await getDb()).collection<NoteDoc>("notes")
+
+export const comments = async () =>
+  (await getDb()).collection<CommentDoc>("comments")
+
+export const invites = async () =>
+  (await getDb()).collection<InviteDoc>("invites")
+
+export const openInvites = (now = new Date()) => ({
+  acceptedAt: null,
+  declinedAt: null,
+  expiresAt: { $gt: now },
+})
+
+export const notifications = async () =>
+  (await getDb()).collection<NotificationDoc>("notifications")
+
+export const bookmarks = async () =>
+  (await getDb()).collection<BookmarkDoc>("bookmarks")
+
+export const uploads = async () =>
+  (await getDb()).collection<UploadDoc>("uploads")
+
+export const countUsers = async () => {
+  const cache = globalForMongo.userCountCache
+  if (cache && Date.now() - cache.at < 5000) return cache.count
+  const count = await (await users()).countDocuments()
+  globalForMongo.userCountCache = { at: Date.now(), count }
+  return count
+}
+
+export const invalidateUserCount = () => {
+  globalForMongo.userCountCache = undefined
+}
+
+export const oid = (id: string) =>
+  ObjectId.isValid(id) ? new ObjectId(id) : null
+
+export const idString = (id: ObjectId | null | undefined) =>
+  id ? id.toString() : null
+
+const iso = (date: Date | null | undefined) => (date ? date.toISOString() : null)
+
+export const toFolder = (folder: FolderDoc): FolderRecord => ({
+  id: folder._id.toString(),
+  workspaceId: folder.workspaceId.toString(),
+  parentId: idString(folder.parentId),
+  name: folder.name,
+  slug: folder.slug,
+  siteSlug: folder.siteSlug,
+  siteIndexNoteId: idString(folder.siteIndexNoteId),
+  publishedAt: iso(folder.publishedAt),
+  createdAt: folder.createdAt.toISOString(),
+  updatedAt: folder.updatedAt.toISOString(),
+  deletedAt: iso(folder.deletedAt),
+})
+
+export const toNote = (note: NoteDoc, withContent: boolean): NoteRecord | NoteDocument => {
+  const record: NoteRecord = {
+    id: note._id.toString(),
+    workspaceId: note.workspaceId.toString(),
+    folderId: idString(note.folderId),
+    title: note.title,
+    tags: note.tags ?? [],
+    createdBy: note.createdBy.toString(),
+    createdAt: note.createdAt.toISOString(),
+    updatedAt: note.updatedAt.toISOString(),
+    deletedAt: iso(note.deletedAt),
+    revision: note.revision,
+    shareSlug: note.shareSlug,
+    shareView: note.shareView,
+    readPermission: note.readPermission,
+    writePermission: note.writePermission,
+    commentsEnabled: note.commentsEnabled,
+    published: note.publication?.status === "published",
+    publicationSlug: note.publication?.slug ?? null,
+    publicationDescription: note.publication?.description ?? "",
+    publicationCover: note.publication?.coverPath ?? null,
+    publicationTopics: note.publication?.topics ?? [],
+    publishedAt: iso(note.publication?.publishedAt ?? null),
+  }
+  if (!withContent) return record
+  return { ...record, content: note.content }
+}
+
+export type Collections = {
+  users: Collection<UserDoc>
+}
