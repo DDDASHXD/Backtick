@@ -26,11 +26,15 @@ try {
     output,
     "tests/workspace-import.test.ts",
     "tests/quick-note.test.ts",
+    "tests/workspace-notes.test.ts",
+    "tests/appearance.test.ts",
   ])
   process.exitCode = compiled || run([
     "--test",
     join(output, "tests/workspace-import.test.js"),
     join(output, "tests/quick-note.test.js"),
+    join(output, "tests/workspace-notes.test.js"),
+    join(output, "tests/appearance.test.js"),
   ])
 } finally {
   rmSync(output, { recursive: true, force: true })

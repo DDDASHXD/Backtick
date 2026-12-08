@@ -1,7 +1,4 @@
-import { notFound } from "next/navigation"
-
-import { MembersPanel } from "@/components/members-panel"
-import { getMembers } from "@/lib/server/queries"
+import { redirect } from "next/navigation"
 
 const MembersPage = async ({
   params,
@@ -9,17 +6,7 @@ const MembersPage = async ({
   params: Promise<{ workspace: string }>
 }) => {
   const { workspace } = await params
-  const data = await getMembers(workspace)
-  if (!data) notFound()
-  return (
-    <MembersPanel
-      slug={data.workspace.slug}
-      name={data.workspace.name}
-      role={data.workspace.role}
-      members={data.members}
-      invites={data.invites}
-    />
-  )
+  redirect(`/w/${encodeURIComponent(workspace)}/settings/members`)
 }
 
 export default MembersPage

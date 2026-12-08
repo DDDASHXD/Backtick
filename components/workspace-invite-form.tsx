@@ -3,7 +3,7 @@
 import * as React from "react"
 
 import { CopyInviteButton } from "@/components/copy-invite-button"
-import { SettingsRow } from "@/components/settings-layout"
+import { SettingsGroup } from "@/components/settings-layout"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import {
@@ -77,7 +77,7 @@ export const WorkspaceInviteForm = ({
         })
       }}
     >
-      <SettingsRow
+      <SettingsGroup
         title="Invite people"
         description="Send an invite through notifications, or enter an email to invite by link."
         descriptionId={`${fieldId}-hint`}
@@ -148,7 +148,7 @@ export const WorkspaceInviteForm = ({
             {feedback.link ? <CopyInviteButton link={feedback.link} /> : null}
           </div>
         ) : null}
-      </SettingsRow>
+      </SettingsGroup>
     </form>
   )
 }

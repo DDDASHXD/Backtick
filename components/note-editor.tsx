@@ -56,7 +56,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { tags as tokenTags } from "@lezer/highlight"
 import { useRouter } from "next/navigation"
-import { useTheme } from "next-themes"
+import { getDocumentTheme, useDocumentTheme } from "@/lib/document-theme"
 import * as React from "react"
 import { toast } from "sonner"
 
@@ -335,7 +335,7 @@ export const NoteEditor = ({
   const splitScroll = React.useRef<ReturnType<typeof connectSplitScroll> | null>(null)
   const imageInput = React.useRef<HTMLInputElement>(null)
   const formattingApplied = React.useRef(false)
-  const { resolvedTheme } = useTheme()
+  const resolvedTheme = useDocumentTheme()
   const { refresh } = useRouter()
   const workspaceSlug = workspace?.slug
   const initialManualTitle = initialAutoTitle ? undefined : initialTitle
@@ -550,7 +550,7 @@ export const NoteEditor = ({
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({ "aria-label": "Markdown editor" }),
         writingTheme,
-        themeCompartment.of(lightEditorSyntax),
+        themeCompartment.of(getDocumentTheme() === "dark" ? darkEditorSyntax : lightEditorSyntax),
         updateListener,
       ],
     })
@@ -577,7 +577,7 @@ export const NoteEditor = ({
   React.useEffect(() => {
     viewRef.current?.dispatch({
       effects: themeCompartment.reconfigure(
-        resolvedTheme === "dark" ? darkEditorSyntax : lightEditorSyntax
+        (resolvedTheme ?? getDocumentTheme()) === "dark" ? darkEditorSyntax : lightEditorSyntax
       ),
     })
   }, [noteId, resolvedTheme, schedule])

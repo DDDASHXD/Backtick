@@ -23,7 +23,7 @@ import {
 import { inviteLink } from "@/lib/mail"
 import { canManageNote, canReadNote, canWriteNote } from "@/lib/permissions"
 import { newNoteDocument } from "@/lib/server/new-note"
-import { getCurrentUser } from "@/lib/server/session"
+import { getCurrentUser, getRenderUser } from "@/lib/server/session"
 import type {
   Access,
   FolderRecord,
@@ -72,7 +72,7 @@ const ancestorSite = async (folderId: ObjectId | null) => {
 }
 
 export const getShellData = cache(async (): Promise<ShellData | null> => {
-  const user = await getCurrentUser()
+  const user = await getRenderUser()
   if (!user) return null
   const memberDocs = await (
     await memberships()
@@ -246,12 +246,12 @@ export const getMembers = async (slug: string) => {
   }
 }
 
-export const getAdminData = async () => {
-  const user = await getCurrentUser()
+export const getAdminOverview = async () => {
+  const user = await getRenderUser()
   if (!user || user.role !== "admin") return null
-  const [userDocs, workspaceCount, noteCount, publishedCount, siteCount, commentCount, inviteDocs, registrationAllowed] =
+  const [userCount, workspaceCount, noteCount, publishedCount, siteCount, commentCount, registrationAllowed] =
     await Promise.all([
-      (await users()).find().sort({ createdAt: -1 }).toArray(),
+      (await users()).countDocuments(),
       (await workspaces()).countDocuments(),
       (await notes()).countDocuments({ deletedAt: null }),
       (await notes()).countDocuments({
@@ -264,32 +264,38 @@ export const getAdminData = async () => {
         siteSlug: { $type: "string" },
       }),
       (await comments()).countDocuments(),
-      (await invites())
-        .find({ kind: "instance", ...openInvites() })
-        .sort({ createdAt: -1 })
-        .toArray(),
       isRegistrationAllowed(),
     ])
   return {
     counts: {
-      users: userDocs.length,
+      users: userCount,
       workspaces: workspaceCount,
       notes: noteCount,
       published: publishedCount,
       sites: siteCount,
       comments: commentCount,
     },
+    registrationAllowed,
+  }
+}
+
+export const getAdminUsers = async () => {
+  const user = await getRenderUser()
+  if (!user || user.role !== "admin") return null
+  const [userDocs, inviteDocs] = await Promise.all([
+    (await users()).find().sort({ createdAt: -1 }).toArray(),
+    (await invites()).find({ kind: "instance", ...openInvites() }).sort({ createdAt: -1 }).toArray(),
+  ])
+  return {
     people: userDocs.map((person) => ({
       id: person._id.toString(),
       name: person.name,
       email: person.email,
       role: person.role,
       disabled: person.disabled,
-      createdAt: person.createdAt.toISOString(),
     })),
     invites: inviteDocs.map(toPendingInvite),
     currentUserId: user._id.toString(),
-    registrationAllowed,
   }
 }
 

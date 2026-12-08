@@ -28,6 +28,7 @@ import {
   type UserDoc,
 } from "@/lib/db"
 import { inviteLink, sendInviteEmail } from "@/lib/mail"
+import { cleanEditedNoteTags, normalizeNoteTag } from "@/lib/note-tags"
 import { normalizeNoteTitle, noteTitleFromMarkdown } from "@/lib/note-title"
 import { hashPassword, verifyPassword } from "@/lib/password"
 import { canManageNote, canReadNote, canWriteNote, writeFitsRead } from "@/lib/permissions"
@@ -1188,7 +1189,7 @@ export const patchNoteFor = async (
   patch: NotePatch
 ) => {
   const noteObject = oid(noteId)
-  if (!noteObject || !Number.isInteger(patch.revision)) {
+  if (!noteObject || !Number.isInteger(patch?.revision)) {
     return { ok: false as const, status: 400, error: "Invalid note." }
   }
   const note = await (await notes()).findOne({ _id: noteObject, deletedAt: null })
@@ -1230,7 +1231,32 @@ export const patchNoteFor = async (
       $set.title = noteTitleFromMarkdown(patch.content)
     }
   }
-  if (patch.tags) $set.tags = cleanTags(patch.tags)
+  if (patch.tags !== undefined) {
+    if (!Array.isArray(patch.tags) || patch.tags.some((tag) => typeof tag !== "string")) {
+      return { ok: false as const, status: 400, error: "Invalid tags." }
+    }
+    const existing = new Set(note.tags ?? [])
+    const legacy = [...new Set(patch.tags.filter(
+      (tag) => !existing.has(tag) && tag !== normalizeNoteTag(tag)
+    ))]
+    // Keep an imported tag's exact name when it is already visible in this workspace.
+    const available = membership && legacy.length
+      ? await (await notes()).distinct("tags", {
+          workspaceId: note.workspaceId,
+          deletedAt: null,
+          tags: { $in: legacy },
+          ...(membership.role === "member"
+            ? {
+                $or: [
+                  { createdBy: user._id },
+                  { readPermission: { $in: ["workspace", "link"] } },
+                ],
+              }
+            : {}),
+        })
+      : []
+    $set.tags = cleanEditedNoteTags(patch.tags, [...existing], available)
+  }
   if (patch.share) {
     if (!writeFitsRead(patch.share.write, patch.share.read)) {
       return {

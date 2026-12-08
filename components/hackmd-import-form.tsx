@@ -5,6 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import * as React from "react"
 
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { DialogFooter } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -400,21 +401,22 @@ export const HackmdImportForm = (props: Props) => {
                       disabled={busy !== null}
                     />
                   ) : null}
-                  <label className="flex items-start gap-2 text-sm">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5 size-4 shrink-0 accent-primary"
+                  <div className="flex items-start gap-2">
+                    <Checkbox
+                      aria-labelledby={`${id}-member-read-label`}
+                      aria-describedby={`${id}-member-read-description`}
+                      className="mt-0.5"
                       checked={memberRead}
-                      onChange={(event) => setMemberRead(event.target.checked)}
+                      onCheckedChange={setMemberRead}
                     />
-                    <span>
-                      Let workspace members read imported notes
-                      <span className="block text-xs text-muted-foreground">
+                    <div className="grid gap-1">
+                      <Label id={`${id}-member-read-label`} htmlFor={`${id}-member-read`}>Let workspace members read imported notes</Label>
+                      <span id={`${id}-member-read-description`} className="text-xs text-muted-foreground">
                         Otherwise only you and workspace owners or admins can read them. Notes
                         aren’t published.
                       </span>
-                    </span>
-                  </label>
+                    </div>
+                  </div>
                 </>
               ) : null}
             </>

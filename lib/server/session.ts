@@ -1,5 +1,6 @@
 import { ObjectId } from "mongodb"
 import { cookies } from "next/headers"
+import { cache } from "react"
 
 import { decodeSession, encodeSession, SESSION_COOKIE } from "@/lib/cookie"
 import { sessions, users, type UserDoc } from "@/lib/db"
@@ -26,6 +27,8 @@ export const getCurrentUser = async () => {
   const jar = await cookies()
   return resolveUser(jar.get(SESSION_COOKIE)?.value)
 }
+
+export const getRenderUser = cache(getCurrentUser)
 
 export const setSessionCookie = async (user: UserDoc, sessionId: ObjectId) => {
   const jar = await cookies()

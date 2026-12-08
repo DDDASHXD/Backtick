@@ -54,10 +54,12 @@ const getDesktop = () => window.matchMedia(desktopQuery).matches
 export const AppShell = ({
   data,
   initialSidebarCollapsed,
+  initialWorkspaceId,
   children,
 }: {
   data: ShellData
   initialSidebarCollapsed: boolean
+  initialWorkspaceId?: string
   children: React.ReactNode
 }) => {
   const pathname = usePathname()
@@ -68,11 +70,18 @@ export const AppShell = ({
   const unreadNotifications = useNotificationCount(data.user.id, pathname, refreshInbox)
   const parts = pathname.split("/").filter(Boolean)
   const routeWorkspaceSlug = parts[0] === "w" ? parts[1] : undefined
-  const workspaceSlug = routeWorkspaceSlug ?? data.personalSlug
+  const visitedWorkspace = data.workspaces.find((workspace) => workspace.slug === routeWorkspaceSlug)
+  const visitedWorkspaceId = visitedWorkspace?.id
+  const [lastWorkspaceId, setLastWorkspaceId] = React.useState(initialWorkspaceId)
+  if (visitedWorkspaceId && visitedWorkspaceId !== lastWorkspaceId) {
+    setLastWorkspaceId(visitedWorkspaceId)
+  }
+  const activeWorkspace = visitedWorkspace ??
+    data.workspaces.find((workspace) => workspace.id === lastWorkspaceId) ??
+    data.workspaces.find((workspace) => workspace.slug === data.personalSlug)
+  const workspaceSlug = activeWorkspace?.slug ?? data.personalSlug
   const noteId = parts[2] === "note" ? (parts[3] ?? null) : null
   const tree = data.trees[workspaceSlug] ?? data.trees[data.personalSlug]
-  const activeWorkspace = data.workspaces.find((workspace) => workspace.slug === workspaceSlug)
-  const visitedWorkspaceId = routeWorkspaceSlug ? activeWorkspace?.id : undefined
   const userId = data.user.id
   const activeNote = noteId ? tree?.notes.find((note) => note.id === noteId) : undefined
   const openFolderId = parts[2] === "folder" ? parts.at(-1) : undefined
@@ -84,7 +93,15 @@ export const AppShell = ({
   )
   const [workspaceOpen, setWorkspaceOpen] = React.useState(false)
   const [mobileOpen, setMobileOpen] = React.useState(false)
-  const [sidebarCollapsed, setSidebarCollapsed] = React.useState(initialSidebarCollapsed)
+  const [preferredSidebarCollapsed, setPreferredSidebarCollapsed] =
+    React.useState(initialSidebarCollapsed)
+  const [sidebarExpandedForNote, setSidebarExpandedForNote] = React.useState<string | null>(null)
+
+  // An expansion while reading a note only applies until leaving that note.
+  if (sidebarExpandedForNote !== null && sidebarExpandedForNote !== pathname) {
+    setSidebarExpandedForNote(null)
+  }
+  const sidebarCollapsed = noteId ? sidebarExpandedForNote !== pathname : preferredSidebarCollapsed
   const sidebarToggleLabel = sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
   const navigationId = React.useId()
   const navigationButton = React.useRef<HTMLButtonElement>(null)
@@ -254,7 +271,11 @@ export const AppShell = ({
                 aria-controls={navigationId}
                 onClick={() => {
                   const collapsed = !sidebarCollapsed
-                  setSidebarCollapsed(collapsed)
+                  if (noteId) {
+                    setSidebarExpandedForNote(collapsed ? null : pathname)
+                    return
+                  }
+                  setPreferredSidebarCollapsed(collapsed)
                   rememberSidebar(collapsed)
                 }}
               >

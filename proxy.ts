@@ -26,7 +26,7 @@ export const proxy = async (request: Request) => {
 
   const token = request.headers.get("cookie")
   const sessionCookie = readCookie(token, SESSION_COOKIE)
-  if (pathname.startsWith("/admin")) {
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
     const user = await resolveUser(sessionCookie)
     if (!user) {
       const next = new URL("/sign-in", url)

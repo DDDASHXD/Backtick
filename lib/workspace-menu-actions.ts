@@ -4,6 +4,7 @@ import {
   Delete02Icon,
   File01Icon,
   Folder01Icon,
+  Tag01Icon,
 } from "@hugeicons/core-free-icons"
 
 import { linkActions, type MenuAction } from "@/components/action-context-menu"
@@ -58,12 +59,14 @@ export const noteActions = ({
   bookmarked,
   canTrash,
   onNavigate,
+  onEditTags,
 }: {
   id: string
   href?: string
   bookmarked: boolean
   canTrash: boolean
   onNavigate?: () => void
+  onEditTags?: () => void
 }): MenuAction[] =>
   href
     ? [
@@ -79,6 +82,7 @@ export const noteActions = ({
           icon: Bookmark01Icon,
           onSelect: () => void actions.file.bookmark(id),
         },
+        ...(onEditTags ? [{ label: "Edit tags", icon: Tag01Icon, onSelect: onEditTags }] : []),
         ...(canTrash
           ? [
               {

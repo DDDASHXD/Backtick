@@ -1,12 +1,14 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
 import { changeWorkspaceRole, removeWorkspaceMember } from "@/lib/server/mutations"
 import type { InviteRecord, WorkspaceRole } from "@/lib/types"
 import { ActionContextMenu, copyAction, type MenuAction } from "@/components/action-context-menu"
 import { PendingInvites } from "@/components/pending-invites"
-import { SettingsPage, SettingsRow } from "@/components/settings-layout"
+import { SettingsGroup, SettingsPage } from "@/components/settings-layout"
+import { SettingsRoleSelect } from "@/components/settings-role-select"
 import { Button } from "@/components/ui/button"
 import { WorkspaceInviteForm } from "@/components/workspace-invite-form"
 
@@ -25,11 +27,12 @@ export const MembersPanel = ({
   members: Member[]
   invites: InviteRecord[]
 }) => {
+  const router = useRouter()
   const canManage = role === "owner" || role === "admin"
   const updateMember = async (update: Promise<{ ok: boolean; error?: string }>) => {
     try {
       const result = await update
-      if (result.ok) window.location.reload()
+      if (result.ok) router.refresh()
       else toast.error(result.error ?? "Could not update the member.")
     } catch {
       toast.error("Could not update the member.")
@@ -38,7 +41,7 @@ export const MembersPanel = ({
 
   return (
     <SettingsPage title="Members" description={`Manage who has access to ${name}.`}>
-      <SettingsRow
+      <SettingsGroup
         title="Workspace members"
         description={`${members.length} ${members.length === 1 ? "person has" : "people have"} access to this workspace.`}
       >
@@ -81,16 +84,13 @@ export const MembersPanel = ({
                 </ActionContextMenu>
                 <div className="flex shrink-0 items-center gap-2">
                   {canChangeRole ? (
-                    <select
-                      aria-label={`Role for ${member.name}`}
-                      data-slot="native-select"
-                      className="rounded-lg border px-2.5 text-sm"
-                      value={member.role}
-                      onChange={(event) => changeRole(event.target.value === "admin" ? "admin" : "member")}
-                    >
-                      <option value="admin">Admin</option>
-                      <option value="member">Member</option>
-                    </select>
+                    <SettingsRoleSelect
+                      label={`Role for ${member.name}`}
+                      value={member.role === "admin" ? "admin" : "member"}
+                      onValueChange={(next) => {
+                        if (next && next !== member.role) changeRole(next)
+                      }}
+                    />
                   ) : (
                     <span className="text-sm text-muted-foreground capitalize">{member.role}</span>
                   )}
@@ -104,7 +104,7 @@ export const MembersPanel = ({
             )
           })}
         </ul>
-      </SettingsRow>
+      </SettingsGroup>
       {canManage ? <WorkspaceInviteForm key={slug} slug={slug} members={members} /> : null}
       {canManage ? <PendingInvites invites={invites} /> : null}
     </SettingsPage>

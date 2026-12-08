@@ -1,22 +1,26 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import * as React from "react"
 
 import {
   createInstanceInvite,
   createManagedUser,
-  setRegistrationAllowed,
   setUserDisabled,
   setUserRole,
 } from "@/lib/server/mutations"
 import type { AppRole, InviteRecord } from "@/lib/types"
-import { ActionContextMenu, copyAction, type MenuAction } from "@/components/action-context-menu"
+import {
+  ActionContextMenu,
+  copyAction,
+  type MenuAction,
+} from "@/components/action-context-menu"
 import { PendingInvites } from "@/components/pending-invites"
-import { SettingsPage, SettingsRow } from "@/components/settings-layout"
+import { SettingsGroup, SettingsPage } from "@/components/settings-layout"
+import { SettingsRoleSelect } from "@/components/settings-role-select"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Switch } from "@/components/ui/switch"
 
 type Person = {
   id: string
@@ -24,123 +28,83 @@ type Person = {
   email: string
   role: AppRole
   disabled: boolean
-  createdAt: string
 }
 
 export const AdminPanel = ({
-  counts,
   people,
   invites,
   currentUserId,
-  registrationAllowed,
 }: {
-  counts: {
-    users: number
-    workspaces: number
-    notes: number
-    published: number
-    sites: number
-    comments: number
-  }
   people: Person[]
   invites: InviteRecord[]
   currentUserId: string
-  registrationAllowed: boolean
 }) => {
-  const [message, setMessage] = React.useState<string | null>(null)
-  const [registrationDraft, setRegistrationDraft] = React.useState(registrationAllowed)
-  const [registrationMessage, setRegistrationMessage] = React.useState<string | null>(null)
-  const [savingRegistration, startSavingRegistration] = React.useTransition()
-  const cards = [
-    ["Users", counts.users],
-    ["Workspaces", counts.workspaces],
-    ["Notes", counts.notes],
-    ["Published pages", counts.published],
-    ["Sites", counts.sites],
-    ["Comments", counts.comments],
-  ] as const
-  const updateUser = async (update: Promise<{ ok: boolean; error?: string }>) => {
+  const router = useRouter()
+  const [feedback, setFeedback] = React.useState<{
+    message: string
+    error?: boolean
+  }>()
+  const [pending, startTransition] = React.useTransition()
+  const updateUser = async (
+    update: () => Promise<{ ok: boolean; error?: string }>
+  ) => {
+    setFeedback(undefined)
     try {
-      const result = await update
-      if (result.ok) window.location.reload()
-      else setMessage(result.error ?? "Could not update the user.")
+      const result = await update()
+      if (result.ok) router.refresh()
+      else
+        setFeedback({
+          message: result.error ?? "Could not update the user.",
+          error: true,
+        })
     } catch {
-      setMessage("Could not update the user.")
+      setFeedback({ message: "Could not update the user.", error: true })
     }
   }
 
   return (
-    <SettingsPage title="Admin" description="Manage registration, invitations, and user accounts.">
-      <SettingsRow title="Overview" description="Activity across this instance.">
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-          {cards.map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-sm text-muted-foreground">{label}</dt>
-              <dd className="text-xl font-semibold tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </SettingsRow>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (savingRegistration) return
-          setRegistrationMessage(null)
-          startSavingRegistration(async () => {
-            try {
-              const result = await setRegistrationAllowed(registrationDraft)
-              setRegistrationMessage(result.ok ? "Registration setting saved." : result.error)
-            } catch {
-              setRegistrationMessage("Could not save the registration setting. Try again.")
-            }
-          })
-        }}
-      >
-        <SettingsRow
-          title="Registration allowed"
-          htmlFor="registration-allowed"
-          description="Let people create accounts without an invitation."
-          descriptionId="registration-description"
+    <SettingsPage
+      title="Users"
+      description="Manage accounts and invitations for this instance."
+    >
+      {feedback ? (
+        <p
+          role={feedback.error ? "alert" : "status"}
+          className={
+            feedback.error
+              ? "text-sm text-destructive"
+              : "text-sm text-muted-foreground"
+          }
         >
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <Switch
-              id="registration-allowed"
-              aria-describedby="registration-description"
-              checked={registrationDraft}
-              disabled={savingRegistration}
-              onCheckedChange={(checked) => {
-                setRegistrationDraft(checked)
-                setRegistrationMessage(null)
-              }}
-            />
-            <span aria-hidden="true" className="text-sm text-muted-foreground">
-              {registrationDraft ? "Enabled" : "Disabled"}
-            </span>
-            <Button type="submit" variant="outline" className="ml-auto" disabled={savingRegistration}>
-              {savingRegistration ? "Saving..." : "Save settings"}
-            </Button>
-          </div>
-          {registrationMessage ? (
-            <p role="status" className="mt-2 text-sm text-muted-foreground">
-              {registrationMessage}
-            </p>
-          ) : null}
-        </SettingsRow>
-      </form>
+          {feedback.message}
+        </p>
+      ) : null}
       <form
         onSubmit={(event) => {
           event.preventDefault()
           const form = event.currentTarget
-          void createManagedUser(new FormData(form)).then((result) => {
-            if (!result.ok) {
-              setMessage(result.error)
-              return
+          const data = new FormData(form)
+          setFeedback(undefined)
+          startTransition(async () => {
+            try {
+              const result = await createManagedUser(data)
+              if (!result.ok) {
+                setFeedback({ message: result.error, error: true })
+                return
+              }
+              form.reset()
+              setFeedback({ message: "User created." })
+              router.refresh()
+            } catch {
+              setFeedback({
+                message: "Could not create the user. Try again.",
+                error: true,
+              })
             }
-            window.location.reload()
           })
         }}
       >
-        <SettingsRow
+        <SettingsGroup
           title="Create user"
           description="Create an account directly with a password and an instance role."
         >
@@ -165,82 +129,100 @@ export const AdminPanel = ({
             </div>
             <div className="grid gap-2">
               <Label htmlFor="admin-create-role">Role</Label>
-              <select
+              <SettingsRoleSelect
                 id="admin-create-role"
                 name="role"
-                data-slot="native-select"
-                className="w-full rounded-lg border px-2.5 text-sm"
-              >
-                <option value="member">Member</option>
-                <option value="admin">Admin</option>
-              </select>
+                className="w-full"
+              />
             </div>
           </div>
-          <Button type="submit" size="lg" className="mt-3">
+          <Button type="submit" size="lg" className="mt-3" disabled={pending}>
             Create user
           </Button>
-        </SettingsRow>
+        </SettingsGroup>
       </form>
       <form
         onSubmit={(event) => {
           event.preventDefault()
           const form = event.currentTarget
-          void createInstanceInvite(new FormData(form)).then((result) => {
-            if (!result.ok) {
-              setMessage(result.error)
-              return
+          const data = new FormData(form)
+          setFeedback(undefined)
+          startTransition(async () => {
+            try {
+              const result = await createInstanceInvite(data)
+              if (!result.ok) {
+                setFeedback({ message: result.error, error: true })
+                return
+              }
+              form.reset()
+              setFeedback({
+                message: result.inApp
+                  ? "Invitation sent to the recipient’s notifications."
+                  : result.emailed
+                    ? "Invitation emailed."
+                    : "Invitation created. Copy the link from Pending invitations.",
+              })
+              router.refresh()
+            } catch {
+              setFeedback({
+                message: "Could not create the invitation. Try again.",
+                error: true,
+              })
             }
-            form.reset()
-            setMessage(
-              result.inApp
-                ? "Invitation sent to the recipient’s notifications."
-                : result.emailed
-                  ? "Invitation emailed."
-                  : "Invitation created. Copy the link from Pending invitations."
-            )
           })
         }}
       >
-        <SettingsRow
+        <SettingsGroup
           title="Invite someone"
           description="Create an invitation so the recipient can set up their own account."
         >
           <div className="grid gap-3 @2xl/settings:grid-cols-[minmax(0,1fr)_8rem]">
             <div className="grid min-w-0 gap-2">
               <Label htmlFor="admin-invite-email">Email</Label>
-              <Input id="admin-invite-email" name="email" type="email" required />
+              <Input
+                id="admin-invite-email"
+                name="email"
+                type="email"
+                required
+              />
             </div>
             <div className="grid gap-2">
               <Label htmlFor="admin-invite-role">Role</Label>
-              <select
+              <SettingsRoleSelect
                 id="admin-invite-role"
                 name="role"
-                data-slot="native-select"
-                className="w-full rounded-lg border px-2.5 text-sm"
-              >
-                <option value="member">Member</option>
-                <option value="admin">Admin</option>
-              </select>
+                className="w-full"
+              />
             </div>
           </div>
-          <Button type="submit" variant="outline" size="lg" className="mt-3">
+          <Button
+            type="submit"
+            variant="outline"
+            size="lg"
+            className="mt-3"
+            disabled={pending}
+          >
             Create invite
           </Button>
-        </SettingsRow>
+        </SettingsGroup>
       </form>
-      {message ? (
-        <p role="status" className="py-3 text-sm text-muted-foreground">
-          {message}
-        </p>
-      ) : null}
       <PendingInvites invites={invites} />
-      <SettingsRow title="Users" description="Change instance roles or disable accounts.">
+      <SettingsGroup
+        title="User directory"
+        description="Change instance roles or disable accounts."
+      >
         <ul className="divide-y divide-border/75">
           {people.map((person) => {
             const canManage = person.id !== currentUserId
-            const updateRole = (role: AppRole) => void updateUser(setUserRole(person.id, role))
-            const toggleDisabled = () => void updateUser(setUserDisabled(person.id, !person.disabled))
-            const menu: MenuAction[] = [copyAction("Copy email address", () => person.email)]
+            const updateRole = (role: AppRole) =>
+              void updateUser(() => setUserRole(person.id, role))
+            const toggleDisabled = () =>
+              void updateUser(() =>
+                setUserDisabled(person.id, !person.disabled)
+              )
+            const menu: MenuAction[] = [
+              copyAction("Copy email address", () => person.email),
+            ]
             if (canManage) {
               const next = person.role === "admin" ? "member" : "admin"
               menu.push(
@@ -268,21 +250,25 @@ export const AdminPanel = ({
                   actions={menu}
                 >
                   <p className="font-medium">{person.name}</p>
-                  <p className="truncate text-sm text-muted-foreground">{person.email}</p>
+                  <p className="truncate text-sm text-muted-foreground">
+                    {person.email}
+                  </p>
                 </ActionContextMenu>
                 <div className="flex items-center gap-2">
-                  <select
-                    aria-label={`Role for ${person.name}`}
-                    data-slot="native-select"
-                    className="rounded-lg border px-2.5 text-sm"
+                  <SettingsRoleSelect
+                    label={`Role for ${person.name}`}
                     value={person.role}
                     disabled={!canManage}
-                    onChange={(event) => updateRole(event.target.value === "admin" ? "admin" : "member")}
+                    onValueChange={(role) => {
+                      if (role && role !== person.role) updateRole(role)
+                    }}
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!canManage}
+                    onClick={toggleDisabled}
                   >
-                    <option value="member">Member</option>
-                    <option value="admin">Admin</option>
-                  </select>
-                  <Button variant="outline" size="sm" disabled={!canManage} onClick={toggleDisabled}>
                     {person.disabled ? "Enable" : "Disable"}
                   </Button>
                 </div>
@@ -290,7 +276,7 @@ export const AdminPanel = ({
             )
           })}
         </ul>
-      </SettingsRow>
+      </SettingsGroup>
     </SettingsPage>
   )
 }

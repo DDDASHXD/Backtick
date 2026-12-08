@@ -1,4 +1,5 @@
 import { MongoClient, ObjectId, type Collection, type Db } from "mongodb"
+import type { InstanceAppearance, ThemeMode } from "@/lib/appearance"
 import type { HackmdFolder } from "@/lib/hackmd-import"
 
 import type {
@@ -21,11 +22,13 @@ export type UserDoc = {
   role: AppRole
   disabled: boolean
   createdAt: Date
+  themeMode?: ThemeMode
 }
 
 type InstanceSettingsDoc = {
   _id: "instance"
-  registrationAllowed: boolean
+  registrationAllowed?: boolean
+  appearance?: InstanceAppearance
 }
 
 export type SessionDoc = {
@@ -250,6 +253,17 @@ const instanceSettings = async () =>
 
 export const isRegistrationAllowed = async () =>
   (await (await instanceSettings()).findOne({ _id: "instance" }))?.registrationAllowed === true
+
+export const readInstanceAppearance = async () =>
+  (await (await instanceSettings()).findOne({ _id: "instance" }, { projection: { appearance: 1 } }))?.appearance
+
+export const writeInstanceAppearance = async (appearance: InstanceAppearance) => {
+  await (await instanceSettings()).updateOne(
+    { _id: "instance" },
+    { $set: { appearance } },
+    { upsert: true },
+  )
+}
 
 export const writeRegistrationAllowed = async (registrationAllowed: boolean) => {
   await (await instanceSettings()).updateOne(

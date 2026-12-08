@@ -3,41 +3,91 @@
 import * as React from "react"
 
 import { saveAccount } from "@/lib/server/mutations"
-import { SettingsPage, SettingsRow } from "@/components/settings-layout"
+import {
+  SettingsGroup,
+  SettingsPage,
+  SettingsRow,
+} from "@/components/settings-layout"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
-export const AccountForm = ({ name, email }: { name: string; email: string }) => {
+export const AccountForm = ({
+  name,
+  email,
+}: {
+  name: string
+  email: string
+}) => {
+  const router = useRouter()
   const [error, setError] = React.useState<string | null>(null)
   const [saved, setSaved] = React.useState(false)
   const [pending, setPending] = React.useState(false)
 
   return (
-    <SettingsPage title="Account" description="Manage your profile and password.">
+    <SettingsPage
+      title="Account"
+      description="Manage your profile and password."
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault()
+          const form = event.currentTarget
           setPending(true)
           setSaved(false)
-          void saveAccount(new FormData(event.currentTarget)).then((result) => {
-            setPending(false)
-            if (!result.ok) {
-              setError(result.error)
-              return
-            }
-            setError(null)
-            setSaved(true)
-          })
+          setError(null)
+          void saveAccount(new FormData(form))
+            .then((result) => {
+              if (!result.ok) {
+                setError(result.error)
+                return
+              }
+              for (const input of form.querySelectorAll<HTMLInputElement>(
+                'input[type="password"]'
+              )) {
+                input.value = ""
+              }
+              setSaved(true)
+              router.refresh()
+            })
+            .catch(() =>
+              setError("Could not save your account settings. Try again.")
+            )
+            .finally(() => setPending(false))
         }}
+        className="space-y-5"
       >
-        <SettingsRow title="Name" htmlFor="name" description="Your display name across workspaces.">
-          <Input id="name" name="name" defaultValue={name} autoComplete="name" />
-        </SettingsRow>
-        <SettingsRow title="Email" htmlFor="email" description="The address you use to sign in.">
-          <Input id="email" value={email} disabled />
-        </SettingsRow>
-        <SettingsRow title="Password" description="Leave both fields blank to keep your current password.">
+        <SettingsGroup
+          title="Profile"
+          description="Your identity across workspaces."
+        >
+          <SettingsRow
+            title="Name"
+            htmlFor="name"
+            description="Your display name across workspaces."
+          >
+            <Input
+              id="name"
+              name="name"
+              defaultValue={name}
+              autoComplete="name"
+              required
+              maxLength={80}
+            />
+          </SettingsRow>
+          <SettingsRow
+            title="Email"
+            htmlFor="email"
+            description="The address you use to sign in."
+          >
+            <Input id="email" type="email" value={email} readOnly />
+          </SettingsRow>
+        </SettingsGroup>
+        <SettingsGroup
+          title="Password"
+          description="Leave both fields blank to keep your current password."
+        >
           <div className="grid gap-3">
             <div className="grid gap-2">
               <Label htmlFor="currentPassword">Current password</Label>
@@ -50,10 +100,15 @@ export const AccountForm = ({ name, email }: { name: string; email: string }) =>
             </div>
             <div className="grid gap-2">
               <Label htmlFor="nextPassword">New password</Label>
-              <Input id="nextPassword" name="nextPassword" type="password" autoComplete="new-password" />
+              <Input
+                id="nextPassword"
+                name="nextPassword"
+                type="password"
+                autoComplete="new-password"
+              />
             </div>
           </div>
-        </SettingsRow>
+        </SettingsGroup>
         <div className="flex flex-wrap items-center justify-end gap-3 pt-5">
           {error ? (
             <p role="alert" className="text-sm text-destructive">

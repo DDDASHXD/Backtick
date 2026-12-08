@@ -5,7 +5,7 @@ import { toast } from "sonner"
 
 import { ActionContextMenu, copyAction } from "@/components/action-context-menu"
 import { CopyInviteButton } from "@/components/copy-invite-button"
-import { SettingsRow } from "@/components/settings-layout"
+import { SettingsGroup } from "@/components/settings-layout"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { revokeInvite } from "@/lib/server/mutations"
@@ -67,7 +67,7 @@ const PendingInviteRow = ({ invite }: { invite: InviteRecord }) => {
 }
 
 export const PendingInvites = ({ invites }: { invites: InviteRecord[] }) => (
-  <SettingsRow
+  <SettingsGroup
     title="Pending invitations"
     description={
       invites.length
@@ -84,5 +84,5 @@ export const PendingInvites = ({ invites }: { invites: InviteRecord[] }) => (
     ) : (
       <p className="text-sm text-muted-foreground">No pending invitations.</p>
     )}
-  </SettingsRow>
+  </SettingsGroup>
 )

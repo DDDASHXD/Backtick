@@ -1,0 +1,105 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+
+import {
+  brandPresets,
+  brandVariables,
+  contrastRatio,
+  normalizeBrandColor,
+  prepareInstanceAppearanceUpdate,
+  preparePersonalAppearanceUpdate,
+  resolveInstanceAppearance,
+  resolveThemeMode,
+} from "../lib/appearance"
+
+test("legacy users and instances keep the built-in palette and follow the system", () => {
+  assert.deepEqual(resolveInstanceAppearance(), {
+    defaultMode: "system",
+    brandColor: null,
+  })
+  assert.deepEqual(
+    resolveInstanceAppearance({ defaultMode: "invalid", brandColor: "red" }),
+    {
+      defaultMode: "system",
+      brandColor: null,
+    }
+  )
+  assert.equal(resolveThemeMode(undefined, "system"), "system")
+})
+
+test("inheriting follows instance defaults while explicit System ignores them", () => {
+  assert.equal(resolveThemeMode(null, "light"), "light")
+  assert.equal(resolveThemeMode("inherit", "dark"), "dark")
+  assert.equal(resolveThemeMode("system", "dark"), "system")
+  assert.equal(resolveThemeMode("dark", "light"), "dark")
+  assert.deepEqual(preparePersonalAppearanceUpdate(true, "inherit"), {
+    ok: true,
+    mode: null,
+  })
+  assert.deepEqual(preparePersonalAppearanceUpdate(true, "system"), {
+    ok: true,
+    mode: "system",
+  })
+})
+
+test("the appearance write rules reject unauthorized callers and invalid values", () => {
+  assert.equal(preparePersonalAppearanceUpdate(false, "dark").ok, false)
+  assert.equal(
+    preparePersonalAppearanceUpdate(true, { mode: "dark" }).ok,
+    false
+  )
+  assert.equal(
+    prepareInstanceAppearanceUpdate(undefined, "dark", null).ok,
+    false
+  )
+  assert.equal(
+    prepareInstanceAppearanceUpdate("member", "dark", null).ok,
+    false
+  )
+  assert.equal(
+    prepareInstanceAppearanceUpdate("admin", "inherit", null).ok,
+    false
+  )
+  assert.equal(
+    prepareInstanceAppearanceUpdate("admin", "dark", "#12ab").ok,
+    false
+  )
+  assert.deepEqual(prepareInstanceAppearanceUpdate("admin", "dark", null), {
+    ok: true,
+    appearance: { defaultMode: "dark", brandColor: null },
+  })
+  assert.deepEqual(
+    prepareInstanceAppearanceUpdate("admin", "light", " #7d52f4 "),
+    {
+      ok: true,
+      appearance: { defaultMode: "light", brandColor: "#7D52F4" },
+    }
+  )
+  assert.equal(normalizeBrandColor("#fff; color:red"), null)
+  assert.equal(normalizeBrandColor(["#FFFFFF"]), null)
+})
+
+test("presets and extreme custom colors maintain contrast on light and dark surfaces", () => {
+  for (const color of [
+    "#000000",
+    "#FFFFFF",
+    "#808080",
+    ...brandPresets.map((preset) => preset.color),
+  ]) {
+    const vars = brandVariables(color)
+    assert.equal(vars["--instance-brand"], color)
+    assert.ok(
+      contrastRatio(color, vars["--instance-brand-foreground"]!) >= 4.5,
+      color
+    )
+    assert.ok(
+      contrastRatio("#E4E4E4", vars["--instance-brand-on-light"]!) >= 4.5,
+      color
+    )
+    assert.ok(
+      contrastRatio("#303030", vars["--instance-brand-on-dark"]!) >= 4.5,
+      color
+    )
+  }
+  assert.deepEqual(brandVariables(null), {})
+})

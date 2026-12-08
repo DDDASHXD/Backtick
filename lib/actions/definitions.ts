@@ -468,7 +468,7 @@ export const members = defineAction({
   category: "Workspace",
   enabled: (ctx) => Boolean(ctx.workspaceSlug),
   run: (ctx) => {
-    if (ctx.workspaceSlug) ctx.ui.navigate(`/w/${ctx.workspaceSlug}/members`)
+    if (ctx.workspaceSlug) ctx.ui.navigate(`/w/${ctx.workspaceSlug}/settings/members`)
   },
 })
 
@@ -487,7 +487,7 @@ export const account = defineAction({
   name: "Account settings",
   category: "Account",
   enabled: (ctx) => Boolean(ctx.role),
-  run: (ctx) => ctx.ui.navigate("/account"),
+  run: (ctx) => ctx.ui.navigate("/settings/account"),
 })
 
 export const openNotifications = defineAction({
