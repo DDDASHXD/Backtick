@@ -154,7 +154,10 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
   return (
     <ActionHost value={context} catalogue={data} historyKey={`whackmd:palette:${data.user.id}`}>
       <div
-        className="flex h-svh flex-col gap-1 overflow-hidden bg-sidebar px-1 pt-[max(0.25rem,env(safe-area-inset-top))] pb-[max(0.25rem,env(safe-area-inset-bottom))] md:flex-row md:p-2.5 lg:p-3"
+        className={cn(
+          "flex h-svh flex-col gap-1 overflow-hidden bg-sidebar px-1 pt-[max(0.25rem,env(safe-area-inset-top))] pb-[max(0.25rem,env(safe-area-inset-bottom))] md:flex-row md:p-2.5 lg:p-3",
+          standalone && "max-md:supports-[-webkit-touch-callout:none]:[--pwa-top-inset:calc(env(safe-area-inset-top)_+_1.5rem)] max-md:supports-[-webkit-touch-callout:none]:pt-(--pwa-top-inset)"
+        )}
         onKeyDown={(event) => {
           if (!mobileOpen || event.defaultPrevented || event.key !== "Escape") return
           if (!event.currentTarget.contains(event.target as Node)) return
@@ -162,11 +165,18 @@ export const AppShell = ({ data, children }: { data: ShellData; children: React.
           dismissNavigation()
         }}
       >
+        {standalone ? (
+          // Give iOS a solid top edge to sample instead of the light workspace.
+          <div
+            aria-hidden="true"
+            className="pointer-events-none fixed inset-x-0 top-0 z-10 hidden h-(--pwa-top-inset) bg-sidebar max-md:supports-[-webkit-touch-callout:none]:block"
+          />
+        ) : null}
         <nav
           aria-label="Quick navigation"
           className={cn(
             "workspace-navigation flex shrink-0 items-center gap-1 px-1 md:hidden",
-            standalone && "max-md:order-last"
+            standalone && "max-md:order-last max-md:px-3 max-md:py-2"
           )}
         >
           <Button
