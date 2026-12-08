@@ -122,7 +122,7 @@ const writingTheme = Prec.high(EditorView.theme({
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": {
     fontFamily: "var(--font-mono, ui-monospace), monospace",
-    fontSize: "0.875rem",
+    fontSize: "var(--editor-font-size)",
     lineHeight: "1.7",
   },
   ".cm-content": { paddingBlock: "1.5rem", caretColor: "var(--foreground)" },
@@ -136,7 +136,7 @@ const writingTheme = Prec.high(EditorView.theme({
     minWidth: "2.25rem",
     paddingInline: "0.75rem 0.25rem",
     fontSize: "0.75rem",
-    lineHeight: "1.4875rem",
+    lineHeight: "calc(var(--editor-font-size) * 1.7)",
   },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
   ".cm-activeLine, .cm-activeLineGutter": {
