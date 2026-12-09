@@ -212,7 +212,8 @@ export const AppShell = ({
       <div
         className={cn(
           "flex h-svh flex-col gap-1 overflow-hidden bg-sidebar px-1 pt-[max(0.25rem,env(safe-area-inset-top))] pb-[max(0.25rem,env(safe-area-inset-bottom))] md:flex-row md:p-2.5 lg:p-3",
-          standalone && "max-md:supports-[-webkit-touch-callout:none]:[--pwa-top-inset:calc(env(safe-area-inset-top)_+_1.5rem)] max-md:supports-[-webkit-touch-callout:none]:pt-(--pwa-top-inset)"
+          // Keep installed iOS apps clear of the status bar without the extra forehead padding.
+          standalone && "max-md:supports-[-webkit-touch-callout:none]:[--pwa-top-inset:max(0.25rem,env(safe-area-inset-top))] max-md:supports-[-webkit-touch-callout:none]:pt-(--pwa-top-inset)"
         )}
         onKeyDown={(event) => {
           if (!mobileOpen || event.defaultPrevented || event.key !== "Escape") return

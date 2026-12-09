@@ -31,6 +31,7 @@ import { createFileActions, folderActions } from "@/lib/workspace-menu-actions"
 import { NotificationsLink } from "@/components/notifications-link"
 import { QuickNoteButton } from "@/components/quick-note-button"
 import { IdentityAvatar } from "@/components/identity-avatar"
+import { SidebarRailTooltip } from "@/components/sidebar-rail-tooltip"
 import { WorkspacePicker } from "@/components/workspace-picker"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -39,6 +40,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 const navigationRow =
   "group flex items-center gap-2.5 rounded-full py-2 text-[13px] leading-4 text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground md:min-h-9"
@@ -262,23 +264,26 @@ const SidebarSettingsLink = ({ href, active, onNavigate, compact = false }: {
   active: boolean
   onNavigate?: () => void
   compact?: boolean
-}) => (
-  <Link
-    href={href}
-    aria-current={active ? "page" : undefined}
-    onNavigate={onNavigate}
-    aria-label={compact ? "Settings" : undefined}
-    title={compact ? "Settings" : undefined}
-    className={cn(
-      buttonVariants({ variant: "ghost", size: compact ? "icon-lg" : "lg" }),
-      "hover:bg-sidebar-accent",
-      compact ? "workspace-sidebar-icon-button" : cn(navigationRow, "w-full justify-start ps-(--sidebar-icon-inset)"),
-    )}
-  >
-    <HugeiconsIcon icon={Setting07Icon} aria-hidden="true" className={navigationIcon} />
-    {compact ? null : "Settings"}
-  </Link>
-)
+}) => {
+  const link = (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      onNavigate={onNavigate}
+      aria-label={compact ? "Settings" : undefined}
+      className={cn(
+        buttonVariants({ variant: "ghost", size: compact ? "icon-lg" : "lg" }),
+        "hover:bg-sidebar-accent",
+        compact ? "workspace-sidebar-icon-button" : cn(navigationRow, "w-full justify-start ps-(--sidebar-icon-inset)"),
+      )}
+    >
+      <HugeiconsIcon icon={Setting07Icon} aria-hidden="true" className={navigationIcon} />
+      {compact ? null : "Settings"}
+    </Link>
+  )
+
+  return compact ? <SidebarRailTooltip label="Settings">{link}</SidebarRailTooltip> : link
+}
 
 const SidebarAccountMenu = ({
   name,
@@ -290,37 +295,57 @@ const SidebarAccountMenu = ({
   avatarUrl?: string
   items: MenuAction[]
   compact?: boolean
-}) => (
-  <ActionContextMenu trigger={<div />} actions={items}>
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="ghost"
-            size={compact ? "icon-lg" : "lg"}
-            aria-label={compact ? `Account menu for ${name}` : undefined}
-            title={compact ? "Account menu" : undefined}
-            className={compact
-              ? "workspace-sidebar-icon-button"
-              : "flex w-full items-center gap-2.5 rounded-full px-3 py-1.5 text-left outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-expanded:bg-sidebar-accent md:h-9 md:ps-1 md:py-0 md:focus-visible:ring-inset"
-            }
-          />
-        }
-      >
-        <IdentityAvatar name={name} kind="account" imageUrl={avatarUrl} className={compact ? "size-6" : "size-7"} />
-        {compact ? null : <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        surface="theme"
-        side={compact ? "inline-end" : "bottom"}
-        align={compact ? "end" : "start"}
-        className="w-56"
-      >
-        <ActionMenuItems actions={items} />
-      </DropdownMenuContent>
-    </DropdownMenu>
-  </ActionContextMenu>
-)
+}) => {
+  const menu = (
+    <ActionContextMenu trigger={<div />} actions={items}>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            compact ? (
+              <TooltipTrigger
+                delay={350}
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-lg"
+                    aria-label={`Account menu for ${name}`}
+                    className="workspace-sidebar-icon-button"
+                  />
+                }
+              />
+            ) : (
+              <Button
+                variant="ghost"
+                size="lg"
+                className="flex w-full items-center gap-2.5 rounded-full px-3 py-1.5 text-left outline-none transition-colors hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring aria-expanded:bg-sidebar-accent md:h-9 md:ps-1 md:py-0 md:focus-visible:ring-inset"
+              />
+            )
+          }
+        >
+          <IdentityAvatar name={name} kind="account" imageUrl={avatarUrl} className={compact ? "size-6" : "size-7"} />
+          {compact ? null : <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          surface="theme"
+          side={compact ? "inline-end" : "bottom"}
+          align={compact ? "end" : "start"}
+          className="w-56"
+        >
+          <ActionMenuItems actions={items} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </ActionContextMenu>
+  )
+
+  if (!compact) return menu
+
+  return (
+    <Tooltip>
+      {menu}
+      <TooltipContent side="inline-end">Account</TooltipContent>
+    </Tooltip>
+  )
+}
 
 const SectionLabel = ({ children }: { children: React.ReactNode }) => (
   <p className="px-3 pt-4 pb-1 text-[11px] font-medium text-muted-foreground md:ps-(--sidebar-icon-inset)">{children}</p>
@@ -428,17 +453,30 @@ const SidebarLink = ({
   onNavigate?: () => void
 }) => {
   const active = current === href
-  return (
+  const link = (
     <ActionContextMenu
       trigger={
-        <Link
-          href={href}
-          aria-current={active ? "page" : undefined}
-          aria-label={compact ? label : undefined}
-          title={compact ? label : undefined}
-          onNavigate={onNavigate}
-          className={compact ? "group workspace-sidebar-icon-button" : cn(navigationRow, "px-3 md:ps-(--sidebar-icon-inset)")}
-        />
+        compact ? (
+          <TooltipTrigger
+            delay={350}
+            render={
+              <Link
+                href={href}
+                aria-current={active ? "page" : undefined}
+                aria-label={label}
+                onNavigate={onNavigate}
+                className="group workspace-sidebar-icon-button"
+              />
+            }
+          />
+        ) : (
+          <Link
+            href={href}
+            aria-current={active ? "page" : undefined}
+            onNavigate={onNavigate}
+            className={cn(navigationRow, "px-3 md:ps-(--sidebar-icon-inset)")}
+          />
+        )
       }
       actions={linkActions(href, onNavigate)}
     >
@@ -448,5 +486,14 @@ const SidebarLink = ({
         <span className="text-[11px] tabular-nums text-muted-foreground">{count}</span>
       ) : null}
     </ActionContextMenu>
+  )
+
+  if (!compact) return link
+
+  return (
+    <Tooltip>
+      {link}
+      <TooltipContent side="inline-end">{label}</TooltipContent>
+    </Tooltip>
   )
 }

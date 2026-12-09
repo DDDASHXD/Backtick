@@ -71,7 +71,7 @@ export const FolderTrail = ({
         <Link
           href={parent.href}
           aria-label={`Back to ${parent.label}`}
-          className="inline-flex size-11 items-center justify-center rounded-full text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset md:hidden"
+          className="inline-flex size-9 items-center justify-center rounded-full text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset md:hidden"
         >
           <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4 rtl:scale-x-[-1]" aria-hidden="true" />
         </Link>

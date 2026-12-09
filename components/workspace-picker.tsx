@@ -20,9 +20,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { actions } from "@/lib/actions"
 import type { WorkspaceSummary } from "@/lib/types"
-import { cn } from "@/lib/utils"
 
 export const WorkspacePicker = ({
   workspaces,
@@ -36,50 +36,60 @@ export const WorkspacePicker = ({
   compact?: boolean
 }) => {
   const active = workspaces.find(({ slug }) => slug === activeSlug)
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={`Select workspace${active ? `: ${active.name}` : ""}`}
-        title={compact ? "Select workspace" : undefined}
-        render={
+  const trigger = (
+    <DropdownMenuTrigger
+      aria-label={`Select workspace${active ? `: ${active.name}` : ""}`}
+      render={
+        compact ? (
+          <TooltipTrigger
+            delay={350}
+            render={
+              <Button
+                variant="ghost"
+                size="icon-lg"
+                className="workspace-sidebar-icon-button hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent"
+              />
+            }
+          />
+        ) : (
           <Button
             variant="ghost"
-            size={compact ? "icon-lg" : "lg"}
-            className={cn(
-              "hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent",
-              compact
-                ? "workspace-sidebar-icon-button"
-                : "h-11 w-full justify-start gap-2.5 rounded-xl px-2 text-start md:h-9 md:px-1.5"
-            )}
+            size="lg"
+            className="h-11 w-full justify-start gap-2.5 rounded-xl px-2 text-start hover:bg-sidebar-accent aria-expanded:bg-sidebar-accent md:h-9 md:px-1.5"
           />
-        }
-      >
-        {active ? (
-          <IdentityAvatar
-            name={active.name}
-            kind="workspace"
-            imageUrl={active.logoUrl}
-            className={compact ? "size-6" : "md:size-7"}
-          />
-        ) : null}
-        {compact ? null : (
-          <>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-sm font-semibold leading-tight">
-                {active?.name ?? "Workspace"}
-              </span>
-              <span className="block truncate text-[11px] leading-tight text-muted-foreground">
-                {active?.shared ? "Shared workspace" : "Personal workspace"}
-              </span>
+        )
+      }
+    >
+      {active ? (
+        <IdentityAvatar
+          name={active.name}
+          kind="workspace"
+          imageUrl={active.logoUrl}
+          className={compact ? "size-6" : "md:size-7"}
+        />
+      ) : null}
+      {compact ? null : (
+        <>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm font-semibold leading-tight">
+              {active?.name ?? "Workspace"}
             </span>
-            <HugeiconsIcon
-              icon={ArrowDown01Icon}
-              className="size-3.5 text-muted-foreground"
-              aria-hidden="true"
-            />
-          </>
-        )}
-      </DropdownMenuTrigger>
+            <span className="block truncate text-[11px] leading-tight text-muted-foreground">
+              {active?.shared ? "Shared workspace" : "Personal workspace"}
+            </span>
+          </span>
+          <HugeiconsIcon
+            icon={ArrowDown01Icon}
+            className="size-3.5 text-muted-foreground"
+            aria-hidden="true"
+          />
+        </>
+      )}
+    </DropdownMenuTrigger>
+  )
+  const menu = (
+    <DropdownMenu>
+      {trigger}
       <DropdownMenuContent
         surface="theme"
         side={compact ? "inline-end" : "bottom"}
@@ -138,5 +148,14 @@ export const WorkspacePicker = ({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+
+  if (!compact) return menu
+
+  return (
+    <Tooltip>
+      {menu}
+      <TooltipContent side="inline-end">Select workspace</TooltipContent>
+    </Tooltip>
   )
 }

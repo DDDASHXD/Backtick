@@ -885,7 +885,7 @@ export const NoteEditor = ({
           : "grid shrink-0 gap-1.5 px-4 pt-3 pb-2 @md:px-7 @md:pt-5 @md:pb-3"}
       >
         <div className={inWorkspaceHeader
-          ? "workspace-note-header grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 gap-y-1 px-2 py-0.5 md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-2 md:py-1.5 md:@2xl:min-h-11 md:@2xl:grid-cols-[minmax(14rem,1fr)_minmax(0,1fr)_minmax(14rem,1fr)]"
+          ? "workspace-note-header grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 gap-y-1 px-1.5 py-0 md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-2 md:px-2 md:py-1.5 md:@2xl:min-h-11 md:@2xl:grid-cols-[minmax(14rem,1fr)_minmax(0,1fr)_minmax(14rem,1fr)]"
           : "flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-1.5"}
         >
           {workspace ? (

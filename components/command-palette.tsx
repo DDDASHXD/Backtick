@@ -16,6 +16,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { cn } from "cn"
 import * as React from "react"
 
+import { SidebarRailTooltip } from "@/components/sidebar-rail-tooltip"
 import { Button } from "@/components/ui/button"
 import {
   Command,
@@ -75,7 +76,8 @@ export const CommandPaletteButton = ({
   const apple = React.useSyncExternalStore(subscribePlatform, isApplePlatform, () => true)
   const binding = actions.view.commandPalette.shortcut?.[0]
   const shortcut = shortcutLabel(binding, apple)
-  return (
+  const label = `Search (${shortcut})`
+  const button = (
     <Button
       variant={compact ? "ghost" : "outline"}
       size={compact ? "icon" : "default"}
@@ -85,7 +87,7 @@ export const CommandPaletteButton = ({
       aria-keyshortcuts={
         binding?.key && `${apple ? "Meta" : "Control"}+${binding.key.toUpperCase()}`
       }
-      title={`Search (${shortcut})`}
+      title={compact ? undefined : label}
       onClick={() => actions.view.commandPalette()}
     >
       <HugeiconsIcon icon={SearchIcon} aria-hidden="true" />
@@ -97,6 +99,7 @@ export const CommandPaletteButton = ({
       )}
     </Button>
   )
+  return compact ? <SidebarRailTooltip label={label}>{button}</SidebarRailTooltip> : button
 }
 
 export const CommandPalette = ({
