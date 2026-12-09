@@ -11,22 +11,16 @@ import {
 import { markdown } from "@codemirror/lang-markdown"
 import {
   bracketMatching,
-  defaultHighlightStyle,
-  HighlightStyle,
   indentOnInput,
-  syntaxHighlighting,
 } from "@codemirror/language"
 import { languages } from "@codemirror/language-data"
 import { yamlFrontmatter } from "@codemirror/lang-yaml"
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search"
-import { Compartment, EditorSelection, EditorState, Prec } from "@codemirror/state"
-import { oneDarkHighlightStyle, oneDarkTheme } from "@codemirror/theme-one-dark"
+import { Compartment, EditorSelection, EditorState } from "@codemirror/state"
 import {
   drawSelection,
   EditorView,
-  highlightActiveLine,
   keymap,
-  lineNumbers,
   placeholder,
 } from "@codemirror/view"
 import {
@@ -55,7 +49,6 @@ import {
   ViewIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
-import { tags as tokenTags } from "@lezer/highlight"
 import { useRouter } from "next/navigation"
 import { getDocumentTheme, useDocumentTheme } from "@/lib/document-theme"
 import * as React from "react"
@@ -64,16 +57,20 @@ import { toast } from "sonner"
 import { actions } from "@/lib/actions"
 import { editorShortcut } from "@/lib/actions/shortcuts"
 import { localCollabProvider } from "@/lib/collab/provider"
+import { editorSourceStyle } from "@/lib/editor-appearance"
 import { registerNoteUi, setEditorBridge } from "@/lib/editor-bridge"
 import { beginImageDrop, finishImageDrop, imageDropHandlers, imageDropPositions } from "@/lib/editor-image-drop"
+import { editorWritingTheme, sourceEditorExtensions } from "@/lib/editor-extensions"
 import { noteTitleFromMarkdown, untitledNoteTitle } from "@/lib/note-title"
 import { canonicalNotePublicPath, publicationSite, publicFolderPath } from "@/lib/paths"
+import { defaultPersonalAppearance, type PersonalAppearance } from "@/lib/personal-appearance"
 import { hasQuickNoteText } from "@/lib/quick-note"
 import { safeNextPath } from "@/lib/slug"
 import { connectSplitScroll } from "@/lib/split-scroll"
 import type { Access, FolderRecord, PublicationCommentAudience, ShareView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { getViewMode, subscribeViewMode } from "@/lib/view-mode"
+import { useOptionalPersonalAppearance } from "@/components/app-appearance"
 import { FolderTrail } from "@/components/folder-trail"
 import { MarkdownView } from "@/components/markdown-view"
 import {
@@ -99,48 +96,7 @@ import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
-const themeCompartment = new Compartment()
-
-const writingHighlight = (base: HighlightStyle) =>
-  syntaxHighlighting(HighlightStyle.define(
-    base.specs.map((style) =>
-      style.tag === tokenTags.heading
-        ? { tag: tokenTags.heading, color: "var(--workspace-accent)", fontWeight: "600" }
-        : style
-    )
-  ))
-
-const lightEditorSyntax = writingHighlight(defaultHighlightStyle)
-const darkEditorSyntax = [oneDarkTheme, writingHighlight(oneDarkHighlightStyle)]
-
-const writingTheme = Prec.high(EditorView.theme({
-  "&": { height: "100%", color: "var(--foreground)", backgroundColor: "transparent" },
-  "&.cm-focused": { outline: "none" },
-  ".cm-scroller": {
-    fontFamily: "var(--font-mono, ui-monospace), monospace",
-    fontSize: "var(--editor-font-size)",
-    lineHeight: "1.7",
-  },
-  ".cm-content": { paddingBlock: "1.5rem 0", caretColor: "var(--foreground)" },
-  ".cm-line": { paddingInline: 0 },
-  ".cm-gutters": {
-    backgroundColor: "transparent",
-    border: "none",
-    color: "var(--muted-foreground)",
-  },
-  ".cm-lineNumbers .cm-gutterElement": {
-    minWidth: "2.25rem",
-    paddingInline: "0.75rem 0.25rem",
-    fontSize: "0.75rem",
-    lineHeight: "calc(var(--editor-font-size) * 1.7)",
-  },
-  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
-  ".cm-activeLine, .cm-activeLineGutter": {
-    backgroundColor: "color-mix(in oklch, var(--foreground) 4%, transparent)",
-  },
-  ".cm-activeLineGutter": { color: "var(--foreground)" },
-  ".cm-placeholder": { color: "var(--muted-foreground)" },
-}))
+const settingsCompartment = new Compartment()
 
 const actionKeymap = [actions.file.save, ...Object.values(actions.edit)].flatMap((action) =>
   (action.shortcut ?? []).flatMap((binding) => {
@@ -326,6 +282,7 @@ export const NoteEditor = ({
   shareContext,
   uploadOrigin,
   imageUploadLimitMb,
+  sharedEditorPreferences,
   folders,
   folderId,
   quickNote,
@@ -360,6 +317,7 @@ export const NoteEditor = ({
   shareContext?: string
   uploadOrigin?: string
   imageUploadLimitMb: number
+  sharedEditorPreferences?: PersonalAppearance
   folders: FolderRecord[]
   folderId: string | null
   quickNote?: boolean
@@ -374,6 +332,25 @@ export const NoteEditor = ({
   const imageInput = React.useRef<HTMLInputElement>(null)
   const formattingApplied = React.useRef(false)
   const resolvedTheme = useDocumentTheme()
+  const accountPreferences = useOptionalPersonalAppearance()?.preferences
+  const {
+    textSize,
+    editorTheme,
+    editorFontSize,
+    editorLineNumbers,
+    editorLineWrap,
+    editorHighlightActiveLine,
+    editorSpellcheck,
+  } = accountPreferences ?? sharedEditorPreferences ?? defaultPersonalAppearance
+  const appEditorTheme = editorTheme === "app" ? resolvedTheme : undefined
+  const matchedTextSize = editorFontSize === "app" ? textSize : undefined
+  const editorOptions = React.useMemo(
+    () => ({ editorTheme, editorLineNumbers, editorLineWrap, editorHighlightActiveLine, editorSpellcheck }),
+    [editorTheme, editorLineNumbers, editorLineWrap, editorHighlightActiveLine, editorSpellcheck]
+  )
+  const currentEditorExtensions = React.useEffectEvent(() =>
+    sourceEditorExtensions(editorOptions, appEditorTheme ?? getDocumentTheme())
+  )
   const { refresh, replace } = useRouter()
   const workspaceSlug = workspace?.slug
   const initialManualTitle = initialAutoTitle ? undefined : initialTitle
@@ -682,8 +659,6 @@ export const NoteEditor = ({
     const state = EditorState.create({
       doc: contentRef.current,
       extensions: [
-        lineNumbers(),
-        highlightActiveLine(),
         drawSelection(),
         history(),
         indentOnInput(),
@@ -700,7 +675,6 @@ export const NoteEditor = ({
           ...historyKeymap,
           ...searchKeymap,
         ]),
-        EditorView.lineWrapping,
         imageDropPositions,
         imageDropHandlers((target, position, files) => {
           const drop = Symbol()
@@ -722,8 +696,8 @@ export const NoteEditor = ({
           })())
         }),
         EditorView.contentAttributes.of({ "aria-label": "Markdown editor" }),
-        writingTheme,
-        themeCompartment.of(getDocumentTheme() === "dark" ? darkEditorSyntax : lightEditorSyntax),
+        editorWritingTheme,
+        settingsCompartment.of(currentEditorExtensions()),
         updateListener,
       ],
     })
@@ -749,11 +723,13 @@ export const NoteEditor = ({
 
   React.useEffect(() => {
     viewRef.current?.dispatch({
-      effects: themeCompartment.reconfigure(
-        (resolvedTheme ?? getDocumentTheme()) === "dark" ? darkEditorSyntax : lightEditorSyntax
-      ),
+      effects: settingsCompartment.reconfigure(currentEditorExtensions()),
     })
-  }, [noteId, resolvedTheme, schedule])
+  }, [editorOptions, appEditorTheme])
+
+  React.useEffect(() => {
+    viewRef.current?.requestMeasure()
+  }, [editorFontSize, matchedTextSize])
 
   const onTitle = (value: string) => {
     manualTitleRef.current = value
@@ -1013,7 +989,17 @@ export const NoteEditor = ({
       <NotePanes
         split={split}
         showEditor={showEditor}
-        editor={<div ref={host} className="size-full" />}
+        editor={
+          <div
+            ref={host}
+            className="editor-source size-full"
+            style={editorSourceStyle(
+              editorTheme,
+              editorFontSize,
+              accountPreferences ? undefined : sharedEditorPreferences?.textSize
+            ) as React.CSSProperties}
+          />
+        }
       >
         {mode === "slide" ? (
           <div className="col-span-full mx-3 mb-3 min-h-0 overflow-hidden rounded-2xl @md:mx-6 @md:mb-5">

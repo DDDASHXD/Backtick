@@ -53,7 +53,7 @@ import {
   loadPostingNote,
 } from "../lib/server/note-surfaces"
 import { withPublicAddressLock } from "../lib/server/publication-lock"
-import { getComments, resolvePublic } from "../lib/server/queries"
+import { getComments, getSharedNote, resolvePublic } from "../lib/server/queries"
 import { encryptS3Credentials, s3LocationId } from "../lib/server/s3-config"
 import { changeInstanceStorage, saveImageUploadLimit } from "../lib/server/storage-actions"
 import { addCommentFor, deleteCommentFor, publishFolderFor, unpublishFolderFor } from "../lib/server/store"
@@ -256,18 +256,46 @@ test(
 
       const writes = await Promise.all([
         save({ theme: "inherit", textSize: "large" }, author),
-        save({ mobileNavigation: "left", editorLineNumbers: false }, author),
+        save({
+          mobileNavigation: "left",
+          editorLineNumbers: false,
+          editorTheme: "sepia",
+          editorFontSize: "extra-large",
+          editorLineWrap: false,
+          editorHighlightActiveLine: false,
+          editorSpellcheck: true,
+        }, author),
       ])
       assert.deepEqual(writes.map(({ status }) => status), [200, 200])
       assert.deepEqual(writes.map(({ body }) => body.snapshot.revision).sort(), [1, 2])
+      const expected = {
+        ...defaultPersonalAppearance,
+        textSize: "large",
+        mobileNavigation: "left",
+        editorLineNumbers: false,
+        editorTheme: "sepia",
+        editorFontSize: "extra-large",
+        editorLineWrap: false,
+        editorHighlightActiveLine: false,
+        editorSpellcheck: true,
+      }
       assert.deepEqual((await get(author)).body, {
         userId,
-        snapshot: {
-          revision: 2,
-          preferences: { theme: "inherit", textSize: "large", mobileNavigation: "left", editorLineNumbers: false },
-        },
+        snapshot: { revision: 2, preferences: expected },
       })
       assert.deepEqual((await get(outsider)).body.snapshot.preferences, defaultPersonalAppearance)
+
+      const slug = "editor-preferences-share"
+      const sharedNote = page(slug, null, {
+        shareSlug: slug, shareView: "edit", readPermission: "link", writePermission: "link",
+      })
+      await notes.insertOne(sharedNote)
+      const openShared = (person?: UserDoc) =>
+        requestScope(request(`/s/${slug}`, person), () => getSharedNote(slug))
+      assert.deepEqual((await openShared(author))?.editorPreferences, expected)
+      assert.deepEqual((await openShared(outsider))?.editorPreferences, defaultPersonalAppearance)
+      assert.equal((await openShared())?.editorPreferences, undefined)
+      await notes.deleteOne({ _id: sharedNote._id })
     })
 
     await t.test("address probes use PATCH rules and require note management", async () => {

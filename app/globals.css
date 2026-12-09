@@ -71,7 +71,6 @@
   --settings-field: oklch(0.999 0.001 80);
   --settings-field-border: oklch(0.886 0.006 80);
   --editor-surface: oklch(0.973 0.008 80);
-  --editor-font-size: 0.875rem;
   --popover: oklch(0.995 0 0);
   --popover-foreground: oklch(0.2 0 0);
   --primary: oklch(0.2 0 0);
@@ -160,8 +159,9 @@
   font-size: 125%;
 }
 
-:root[data-app-editor-line-numbers="false"] .cm-editor .cm-lineNumbers {
-  display: none;
+.editor-source {
+  --editor-font-size: var(--editor-fixed-font-size, calc(0.875rem * var(--editor-app-scale, 1)));
+  background-color: var(--editor-paper, var(--editor-surface));
 }
 
 :root[data-app-appearance="dark"] {
@@ -240,7 +240,10 @@
 @media (any-pointer: coarse) {
   :root {
     --touch-field-font-size: max(16px, 1rem);
-    --editor-font-size: var(--touch-field-font-size);
+  }
+
+  .editor-source {
+    --editor-font-size: var(--editor-fixed-touch-font-size, max(16px, calc(1rem * var(--editor-app-scale, 1))));
   }
 
   input:not(
@@ -251,7 +254,7 @@
   ),
   textarea,
   select,
-  [contenteditable]:not([contenteditable="false"]),
+  [contenteditable]:not([contenteditable="false"], .cm-content),
   .cm-editor input.cm-textfield {
     font-size: var(--touch-field-font-size);
   }

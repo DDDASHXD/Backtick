@@ -34,8 +34,10 @@ const AppearanceContext = React.createContext<{
   save: (patch: Partial<PersonalAppearance>) => Promise<void>
 } | null>(null)
 
+export const useOptionalPersonalAppearance = () => React.useContext(AppearanceContext)
+
 export const usePersonalAppearance = () => {
-  const context = React.useContext(AppearanceContext)
+  const context = useOptionalPersonalAppearance()
   if (!context) throw new Error("Missing the signed-in appearance provider.")
   return context
 }
@@ -109,7 +111,6 @@ export const AppAppearance = ({
       delete root.dataset.appAppearance
       delete root.dataset.appTextSize
       delete root.dataset.appMobileNavigation
-      delete root.dataset.appEditorLineNumbers
       for (const key of brandProperties) root.style.removeProperty(key)
     }
   }, [])
@@ -120,7 +121,6 @@ export const AppAppearance = ({
     const mode = resolveThemeMode(preferences.theme, defaultMode)
     root.dataset.appTextSize = preferences.textSize
     root.dataset.appMobileNavigation = preferences.mobileNavigation
-    root.dataset.appEditorLineNumbers = String(preferences.editorLineNumbers)
     const system = window.matchMedia(systemDarkQuery)
     const tokens = brandVariables(brandColor)
     let frame = 0

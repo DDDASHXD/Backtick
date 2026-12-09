@@ -15,7 +15,9 @@ import { getAppearanceBootScript } from "../lib/appearance-bootstrap"
 import {
   appearanceStorageKey,
   defaultPersonalAppearance,
+  editorDefaults,
   getAppearanceChanges,
+  interfaceDefaults,
   parseAppearancePatch,
   readCachedAppearance,
   resolvePersonalAppearance,
@@ -137,11 +139,17 @@ test("personal appearance patches only include edited fields and reject invalid 
     editorLineNumbers: false,
   }
   assert.deepEqual(parseAppearancePatch(patch), patch)
-  assert.deepEqual(parseAppearancePatch({ mobileNavigation: "auto" }), { mobileNavigation: "right" })
+  assert.deepEqual(parseAppearancePatch({ mobileNavigation: "auto" }), {
+    mobileNavigation: "right",
+  })
   for (const invalid of [
     {},
     { textSize: "45px" },
     { editorLineNumbers: "false" },
+    { editorTheme: "invalid" },
+    { editorFontSize: "16px" },
+    { editorLineWrap: "true" },
+    JSON.parse('{"__proto__": {"editorTheme": "light"}}'),
     { mobileNavigation: "bottom", theme: "dark" },
     { theme: "dark", userId: "another-account" },
     { "appearance.editorLineNumbers": false },
@@ -150,6 +158,30 @@ test("personal appearance patches only include edited fields and reject invalid 
   ]) {
     assert.equal(parseAppearancePatch(invalid), null)
   }
+})
+
+test("editor settings survive the cache round trip and reset independently of interface settings", () => {
+  const preferences = {
+    ...defaultPersonalAppearance,
+    textSize: "large",
+    editorTheme: "sepia",
+    editorFontSize: "extra-large",
+    editorLineWrap: false,
+    editorHighlightActiveLine: false,
+    editorSpellcheck: true,
+  } as const
+  const snapshot = { preferences, revision: 3 }
+  assert.deepEqual(readCachedAppearance(JSON.stringify(snapshot)), snapshot)
+  assert.deepEqual(getAppearanceChanges(preferences, editorDefaults), {
+    editorTheme: "app",
+    editorFontSize: "app",
+    editorLineWrap: true,
+    editorHighlightActiveLine: true,
+    editorSpellcheck: false,
+  })
+  assert.deepEqual(getAppearanceChanges(preferences, interfaceDefaults), {
+    textSize: "default",
+  })
 })
 
 test("the first-paint script applies only this account's cache before hydration", () => {
@@ -164,7 +196,16 @@ test("the first-paint script applies only this account's cache before hydration"
       editorLineNumbers: false,
     },
   })
-  assert.equal(readCachedAppearance(cached)?.revision, 4)
+  assert.deepEqual(readCachedAppearance(cached), {
+    revision: 4,
+    preferences: {
+      ...defaultPersonalAppearance,
+      theme: "light",
+      textSize: "extra-large",
+      mobileNavigation: "left",
+      editorLineNumbers: false,
+    },
+  })
   const script = getAppearanceBootScript({
     userId: account,
     snapshot: serverSnapshot,
@@ -196,23 +237,26 @@ test("the first-paint script applies only this account's cache before hydration"
       appAppearance: "light",
       appTextSize: "extra-large",
       appMobileNavigation: "left",
-      appEditorLineNumbers: "false",
     }
   )
   const legacyCache = cached.replace('"left"', '"auto"')
-  assert.equal(readCachedAppearance(legacyCache)?.preferences.mobileNavigation, "right")
-  assert.deepEqual(boot(() => legacyCache), {
-    appAppearance: "light",
-    appTextSize: "extra-large",
-    appMobileNavigation: "right",
-    appEditorLineNumbers: "false",
-  })
+  assert.equal(
+    readCachedAppearance(legacyCache)?.preferences.mobileNavigation,
+    "right"
+  )
+  assert.deepEqual(
+    boot(() => legacyCache),
+    {
+      appAppearance: "light",
+      appTextSize: "extra-large",
+      appMobileNavigation: "right",
+    }
+  )
 
   const defaults = {
     appAppearance: "dark",
     appTextSize: "default",
     appMobileNavigation: "right",
-    appEditorLineNumbers: "true",
   }
   const otherAccount = new Map([[appearanceStorageKey("account-two"), cached]])
   assert.deepEqual(

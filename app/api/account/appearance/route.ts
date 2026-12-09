@@ -35,7 +35,10 @@ export const PATCH = async (request: Request) => {
   if (!patch) return reply({ error: "Choose valid appearance settings." }, 400)
 
   // Update only the selected fields so two devices can edit different settings independently.
-  const { theme, textSize, mobileNavigation, editorLineNumbers } = patch
+  const { theme, ...settings } = patch
+  const savedFields = Object.fromEntries(
+    Object.entries(settings).map(([field, value]) => [`appearance.${field}`, value])
+  )
   const updated = await (
     await users()
   ).findOneAndUpdate(
@@ -44,13 +47,7 @@ export const PATCH = async (request: Request) => {
       $inc: { appearanceRevision: 1 },
       $set: {
         ...(theme && theme !== "inherit" ? { themeMode: theme } : {}),
-        ...(textSize !== undefined ? { "appearance.textSize": textSize } : {}),
-        ...(mobileNavigation !== undefined
-          ? { "appearance.mobileNavigation": mobileNavigation }
-          : {}),
-        ...(editorLineNumbers !== undefined
-          ? { "appearance.editorLineNumbers": editorLineNumbers }
-          : {}),
+        ...savedFields,
       },
       ...(theme === "inherit" ? { $unset: { themeMode: "" } } : {}),
     },

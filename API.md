@@ -168,12 +168,14 @@ Share and publication discussions have separate switches and threads. Anyone who
 | `/w/[workspace]/note/[noteId]` | member who can read | Editor, or a read-only preview. Trash notes offer restore. |
 | `/w/[workspace]/members` | member | Rename, invite, roles, pending invites, delete a team. |
 | `/account` | session | Name and password. |
+| `/settings/editor` | session | Markdown source theme, font size, and writing options. |
 | `/notifications` | session | Private inbox, read state, and invitation actions. |
 | `/admin` | app admin | Counts, registration setting, create user, instance invites, role, disable. |
 | `/s/[slug]` | share rules | Shared note. The saved mode sets the default; Edit is only offered on an Edit link to a signed-in user with write access. |
 | `/p/[site]` | public | Published folder site, or a standalone published note. |
 | `/p/[site]/[...path]` | public | Nested folder listing or published page. |
 | `GET /api/notifications/unread` | session | Returns `{ unread }` for the signed-in account. |
+| `GET`, `PATCH /api/account/appearance` | session | Read or update the signed-in account's appearance and editor preferences. |
 | `GET /api/notes/[noteId]?addressType=share\|publication&slug=<slug>` | note manager | Checks whether the proposed address is available to this note. |
 | `POST /api/notes/[noteId]` | workspace member | First save of a quick note. |
 | `PATCH /api/notes/[noteId]` | session | Note body, title, tags, share, publication. |
@@ -185,6 +187,12 @@ Share and publication discussions have separate switches and threads. Anyone who
 The signed-in shell is `app/(app)/layout.tsx`: workspace switcher, the Search launcher, new note, nested folders, untagged, bookmarks, activity, trash, tags, and the user menu. The launcher searches commands and workspace metadata already loaded in the shell. From two characters, it also uses `searchWorkspace` to match note bodies in the active workspace.
 
 Creating a note or folder happens in the folder that is open. Creating a note navigates to it. Wide screens open split view: CodeMirror 6 on the left (markdown language, autocomplete, indent, history) and a GFM preview on the right. Modes are split, editor, preview, book, and slides. Slides split on `---` lines outside fenced code, after removing leading YAML frontmatter. Under 800px the first open is editor only.
+
+## GET and PATCH `/api/account/appearance`
+
+Returns `{ userId, snapshot: { revision, preferences } }` for the signed-in account. PATCH requires `X-WhackMD-Account` to match that account ID and updates only the fields in its JSON body. Account preferences are cached per account in localStorage and rechecked while the app is visible.
+
+Editor options apply to the Markdown source, not the rendered preview. `editorTheme` accepts `app`, `light`, `dark`, or `sepia`; `editorFontSize` accepts `app`, `small`, `default`, `large`, or `extra-large`. `app` follows the app's theme or text scale. `editorLineNumbers`, `editorLineWrap`, `editorHighlightActiveLine`, and `editorSpellcheck` are booleans. Existing accounts keep their line-number choice and inherit the defaults for new settings.
 
 ## POST `/api/notes/[noteId]`
 

@@ -44,7 +44,6 @@ export const getAppearanceBootScript = ({
   root.dataset.appTextSize=settings.textSize;
   root.dataset.appMobileNavigation=settings.mobileNavigation==="auto"
     ?${literal(defaultPersonalAppearance.mobileNavigation)}:settings.mobileNavigation;
-  root.dataset.appEditorLineNumbers=String(settings.editorLineNumbers);
   const tokens=${literal(brandVariables(brandColor))};
   for(const key of ${literal(brandProperties)}){
     if(tokens[key]) root.style.setProperty(key,tokens[key]); else root.style.removeProperty(key);

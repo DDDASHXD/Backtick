@@ -5,6 +5,7 @@ import {
   Folder01Icon,
   PaintBoardIcon,
   Setting07Icon,
+  SourceCodeIcon,
   UserCircleIcon,
   UserGroupIcon,
 } from "@hugeicons/core-free-icons"
@@ -29,6 +30,7 @@ import { cn } from "@/lib/utils"
 
 const personal = [
   { href: "/settings", label: "Appearance", icon: PaintBoardIcon },
+  { href: "/settings/editor", label: "Editor", icon: SourceCodeIcon },
   { href: "/settings/account", label: "Account", icon: UserCircleIcon },
 ]
 

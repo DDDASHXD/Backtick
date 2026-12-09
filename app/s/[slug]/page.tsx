@@ -149,6 +149,7 @@ const SharePage = async ({
               noteId={note.id}
               uploadOrigin={assetOrigin}
               imageUploadLimitMb={await readImageUploadLimit()}
+              sharedEditorPreferences={shared.editorPreferences}
               initialTitle={note.title}
               initialAutoTitle={note.autoTitle}
               initialContent={note.content}

@@ -25,6 +25,7 @@ import { identityImagePath } from "@/lib/identity-image-path"
 import { inviteLink } from "@/lib/mail"
 import { folderChain, isSiteBoundary, notePublicPath } from "@/lib/paths"
 import { canManageNote, canReadNote, canWriteNote } from "@/lib/permissions"
+import { resolvePersonalAppearance } from "@/lib/personal-appearance"
 import { newNoteDocument } from "@/lib/server/new-note"
 import { getCurrentUser, getRenderUser } from "@/lib/server/session"
 import type {
@@ -361,6 +362,9 @@ export const getSharedNote = async (shareSlug: string) => {
     ...access,
     authorName: author?.name ?? "Someone",
     viewer: user ? publicUser(user) : null,
+    editorPreferences: user && access.canWrite && note.shareView === "edit"
+      ? resolvePersonalAppearance(user).preferences
+      : undefined,
     workspaceNotePath: workspace ? `/w/${workspace.slug}/note/${access.note.id}` : null,
   }
 }
