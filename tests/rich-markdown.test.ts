@@ -17,6 +17,8 @@ import {
   imageDropPositions,
 } from "../lib/editor-image-drop"
 import { linkedEditors } from "../lib/linked-editors"
+import { findColorBlockRanges } from "../lib/markdown-color-blocks"
+import { expandEmojiShortcodes } from "../lib/markdown-emoji"
 import { richImageAttributes, richMarkdown } from "../lib/rich-markdown"
 
 const peer = (initialState: EditorState) => ({
@@ -192,6 +194,31 @@ test("rich parsing supports YAML, GFM, code and images without rewriting Markdow
     assert.ok(names.includes(node), `expected ${node}`)
   assert.equal(names.filter((name) => name === "TaskMarker").length, 2)
   assert.equal(state.doc.toString(), markdown.replaceAll("\r\n", "\n"))
+})
+
+test("color block ranges and emoji shortcodes match HackMD syntax", () => {
+  const source = [
+    ":::warning",
+    ":warning: Warnings",
+    ":::",
+    "",
+    "```",
+    ":::info",
+    "code",
+    ":::",
+    "```",
+    "",
+    "Hi :100:",
+  ].join("\n")
+  assert.deepEqual(findColorBlockRanges(source), [
+    {
+      from: 0,
+      to: ":::warning\n:warning: Warnings\n:::".length,
+      type: "warning",
+      inner: ":warning: Warnings",
+    },
+  ])
+  assert.equal(expandEmojiShortcodes("Hi :100: :nope:"), "Hi 💯 :nope:")
 })
 
 test("rich images keep note/share context out of the stored URL", () => {

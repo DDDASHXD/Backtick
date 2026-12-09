@@ -134,6 +134,60 @@ test("sanitized GFM footnotes keep working reference and backlink fragments", ()
   assert.match(html, /<h2[^>]*id="whackmd-heading-details"/)
 })
 
+test("HackMD color blocks and emoji shortcodes render in the preview", () => {
+  const html = render({
+    content: [
+      ":::warning",
+      ":warning: Warnings",
+      ":::",
+      "",
+      ":::danger",
+      ":radioactive_sign: Danger",
+      ":::",
+      "",
+      ":::info",
+      ":information_source: Info",
+      ":::",
+      "",
+      ":::success",
+      ":100: Success",
+      ":::",
+      "",
+      "See :point_down:",
+    ].join("\n"),
+  })
+
+  assert.match(
+    html,
+    /<aside class="md-color-block md-color-block-warning">[\s\S]*⚠️[\s\S]*Warnings/,
+  )
+  assert.match(
+    html,
+    /<aside class="md-color-block md-color-block-danger">[\s\S]*☢(?:️)?[\s\S]*Danger/,
+  )
+  assert.match(
+    html,
+    /<aside class="md-color-block md-color-block-info">[\s\S]*ℹ(?:️)?[\s\S]*Info/,
+  )
+  assert.match(
+    html,
+    /<aside class="md-color-block md-color-block-success">[\s\S]*💯[\s\S]*Success/,
+  )
+  assert.match(html, /See 👇/)
+  assert.doesNotMatch(html, /:::|:warning:|:100:|:point_down:/)
+})
+
+test("color fences inside code stay literal and unknown containers are left alone", () => {
+  const html = render({
+    content: ["```md", ":::warning", "nope", ":::", "```", "", ":::spoiler", "Hidden", ":::"].join(
+      "\n",
+    ),
+  })
+  assert.doesNotMatch(html, /md-color-block/)
+  assert.match(html, /:::warning/)
+  assert.match(html, /:::spoiler|Hidden/)
+})
+
 test("reader asset context is added to local images but not ordinary links or remote images", () => {
   const path = `/api/uploads/${"c".repeat(24)}`
   const remote = `https://example.test${path}`

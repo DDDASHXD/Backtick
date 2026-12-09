@@ -3,18 +3,33 @@ import { markdown } from "@codemirror/lang-markdown"
 import { yamlFrontmatter } from "@codemirror/lang-yaml"
 import { languages } from "@codemirror/language-data"
 import { syntaxTree } from "@codemirror/language"
-import type { Range } from "@codemirror/state"
+import {
+  RangeSet,
+  StateField,
+  type EditorState,
+  type Range,
+} from "@codemirror/state"
 import {
   Decoration,
   EditorView,
   ViewPlugin,
   WidgetType,
+  type DecorationSet,
   type ViewUpdate,
 } from "@codemirror/view"
 import { GFM } from "@lezer/markdown"
 import Markdoc, { type RenderableTreeNode } from "@markdoc/markdoc"
 import { defaultUrlTransform } from "react-markdown"
 
+import {
+  findColorBlockRanges,
+  type ColorBlockType,
+} from "@/lib/markdown-color-blocks"
+import {
+  EMOJI_SHORTCODE,
+  emojiFromShortcode,
+  expandEmojiShortcodes,
+} from "@/lib/markdown-emoji"
 import { withReaderAssetQuery } from "@/lib/reader-assets"
 import richMarkdoc from "@/lib/vendor/codemirror-rich-markdoc/index"
 import { touchesSelection } from "@/lib/vendor/codemirror-rich-markdoc/render-block"
@@ -103,7 +118,7 @@ export const renderRichBlock = (
 ) => {
   if (!Markdoc.Tag.isTag(node)) {
     if (typeof node === "string" || typeof node === "number")
-      parent.append(String(node))
+      parent.append(expandEmojiShortcodes(String(node)))
     return
   }
   const document = parent.ownerDocument
@@ -145,6 +160,91 @@ class ImageWidget extends WidgetType {
   ignoreEvent() {
     return false
   }
+}
+
+class EmojiWidget extends WidgetType {
+  constructor(private readonly emoji: string) {
+    super()
+  }
+
+  eq(other: EmojiWidget) {
+    return this.emoji === other.emoji
+  }
+
+  toDOM(view: EditorView) {
+    const span = view.dom.ownerDocument.createElement("span")
+    span.className = "cm-markdoc-emoji"
+    span.textContent = this.emoji
+    return span
+  }
+
+  ignoreEvent() {
+    return false
+  }
+}
+
+class ColorBlockWidget extends WidgetType {
+  constructor(
+    private readonly type: ColorBlockType,
+    private readonly inner: string,
+    private readonly options: AssetOptions,
+  ) {
+    super()
+  }
+
+  eq(other: ColorBlockWidget) {
+    return (
+      this.type === other.type &&
+      this.inner === other.inner &&
+      this.options === other.options
+    )
+  }
+
+  toDOM(view: EditorView) {
+    const aside = view.dom.ownerDocument.createElement("aside")
+    aside.className = `cm-markdoc-renderBlock md-color-block md-color-block-${this.type}`
+    try {
+      const source = expandEmojiShortcodes(this.inner)
+      renderRichBlock(
+        Markdoc.transform(Markdoc.parse(source || "\n")),
+        aside,
+        this.options,
+      )
+      if (!aside.textContent?.trim() && !aside.querySelector("img, hr")) {
+        aside.textContent = this.inner
+      }
+    } catch {
+      aside.textContent = this.inner
+    }
+    return aside
+  }
+
+  ignoreEvent() {
+    return false
+  }
+}
+
+const codeFenceNames = new Set([
+  "FencedCode",
+  "CodeBlock",
+  "InlineCode",
+  "CodeText",
+  "Frontmatter",
+  "Comment",
+  "Image",
+  "TaskMarker",
+])
+
+const insideSkippedNode = (state: EditorState, pos: number) => {
+  let node = syntaxTree(state).resolveInner(pos, 1) as {
+    name: string
+    parent: typeof node | null
+  } | null
+  while (node) {
+    if (codeFenceNames.has(node.name)) return true
+    node = node.parent
+  }
+  return false
 }
 
 class TaskWidget extends WidgetType {
@@ -241,6 +341,24 @@ const inlineWidgets = (options: AssetOptions) =>
               return false
             },
           })
+
+          const text = state.sliceDoc(from, to)
+          const pattern = new RegExp(EMOJI_SHORTCODE.source, "gi")
+          for (const match of text.matchAll(pattern)) {
+            const name = match[1]
+            if (!name || match.index === undefined) continue
+            const emoji = emojiFromShortcode(name)
+            if (!emoji) continue
+            const start = from + match.index
+            const end = start + match[0].length
+            if (touchesSelection(state, start, end)) continue
+            if (insideSkippedNode(state, start)) continue
+            widgets.push(
+              Decoration.replace({
+                widget: new EmojiWidget(emoji),
+              }).range(start, end),
+            )
+          }
         }
         return Decoration.set(widgets, true)
       }
@@ -248,9 +366,44 @@ const inlineWidgets = (options: AssetOptions) =>
     { decorations: (plugin) => plugin.decorations },
   )
 
+const replaceColorBlocks = (state: EditorState, options: AssetOptions) => {
+  const decorations: Range<Decoration>[] = []
+  for (const block of findColorBlockRanges(state.doc.toString())) {
+    if (insideSkippedNode(state, block.from)) continue
+    if (touchesSelection(state, block.from, block.to)) continue
+    decorations.push(
+      Decoration.replace({
+        widget: new ColorBlockWidget(block.type, block.inner, options),
+        block: true,
+      }).range(block.from, block.to),
+    )
+  }
+  return RangeSet.of(decorations, true)
+}
+
+const colorBlocks = (options: AssetOptions) =>
+  StateField.define<DecorationSet>({
+    create(state) {
+      return replaceColorBlocks(state, options)
+    },
+    update(decorations, tr) {
+      if (
+        tr.docChanged ||
+        !tr.startState.selection.eq(tr.newSelection) ||
+        syntaxTree(tr.startState) !== syntaxTree(tr.state)
+      )
+        return replaceColorBlocks(tr.state, options)
+      return decorations
+    },
+    provide(field) {
+      return EditorView.decorations.from(field)
+    },
+  })
+
 export const richMarkdown = (options: AssetOptions) => [
   richMarkdoc(language, {
     render: (node, parent) => renderRichBlock(node, parent, options),
   }),
+  colorBlocks(options),
   inlineWidgets(options),
 ]

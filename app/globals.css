@@ -271,6 +271,78 @@
 .editor-rich .cm-markdoc-renderBlock ul { list-style-type: disc; }
 .editor-rich .cm-markdoc-renderBlock ol { list-style-type: decimal; }
 
+.editor-rich .cm-markdoc-emoji {
+  font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+
+.md-color-block,
+.editor-rich .md-color-block {
+  margin: 0.85em 0;
+  padding: 0.75em 1em;
+  border-inline-start: 4px solid var(--md-color-block-accent);
+  border-radius: 0.25rem;
+  background: var(--md-color-block-bg);
+  color: var(--md-color-block-accent);
+}
+
+.md-color-block > :first-child,
+.editor-rich .md-color-block > :first-child {
+  margin-block-start: 0;
+}
+
+.md-color-block > :last-child,
+.editor-rich .md-color-block > :last-child {
+  margin-block-end: 0;
+}
+
+.md-color-block-warning,
+.editor-rich .md-color-block-warning {
+  --md-color-block-accent: #b58105;
+  --md-color-block-bg: color-mix(in oklab, #f0ad4e 18%, transparent);
+}
+
+.md-color-block-danger,
+.editor-rich .md-color-block-danger {
+  --md-color-block-accent: #d9534f;
+  --md-color-block-bg: color-mix(in oklab, #d9534f 14%, transparent);
+}
+
+.md-color-block-info,
+.editor-rich .md-color-block-info {
+  --md-color-block-accent: #5bc0de;
+  --md-color-block-bg: color-mix(in oklab, #5bc0de 16%, transparent);
+}
+
+.md-color-block-success,
+.editor-rich .md-color-block-success {
+  --md-color-block-accent: #5cb85c;
+  --md-color-block-bg: color-mix(in oklab, #5cb85c 16%, transparent);
+}
+
+:root[data-app-appearance="dark"] .md-color-block-warning,
+:root[data-app-appearance="dark"] .editor-rich .md-color-block-warning {
+  --md-color-block-accent: #f0ad4e;
+  --md-color-block-bg: color-mix(in oklab, #f0ad4e 22%, transparent);
+}
+
+:root[data-app-appearance="dark"] .md-color-block-danger,
+:root[data-app-appearance="dark"] .editor-rich .md-color-block-danger {
+  --md-color-block-accent: #f07570;
+  --md-color-block-bg: color-mix(in oklab, #d9534f 22%, transparent);
+}
+
+:root[data-app-appearance="dark"] .md-color-block-info,
+:root[data-app-appearance="dark"] .editor-rich .md-color-block-info {
+  --md-color-block-accent: #7dd3ef;
+  --md-color-block-bg: color-mix(in oklab, #5bc0de 22%, transparent);
+}
+
+:root[data-app-appearance="dark"] .md-color-block-success,
+:root[data-app-appearance="dark"] .editor-rich .md-color-block-success {
+  --md-color-block-accent: #7dcb7d;
+  --md-color-block-bg: color-mix(in oklab, #5cb85c 22%, transparent);
+}
+
 :root[data-app-appearance="dark"] {
   --background: #161616;
   --foreground: #efefed;

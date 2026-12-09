@@ -7,8 +7,11 @@ import ReactMarkdown, {
 } from "react-markdown"
 import rehypeHighlight from "rehype-highlight"
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize"
+import remarkDirective from "remark-directive"
 import remarkGfm from "remark-gfm"
 
+import { remarkColorBlocks } from "@/lib/markdown-color-blocks"
+import { remarkEmoji } from "@/lib/markdown-emoji"
 import { maskMarkdownFrontmatter } from "@/lib/markdown-frontmatter"
 import { withReaderAssetQuery } from "@/lib/reader-assets"
 import {
@@ -21,9 +24,10 @@ import "highlight.js/styles/github-dark.css"
 
 const schema = {
   ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames ?? []), "input"],
+  tagNames: [...(defaultSchema.tagNames ?? []), "aside", "input"],
   attributes: {
     ...defaultSchema.attributes,
+    aside: [...(defaultSchema.attributes?.aside ?? []), "className"],
     code: [...(defaultSchema.attributes?.code ?? []), "className"],
     span: [...(defaultSchema.attributes?.span ?? []), "className"],
     pre: [...(defaultSchema.attributes?.pre ?? []), "className"],
@@ -35,6 +39,13 @@ const schema = {
     ],
   },
 }
+
+const remarkPlugins: Options["remarkPlugins"] = [
+  remarkGfm,
+  remarkDirective,
+  remarkEmoji,
+  remarkColorBlocks,
+]
 
 const sourceBlocks = new Set([
   "blockquote",
@@ -236,7 +247,7 @@ export const MarkdownView = ({
     <TaskToggleContext.Provider value={onTaskToggle}>
       <div className={className}>
         <ReactMarkdown
-          remarkPlugins={[remarkGfm]}
+          remarkPlugins={remarkPlugins}
           remarkRehypeOptions={footnoteOptions}
           rehypePlugins={plugins}
           components={markdownComponents}
