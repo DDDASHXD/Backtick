@@ -82,10 +82,10 @@ const SplitHandle = ({
       />
       <span
         className={cn(
-          "absolute rounded-full border border-border bg-workspace-tile shadow-sm group-hover:bg-muted-foreground group-focus-visible:ring-2 group-focus-visible:ring-ring",
+          "absolute rounded-full bg-muted-foreground/30 group-hover:bg-muted-foreground group-focus-visible:ring-2 group-focus-visible:ring-ring",
           sideBySide
-            ? "start-0 top-1/2 -ms-1.5 h-8 w-3 -translate-y-1/2"
-            : "top-0 left-1/2 -mt-1.5 h-3 w-8 -translate-x-1/2"
+            ? "start-0 top-1/2 -ms-0.5 h-8 w-1.5 -translate-y-1/2"
+            : "top-0 left-1/2 -mt-0.5 h-1.5 w-8 -translate-x-1/2"
         )}
       />
     </div>
@@ -109,12 +109,9 @@ export const NotePanes = ({
   return (
     <div
       className={cn(
-        "grid min-h-0 flex-1 grid-cols-1",
-        showEditor
-          ? "md:mx-3 md:mb-3 md:@md:mx-6 md:@md:mb-5"
-          : "mx-3 mb-3 @md:mx-6 @md:mb-5",
+        "grid min-h-0 flex-1 grid-cols-1 border-t border-border/70",
         split
-          ? "relative isolate grid-rows-[minmax(0,var(--editor-size))_minmax(0,1fr)] overflow-hidden rounded-2xl border border-border/70 @2xl:grid-cols-[minmax(0,var(--editor-size))_minmax(0,1fr)] @2xl:grid-rows-1"
+          ? "relative isolate grid-rows-[minmax(0,var(--editor-size))_minmax(0,1fr)] overflow-hidden @2xl:grid-cols-[minmax(0,var(--editor-size))_minmax(0,1fr)] @2xl:grid-rows-1"
           : "grid-rows-1"
       )}
       style={split ? { "--editor-size": `${size}%` } as React.CSSProperties : undefined}
@@ -123,7 +120,6 @@ export const NotePanes = ({
         id={editorId}
         className={cn(
           "min-h-0 min-w-0 overflow-hidden bg-editor-surface",
-          !split && "rounded-t-2xl md:rounded-b-2xl",
           !showEditor && "hidden"
         )}
       >

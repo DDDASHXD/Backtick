@@ -403,14 +403,14 @@ export const copyShareLink = defineAction({
   id: "share.copyLink",
   name: "Copy share link",
   category: "Share",
-  enabled: (ctx) => Boolean(getNoteUi(ctx.noteId)?.shareSlug),
-  run: async (ctx, slug: unknown) => {
-    const address = typeof slug === "string" ? slug : getNoteUi(ctx.noteId)?.shareSlug
-    if (!address) {
-      ctx.ui.toast("Set a share address first.")
+  enabled: (ctx) => Boolean(getNoteUi(ctx.noteId)?.sharePath),
+  run: async (ctx) => {
+    const path = getNoteUi(ctx.noteId)?.sharePath
+    if (!path) {
+      ctx.ui.toast("Enable a share link first.")
       return
     }
-    const copied = await copyText(`${window.location.origin}/s/${address}`)
+    const copied = await copyText(`${window.location.origin}${path}`)
     ctx.ui.toast(copied ? "Share link copied." : "Could not copy the share link.")
   },
 })

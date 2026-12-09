@@ -4,6 +4,9 @@ import { notFound } from "next/navigation"
 import { FolderTrail } from "@/components/folder-trail"
 import { NoteEditor } from "@/components/note-editor"
 import { MarkdownView } from "@/components/markdown-view"
+import { uploadOrigin } from "@/lib/cookie"
+import { readImageUploadLimit } from "@/lib/db"
+import { markdownBody } from "@/lib/markdown-frontmatter"
 import { canManageNote, canWriteNote } from "@/lib/permissions"
 import { getNoteForUser } from "@/lib/server/queries"
 import { restoreNote } from "@/lib/server/mutations"
@@ -13,15 +16,16 @@ const NotePage = async ({
   searchParams,
 }: {
   params: Promise<{ workspace: string; noteId: string }>
-  searchParams: Promise<{ draft?: string | string[] }>
+  searchParams: Promise<{ draft?: string | string[]; panel?: string | string[] }>
 }) => {
-  const [{ workspace, noteId }, { draft }] = await Promise.all([params, searchParams])
+  const [{ workspace, noteId }, { draft, panel }] = await Promise.all([params, searchParams])
   const loaded = await getNoteForUser(workspace, noteId, draft === "quick")
   if (!loaded) notFound()
   const viewer = { id: loaded.user.id }
   const membership = { role: loaded.workspace.role }
   const writable = canWriteNote(viewer, loaded.note, membership)
   const manageable = canManageNote(viewer, loaded.note, membership)
+  const assetOrigin = uploadOrigin()
 
   if (loaded.note.deletedAt) {
     return (
@@ -62,7 +66,10 @@ const NotePage = async ({
           />
           <h1 className="workspace-title mt-3 wrap-anywhere">{loaded.note.title}</h1>
           <MarkdownView
-            content={loaded.note.content}
+            content={markdownBody(loaded.note.content)}
+            hideFrontmatter={false}
+            assetQuery={`note=${encodeURIComponent(noteId)}`}
+            uploadOrigin={assetOrigin}
             className="markdown prose prose-neutral dark:prose-invert mt-8 max-w-none prose-headings:tracking-tight"
           />
         </article>
@@ -74,6 +81,8 @@ const NotePage = async ({
     <NoteEditor
       key={loaded.note.id}
       noteId={loaded.note.id}
+      uploadOrigin={assetOrigin}
+      imageUploadLimitMb={await readImageUploadLimit()}
       initialTitle={loaded.note.title}
       initialAutoTitle={loaded.note.autoTitle}
       initialContent={loaded.note.content}
@@ -84,15 +93,25 @@ const NotePage = async ({
       readPermission={loaded.note.readPermission}
       writePermission={loaded.note.writePermission}
       commentsEnabled={loaded.note.commentsEnabled}
-      published={loaded.note.published}
-      publicationSlug={loaded.note.publicationSlug}
-      publicationDescription={loaded.note.publicationDescription}
-      publicationCover={loaded.note.publicationCover}
-      publicationTopics={loaded.note.publicationTopics}
+      published={manageable && loaded.note.published}
+      publicationSlug={manageable ? loaded.note.publicationSlug : null}
+      publicationDescription={manageable ? loaded.note.publicationDescription : ""}
+      publicationCover={manageable ? loaded.note.publicationCover : null}
+      publicationTopics={manageable ? loaded.note.publicationTopics : []}
+      {...(manageable ? {
+        publicationCommentsEnabled: loaded.note.publicationCommentsEnabled,
+        publicationTitle: loaded.note.publicationTitle,
+        publicationIndexable: loaded.note.publicationIndexable,
+        publicationShowAuthor: loaded.note.publicationShowAuthor,
+        publicationShowTopics: loaded.note.publicationShowTopics,
+        publicationCommentAudience: loaded.note.publicationCommentAudience,
+        authorName: loaded.authorName,
+      } : {})}
       folders={loaded.folders}
       folderId={loaded.note.folderId}
       quickNote={loaded.note.quick}
       canManage={manageable}
+      initialAuthorTab={manageable && panel === "publish" ? "publish" : undefined}
       workspace={{ slug: loaded.workspace.slug, name: loaded.workspace.name }}
     />
   )

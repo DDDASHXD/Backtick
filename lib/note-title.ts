@@ -1,12 +1,18 @@
 import { commonmarkLanguage } from "@codemirror/lang-markdown"
 
+import { markdownBody } from "./markdown-frontmatter"
+
 export const untitledNoteTitle = "Untitled"
 
 export const normalizeNoteTitle = (title: string) =>
   title.trim().slice(0, 200) || untitledNoteTitle
 
 export const noteTitleFromMarkdown = (content: string) => {
-  const [firstLine, secondLine = ""] = content.replace(/^\uFEFF/, "").split(/\r\n?|\n/, 2)
+  const body = markdownBody(content)
+  const start = body === content
+    ? body.replace(/^\uFEFF/, "")
+    : body.replace(/^(?:[ \t]*(?:\r\n|[\n\r]))+/, "")
+  const [firstLine, secondLine = ""] = start.split(/\r\n?|\n/, 2)
   if (!firstLine.trim()) return untitledNoteTitle
 
   // Only an opening ATX heading or a Setext heading on the first two lines can count.

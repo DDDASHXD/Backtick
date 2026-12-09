@@ -11,17 +11,16 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 import * as React from "react"
-import { toast } from "sonner"
 
 import {
   ActionContextMenu,
   ActionMenuItems,
   type MenuAction,
 } from "@/components/action-context-menu"
+import { FolderSiteDialog } from "@/components/folder-site-dialog"
 import { FolderTrail } from "@/components/folder-trail"
 import { folderChain, quickNotesView } from "@/lib/paths"
 import { canManageNote, canWriteNote } from "@/lib/permissions"
-import { publishFolder, unpublishFolder } from "@/lib/server/mutations"
 import type { FolderRecord, NoteRecord, WorkspaceSummary } from "@/lib/types"
 import { useWorkspaceNotePreferences } from "@/lib/use-workspace-note-preferences"
 import { cn } from "@/lib/utils"
@@ -38,26 +37,10 @@ import { NewMenu } from "@/components/new-menu"
 import { QuickNoteButton } from "@/components/quick-note-button"
 import { Button } from "@/components/ui/button"
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { WorkspaceNoteTagEditor, WorkspaceTagFilter } from "@/components/workspace-tag-controls"
 import { WorkspaceViewOptions } from "@/components/workspace-view-options"
 
@@ -89,11 +72,15 @@ const FolderBrowserContent = ({
   view,
   tag,
 }: FolderBrowserProps) => {
-  const [publishTarget, setPublishTarget] = React.useState<FolderRecord | null>(null)
+  const [siteTargetId, setSiteTargetId] = React.useState<string | null>(null)
   const [tagTarget, setTagTarget] = React.useState<NoteRecord | null>(null)
   const [selectedTags, setSelectedTags] = React.useState<TagKey[]>([])
   const [tagMatch, setTagMatch] = React.useState<TagMatch>("or")
   const [preferences, updatePreferences] = useWorkspaceNotePreferences(userId)
+  const canManageSites = workspace.role === "owner" || workspace.role === "admin"
+  const siteTarget = canManageSites
+    ? folders.find((folder) => folder.id === siteTargetId && !folder.deletedAt)
+    : undefined
   const chain = folderChain(
     folders.filter((folder) => !folder.deletedAt),
     folderId
@@ -166,21 +153,9 @@ const FolderBrowserContent = ({
       id: folder.id,
       name: folder.name,
       href: folder.deletedAt ? undefined : hrefFor(folder.id),
-      publishing: [
-        { label: "Publish as site", icon: Globe02Icon, onSelect: () => setPublishTarget(folder) },
-        ...(folder.publishedAt
-          ? [
-              {
-                label: "Unpublish site",
-                onSelect: () =>
-                  void unpublishFolder(workspace.slug, folder.id).then((result) => {
-                    if (!result.ok) toast(result.error)
-                    else window.location.reload()
-                  }),
-              },
-            ]
-          : []),
-      ],
+      publishing: canManageSites && !folder.deletedAt
+        ? [{ label: "Manage site", icon: Globe02Icon, onSelect: () => setSiteTargetId(folder.id) }]
+        : [],
     })
   const currentFolder = chain.at(-1)
 
@@ -210,6 +185,16 @@ const FolderBrowserContent = ({
               {title}
             </ActionContextMenu>
           </div>
+          {inFiles && currentFolder && canManageSites ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setSiteTargetId(currentFolder.id)}
+            >
+              <HugeiconsIcon icon={Globe02Icon} aria-hidden="true" />
+              Manage site
+            </Button>
+          ) : null}
           {inQuickNotes ? <QuickNoteButton className="rounded-full px-3" /> : null}
         </header>
         {!inTrash ? (
@@ -243,14 +228,23 @@ const FolderBrowserContent = ({
               >
                 {shownFolders.map((folder) => {
                   const count = countsByFolder.get(folder.id) ?? 0
-                  const site = folder.publishedAt && folder.siteSlug
+                  const siteAddress = !folder.deletedAt && folder.siteSlug
+                    ? `/p/${folder.siteSlug}`
+                    : null
+                  const manageSite = canManageSites && siteAddress
+                    ? () => setSiteTargetId(folder.id)
+                    : undefined
+                  const siteMeta = siteAddress && (folder.publishedAt || manageSite)
+                    ? folder.publishedAt ? siteAddress : "Site offline"
+                    : null
                   return (
                     <FolderCard
                       key={folder.id}
                       href={folder.deletedAt ? undefined : hrefFor(folder.id)}
                       title={folder.name}
-                      meta={site ? `/p/${site}` : `${count} ${count === 1 ? "note" : "notes"}`}
-                      metaIcon={site ? Globe02Icon : undefined}
+                      meta={siteMeta ?? `${count} ${count === 1 ? "note" : "notes"}`}
+                      site={Boolean(siteMeta)}
+                      onManageSite={manageSite}
                       menuActions={menuForFolder(folder)}
                     />
                   )
@@ -335,14 +329,16 @@ const FolderBrowserContent = ({
           onClose={() => setTagTarget(null)}
         />
       ) : null}
-      <PublishFolderDialog
-        key={publishTarget?.id ?? "closed"}
-        folder={publishTarget}
-        workspaceSlug={workspace.slug}
-        notes={activeNotes}
-        folders={folders}
-        onClose={() => setPublishTarget(null)}
-      />
+      {siteTarget ? (
+        <FolderSiteDialog
+          key={siteTarget.id}
+          folder={siteTarget}
+          workspaceSlug={workspace.slug}
+          notes={activeNotes}
+          folders={folders}
+          onClose={() => setSiteTargetId(null)}
+        />
+      ) : null}
     </div>
   )
 }
@@ -393,13 +389,15 @@ const FolderCard = ({
   href,
   title,
   meta,
-  metaIcon,
+  site,
+  onManageSite,
   menuActions,
 }: {
   href?: string
   title: string
   meta: string
-  metaIcon?: typeof File01Icon
+  site: boolean
+  onManageSite?: () => void
   menuActions: MenuAction[]
 }) => (
   <ActionContextMenu
@@ -420,12 +418,24 @@ const FolderCard = ({
     </span>
     <div className="pointer-events-none relative min-w-0 flex-1">
       <p className="truncate text-sm font-semibold">{title}</p>
-      <span className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-        {metaIcon ? (
-          <HugeiconsIcon icon={metaIcon} aria-hidden="true" className="size-3 shrink-0" />
-        ) : null}
-        <span className="truncate">{meta}</span>
-      </span>
+      {onManageSite ? (
+        <button
+          type="button"
+          onClick={onManageSite}
+          aria-label={`Manage site for ${title}: ${meta}`}
+          className="pointer-events-auto mt-1 flex max-w-full items-center gap-1 rounded-xs text-xs text-muted-foreground hover:underline focus-visible:outline-ring"
+        >
+          <HugeiconsIcon icon={Globe02Icon} aria-hidden="true" className="size-3 shrink-0" />
+          <span className="truncate">{meta}</span>
+        </button>
+      ) : (
+        <span className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+          {site ? (
+            <HugeiconsIcon icon={Globe02Icon} aria-hidden="true" className="size-3 shrink-0" />
+          ) : null}
+          <span className="truncate">{meta}</span>
+        </span>
+      )}
     </div>
     <CardMenu title={title} actions={menuActions} />
   </ActionContextMenu>
@@ -539,96 +549,5 @@ const NoteCard = ({
       </div>
       {isList ? <CardMenu title={note.title} actions={menuActions} /> : null}
     </ActionContextMenu>
-  )
-}
-
-const PublishFolderDialog = ({
-  folder,
-  workspaceSlug,
-  notes,
-  folders,
-  onClose,
-}: {
-  folder: FolderRecord | null
-  workspaceSlug: string
-  notes: NoteRecord[]
-  folders: FolderRecord[]
-  onClose: () => void
-}) => {
-  const [slug, setSlug] = React.useState(folder?.siteSlug ?? folder?.slug ?? "")
-  const [indexNoteId, setIndexNoteId] = React.useState(folder?.siteIndexNoteId ?? "")
-  const [error, setError] = React.useState<string | null>(null)
-  const [pending, setPending] = React.useState(false)
-
-  const inside = (note: NoteRecord) => {
-    if (!folder) return false
-    if (note.folderId === folder.id) return true
-    const chain = folderChain(folders, note.folderId)
-    return chain.some((item) => item.id === folder.id)
-  }
-  const indexPages = [
-    { value: "", label: "Generated list" },
-    ...notes.filter(inside).map(({ id, title }) => ({ value: id, label: title })),
-  ]
-
-  return (
-    <Dialog open={Boolean(folder)} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="settings-fields">
-        <DialogHeader>
-          <DialogTitle>Publish folder as a site</DialogTitle>
-        </DialogHeader>
-        <div className="grid gap-3">
-          <Label htmlFor="site-slug">Site address</Label>
-          <Input id="site-slug" value={slug} onChange={(event) => setSlug(event.target.value)} />
-          <Label htmlFor="site-index">Index page</Label>
-          <Select<string>
-            items={indexPages}
-            value={indexNoteId}
-            onValueChange={(value) => setIndexNoteId(value ?? "")}
-          >
-            <SelectTrigger id="site-index" className="w-full min-w-0">
-              <SelectValue className="min-w-0">
-                <span className="truncate">
-                  {indexPages.find(({ value }) => value === indexNoteId)?.label ??
-                    "Current index page"}
-                </span>
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent align="start" alignItemWithTrigger={false}>
-              {indexPages.map(({ value, label }) => (
-                <SelectItem key={value} value={value} className="[&>span:first-child]:min-w-0">
-                  <span className="truncate">{label}</span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="text-sm text-muted-foreground">
-            Published notes in this folder become pages. Other notes stay private.
-          </p>
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        </div>
-        <DialogFooter>
-          <Button
-            disabled={pending || !folder}
-            onClick={() => {
-              if (!folder) return
-              setPending(true)
-              void publishFolder(workspaceSlug, folder.id, slug, indexNoteId || null).then(
-                (result) => {
-                  setPending(false)
-                  if (!result.ok) {
-                    setError(result.error)
-                    return
-                  }
-                  window.location.reload()
-                }
-              )
-            }}
-          >
-            Publish site
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   )
 }

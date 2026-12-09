@@ -8,6 +8,8 @@ export type Access = "owner" | "workspace" | "link"
 
 export type ShareView = "edit" | "view" | "book" | "slide"
 
+export type PublicationCommentAudience = "signed-in" | "workspace" | "managers"
+
 export type ViewMode = ShareView | "split" | "editor" | "preview"
 
 export type PublicUser = {
@@ -15,6 +17,7 @@ export type PublicUser = {
   name: string
   email: string
   role: AppRole
+  avatarUrl?: string
 }
 
 export type WorkspaceSummary = {
@@ -24,6 +27,7 @@ export type WorkspaceSummary = {
   kind: WorkspaceKind
   role: WorkspaceRole
   shared: boolean
+  logoUrl?: string
 }
 
 export type FolderRecord = {
@@ -33,7 +37,11 @@ export type FolderRecord = {
   name: string
   slug: string
   siteSlug: string | null
+  siteOffline?: boolean
   siteIndexNoteId: string | null
+  siteTitle?: string
+  siteDescription?: string
+  siteIndexable?: boolean
   publishedAt: string | null
   createdAt: string
   updatedAt: string
@@ -57,11 +65,17 @@ export type NoteRecord = {
   readPermission: Access
   writePermission: Access
   commentsEnabled: boolean
+  publicationCommentsEnabled: boolean
   published: boolean
   publicationSlug: string | null
   publicationDescription: string
   publicationCover: string | null
   publicationTopics: string[]
+  publicationTitle?: string
+  publicationIndexable?: boolean
+  publicationShowAuthor?: boolean
+  publicationShowTopics?: boolean
+  publicationCommentAudience?: PublicationCommentAudience
   publishedAt: string | null
 }
 
@@ -75,6 +89,12 @@ export type CommentRecord = {
   body: string
   createdAt: string
   authorName: string
+  canRemove: boolean
+}
+
+export type CommentContext = {
+  surface: "share" | "publication"
+  address: string
 }
 
 export type MemberRecord = {

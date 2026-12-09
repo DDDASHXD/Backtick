@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { runInNewContext } from "node:vm"
 
 import {
   brandPresets,
@@ -7,10 +8,18 @@ import {
   contrastRatio,
   normalizeBrandColor,
   prepareInstanceAppearanceUpdate,
-  preparePersonalAppearanceUpdate,
   resolveInstanceAppearance,
   resolveThemeMode,
 } from "../lib/appearance"
+import { getAppearanceBootScript } from "../lib/appearance-bootstrap"
+import {
+  appearanceStorageKey,
+  defaultPersonalAppearance,
+  getAppearanceChanges,
+  parseAppearancePatch,
+  readCachedAppearance,
+  resolvePersonalAppearance,
+} from "../lib/personal-appearance"
 
 test("legacy users and instances keep the built-in palette and follow the system", () => {
   assert.deepEqual(resolveInstanceAppearance(), {
@@ -32,22 +41,9 @@ test("inheriting follows instance defaults while explicit System ignores them", 
   assert.equal(resolveThemeMode("inherit", "dark"), "dark")
   assert.equal(resolveThemeMode("system", "dark"), "system")
   assert.equal(resolveThemeMode("dark", "light"), "dark")
-  assert.deepEqual(preparePersonalAppearanceUpdate(true, "inherit"), {
-    ok: true,
-    mode: null,
-  })
-  assert.deepEqual(preparePersonalAppearanceUpdate(true, "system"), {
-    ok: true,
-    mode: "system",
-  })
 })
 
-test("the appearance write rules reject unauthorized callers and invalid values", () => {
-  assert.equal(preparePersonalAppearanceUpdate(false, "dark").ok, false)
-  assert.equal(
-    preparePersonalAppearanceUpdate(true, { mode: "dark" }).ok,
-    false
-  )
+test("the instance appearance write rules reject unauthorized callers and invalid values", () => {
   assert.equal(
     prepareInstanceAppearanceUpdate(undefined, "dark", null).ok,
     false
@@ -102,4 +98,142 @@ test("presets and extreme custom colors maintain contrast on light and dark surf
     )
   }
   assert.deepEqual(brandVariables(null), {})
+})
+
+test("legacy accounts retain their theme and get the original text, navigation, and editor defaults", () => {
+  assert.deepEqual(resolvePersonalAppearance({}), {
+    revision: 0,
+    preferences: defaultPersonalAppearance,
+  })
+  assert.deepEqual(
+    resolvePersonalAppearance({
+      themeMode: "light",
+      appearance: { mobileNavigation: "auto", editorLineNumbers: false },
+    }),
+    {
+      revision: 0,
+      preferences: {
+        ...defaultPersonalAppearance,
+        theme: "light",
+        mobileNavigation: "right",
+        editorLineNumbers: false,
+      },
+    }
+  )
+})
+
+test("personal appearance patches only include edited fields and reject invalid values", () => {
+  assert.deepEqual(
+    getAppearanceChanges(defaultPersonalAppearance, {
+      theme: "inherit",
+      textSize: "large",
+      editorLineNumbers: false,
+    }),
+    { textSize: "large", editorLineNumbers: false }
+  )
+  const patch = {
+    theme: "inherit",
+    mobileNavigation: "right",
+    editorLineNumbers: false,
+  }
+  assert.deepEqual(parseAppearancePatch(patch), patch)
+  assert.deepEqual(parseAppearancePatch({ mobileNavigation: "auto" }), { mobileNavigation: "right" })
+  for (const invalid of [
+    {},
+    { textSize: "45px" },
+    { editorLineNumbers: "false" },
+    { mobileNavigation: "bottom", theme: "dark" },
+    { theme: "dark", userId: "another-account" },
+    { "appearance.editorLineNumbers": false },
+    null,
+    [],
+  ]) {
+    assert.equal(parseAppearancePatch(invalid), null)
+  }
+})
+
+test("the first-paint script applies only this account's cache before hydration", () => {
+  const account = "account-one"
+  const serverSnapshot = resolvePersonalAppearance({})
+  const cached = JSON.stringify({
+    revision: 4,
+    preferences: {
+      theme: "light",
+      textSize: "extra-large",
+      mobileNavigation: "left",
+      editorLineNumbers: false,
+    },
+  })
+  assert.equal(readCachedAppearance(cached)?.revision, 4)
+  const script = getAppearanceBootScript({
+    userId: account,
+    snapshot: serverSnapshot,
+    defaultMode: "system",
+    brandColor: "#2563EB",
+    systemDarkQuery: "(prefers-color-scheme: dark)",
+  })
+
+  const boot = (getItem: (key: string) => string | null) => {
+    const dataset = {}
+    const styles = new Map<string, string>()
+    runInNewContext(script, {
+      document: {
+        documentElement: {
+          dataset,
+          style: { setProperty: styles.set.bind(styles) },
+        },
+      },
+      localStorage: { getItem },
+      matchMedia: () => ({ matches: true }),
+    })
+    assert.equal(styles.get("--instance-brand"), "#2563EB")
+    return dataset
+  }
+  const browser = new Map([[appearanceStorageKey(account), cached]])
+  assert.deepEqual(
+    boot((key) => browser.get(key) ?? null),
+    {
+      appAppearance: "light",
+      appTextSize: "extra-large",
+      appMobileNavigation: "left",
+      appEditorLineNumbers: "false",
+    }
+  )
+  const legacyCache = cached.replace('"left"', '"auto"')
+  assert.equal(readCachedAppearance(legacyCache)?.preferences.mobileNavigation, "right")
+  assert.deepEqual(boot(() => legacyCache), {
+    appAppearance: "light",
+    appTextSize: "extra-large",
+    appMobileNavigation: "right",
+    appEditorLineNumbers: "false",
+  })
+
+  const defaults = {
+    appAppearance: "dark",
+    appTextSize: "default",
+    appMobileNavigation: "right",
+    appEditorLineNumbers: "true",
+  }
+  const otherAccount = new Map([[appearanceStorageKey("account-two"), cached]])
+  assert.deepEqual(
+    boot((key) => otherAccount.get(key) ?? null),
+    defaults
+  )
+  assert.deepEqual(
+    boot(() => {
+      throw new Error("storage disabled")
+    }),
+    defaults
+  )
+  for (const invalid of [
+    "{corrupt",
+    '{"revision":4,"preferences":{"theme":"light"}}',
+    cached.replace('"left"', '"invalid"'),
+  ]) {
+    assert.equal(readCachedAppearance(invalid), null)
+    assert.deepEqual(
+      boot(() => invalid),
+      defaults
+    )
+  }
 })

@@ -25,3 +25,9 @@ docker compose up --build
 ```
 
 Set `SESSION_SECRET` and `APP_URL` in the environment. Details, routes, and the data model are in [API.md](API.md). Commands and shortcuts are in [actions.md](actions.md).
+
+## Image storage
+
+WhackMD stores note images on disk by default. To use AWS S3 or a compatible service such as Cloudflare R2 or MinIO, create a private bucket and open **Admin → Storage**, or set `S3_BUCKET` and the connection settings in [.env.example](.env.example). The connection test writes, reads, and deletes a small probe. See [S3 configuration and bucket permissions](API.md#s3-image-storage).
+
+With S3 enabled, you can change your profile icon in **Account settings**. Workspace owners and admins can change the logo in **Workspace → General**. Drop images into the Markdown editor to upload them and insert Markdown at the drop position. Set `APP_URL` to your public WhackMD origin to insert full URLs. Images are served through WhackMD, so private notes and revoked share links retain their access controls.

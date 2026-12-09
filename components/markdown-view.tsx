@@ -1,10 +1,21 @@
 "use client"
 
 import * as React from "react"
-import ReactMarkdown, { type Options } from "react-markdown"
+import ReactMarkdown, {
+  defaultUrlTransform,
+  type Options,
+} from "react-markdown"
 import rehypeHighlight from "rehype-highlight"
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize"
 import remarkGfm from "remark-gfm"
+
+import { maskMarkdownFrontmatter } from "@/lib/markdown-frontmatter"
+import { withReaderAssetQuery } from "@/lib/reader-assets"
+import {
+  rehypeFootnoteLinks,
+  rehypeReaderHeadings,
+  type ReaderOutline,
+} from "@/lib/reader-markdown"
 
 import "highlight.js/styles/github-dark.css"
 
@@ -26,7 +37,19 @@ const schema = {
 }
 
 const sourceBlocks = new Set([
-  "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "hr", "li", "p", "pre", "table", "tr",
+  "blockquote",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "hr",
+  "li",
+  "p",
+  "pre",
+  "table",
+  "tr",
 ])
 
 type MarkdownTree = ReturnType<ReturnType<typeof rehypeSanitize>>
@@ -58,54 +81,85 @@ const rehypeSourceLines = () => (tree: MarkdownTree) => {
 
 const taskText = (node: MarkdownNode): string => {
   if (node.type === "text") return node.value
-  if (node.type !== "element" || sourceBlocks.has(node.tagName) || node.tagName === "ul" || node.tagName === "ol") return ""
-  if (node.tagName === "img" && typeof node.properties.alt === "string") return node.properties.alt
+  if (
+    node.type !== "element" ||
+    sourceBlocks.has(node.tagName) ||
+    node.tagName === "ul" ||
+    node.tagName === "ol"
+  )
+    return ""
+  if (node.tagName === "img" && typeof node.properties.alt === "string")
+    return node.properties.alt
   return node.children.map(taskText).join("")
 }
 
-const rehypeTaskMarkers = () => (tree: MarkdownTree, file: { toString(): string }) => {
-  const source = file.toString()
-  // The parser ignores a leading BOM when counting source offsets.
-  const bom = source.startsWith("\uFEFF") ? 1 : 0
+const rehypeTaskMarkers =
+  () => (tree: MarkdownTree, file: { toString(): string }) => {
+    const source = file.toString()
+    // The parser ignores a leading BOM when counting source offsets.
+    const bom = source.startsWith("\uFEFF") ? 1 : 0
 
-  const markTask = (item: MarkdownElement) => {
-    const first = item.children.find((child) => child.type !== "text" || child.value.trim())
-    const children = first?.type === "element" && first.tagName === "p" ? first.children : item.children
-    const checkbox = children[0]
-    const position = item.position
-    if (
-      checkbox?.type !== "element" || checkbox.tagName !== "input" || checkbox.position ||
-      checkbox.properties.type !== "checkbox" || typeof checkbox.properties.checked !== "boolean" ||
-      position?.start.offset === undefined || position.end.offset === undefined
-    ) return
+    const markTask = (item: MarkdownElement) => {
+      const first = item.children.find(
+        (child) => child.type !== "text" || child.value.trim(),
+      )
+      const children =
+        first?.type === "element" && first.tagName === "p"
+          ? first.children
+          : item.children
+      const checkbox = children[0]
+      const position = item.position
+      if (
+        checkbox?.type !== "element" ||
+        checkbox.tagName !== "input" ||
+        checkbox.position ||
+        checkbox.properties.type !== "checkbox" ||
+        typeof checkbox.properties.checked !== "boolean" ||
+        position?.start.offset === undefined ||
+        position.end.offset === undefined
+      )
+        return
 
-    // GFM puts the task marker before the item's content. Container prefixes
-    // can span lines, but cannot contain brackets before the marker.
-    const open = source.indexOf("[", position.start.offset + bom)
-    if (open === -1) return
-    const close = source.indexOf("]", open + 1)
-    if (close === -1 || close >= position.end.offset + bom) return
+      // GFM puts the task marker before the item's content. Container prefixes
+      // can span lines, but cannot contain brackets before the marker.
+      const open = source.indexOf("[", position.start.offset + bom)
+      if (open === -1) return
+      const close = source.indexOf("]", open + 1)
+      if (close === -1 || close >= position.end.offset + bom) return
 
-    const label = children.map(taskText).join("").trim() || `Task on line ${position.start.line}`
-    const taskMarker: TaskMarker = { from: open + 1, to: close, label }
-    checkbox.data = { ...checkbox.data, taskMarker }
-  }
-
-  const walk = (parent: Pick<MarkdownTree, "children">) => {
-    for (const child of parent.children) {
-      if (child.type !== "element" || child.tagName === "pre") continue
-      if (child.tagName === "li") markTask(child)
-      walk(child)
+      const label =
+        children.map(taskText).join("").trim() ||
+        `Task on line ${position.start.line}`
+      const taskMarker: TaskMarker = { from: open + 1, to: close, label }
+      checkbox.data = { ...checkbox.data, taskMarker }
     }
+
+    const walk = (parent: Pick<MarkdownTree, "children">) => {
+      for (const child of parent.children) {
+        if (child.type !== "element" || child.tagName === "pre") continue
+        if (child.tagName === "li") markTask(child)
+        walk(child)
+      }
+    }
+    walk(tree)
   }
-  walk(tree)
-}
 
-const markdownPlugins: Options["rehypePlugins"] = [[rehypeSanitize, schema], rehypeHighlight]
+const markdownPlugins: Options["rehypePlugins"] = [
+  [rehypeSanitize, schema],
+  rehypeHighlight,
+  rehypeFootnoteLinks,
+]
 // Add positions from the parsed document after sanitizing, not from user HTML.
-const splitPlugins: Options["rehypePlugins"] = [...markdownPlugins, rehypeSourceLines]
+const splitPlugins: Options["rehypePlugins"] = [
+  ...markdownPlugins,
+  rehypeSourceLines,
+]
 
-const MarkdownCheckbox = ({ node, checked, ...props }: React.ComponentProps<"input"> & {
+const MarkdownCheckbox = ({
+  node,
+  checked,
+  ...props
+}: React.ComponentProps<"input"> & {
   node?: MarkdownElement
 }) => {
   const toggle = React.useContext(TaskToggleContext)
@@ -125,35 +179,79 @@ const MarkdownCheckbox = ({ node, checked, ...props }: React.ComponentProps<"inp
 }
 
 const markdownComponents: Options["components"] = {
-  a: ({ href, children }) => (
-    <a href={href} target="_blank" rel="noreferrer">
-      {children}
-    </a>
+  a: ({ node, href, ...props }) => {
+    const newTab =
+      href && !href.startsWith("#") && !node?.properties.dataFootnoteRef
+    return (
+      <a
+        {...props}
+        href={href}
+        target={newTab ? "_blank" : undefined}
+        rel={newTab ? "noreferrer" : undefined}
+      />
+    )
+  },
+  img: ({ node, alt, ...props }) => (
+    // User-provided Markdown images are rendered directly, without proxying.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      {...props}
+      alt={alt ?? String(node?.properties.alt ?? "")}
+      referrerPolicy="no-referrer"
+    />
   ),
   input: MarkdownCheckbox,
 }
 
+const footnoteOptions = { clobberPrefix: "" }
+
 export const MarkdownView = ({
   content,
   className,
+  hideFrontmatter = true,
   sourceLines = false,
+  assetQuery,
+  uploadOrigin,
+  headingAnchors = false,
+  outline,
   onTaskToggle,
 }: {
   content: string
   className?: string
+  hideFrontmatter?: boolean
   sourceLines?: boolean
+  assetQuery?: string
+  uploadOrigin?: string
+  headingAnchors?: boolean
+  outline?: ReaderOutline
   onTaskToggle?: TaskToggle
 }) => {
-  const plugins = sourceLines ? splitPlugins : markdownPlugins
+  const plugins: Options["rehypePlugins"] = [
+    ...(sourceLines ? splitPlugins : markdownPlugins),
+    ...(onTaskToggle ? [rehypeTaskMarkers] : []),
+  ]
+  if (headingAnchors || outline)
+    plugins.push([rehypeReaderHeadings, { outline }])
   return (
     <TaskToggleContext.Provider value={onTaskToggle}>
       <div className={className}>
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
-          rehypePlugins={onTaskToggle ? [...plugins, rehypeTaskMarkers] : plugins}
+          remarkRehypeOptions={footnoteOptions}
+          rehypePlugins={plugins}
           components={markdownComponents}
+          urlTransform={
+            assetQuery || uploadOrigin
+              ? (url, key, node) => {
+                  const safe = defaultUrlTransform(url)
+                  return key === "src" && node.tagName === "img"
+                    ? withReaderAssetQuery(safe, assetQuery, uploadOrigin)
+                    : safe
+                }
+              : undefined
+          }
         >
-          {content || ""}
+          {hideFrontmatter ? maskMarkdownFrontmatter(content) : content}
         </ReactMarkdown>
       </div>
     </TaskToggleContext.Provider>

@@ -45,19 +45,6 @@ export const resolveThemeMode = (
   defaultMode: ThemeMode
 ): ThemeMode => (isThemeMode(preference) ? preference : defaultMode)
 
-export const preparePersonalAppearanceUpdate = (
-  signedIn: boolean,
-  preference: unknown
-) => {
-  if (!signedIn) return { ok: false as const, error: "Sign in first." }
-  if (!isThemePreference(preference))
-    return { ok: false as const, error: "Choose an interface theme." }
-  return {
-    ok: true as const,
-    mode: preference === "inherit" ? null : preference,
-  }
-}
-
 export const prepareInstanceAppearanceUpdate = (
   role: string | undefined,
   defaultMode: unknown,

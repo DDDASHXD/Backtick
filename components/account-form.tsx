@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { IdentityImageSettings } from "@/components/identity-image-settings"
 import { saveAccount } from "@/lib/server/mutations"
 import {
   SettingsGroup,
@@ -14,11 +15,19 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
 export const AccountForm = ({
+  id,
   name,
   email,
+  avatarUrl,
+  uploadsEnabled,
+  imageUploadLimitMb,
 }: {
+  id: string
   name: string
   email: string
+  avatarUrl?: string
+  uploadsEnabled: boolean
+  imageUploadLimitMb: number
 }) => {
   const router = useRouter()
   const [error, setError] = React.useState<string | null>(null)
@@ -30,6 +39,8 @@ export const AccountForm = ({
       title="Account"
       description="Manage your profile and password."
     >
+      <IdentityImageSettings name={name} kind="account" ownerId={id} imageUrl={avatarUrl}
+        uploadsEnabled={uploadsEnabled} imageUploadLimitMb={imageUploadLimitMb} />
       <form
         onSubmit={(event) => {
           event.preventDefault()

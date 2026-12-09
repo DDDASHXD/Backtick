@@ -17,6 +17,7 @@ import {
   syntaxHighlighting,
 } from "@codemirror/language"
 import { languages } from "@codemirror/language-data"
+import { yamlFrontmatter } from "@codemirror/lang-yaml"
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search"
 import { Compartment, EditorSelection, EditorState, Prec } from "@codemirror/state"
 import { oneDarkHighlightStyle, oneDarkTheme } from "@codemirror/theme-one-dark"
@@ -64,26 +65,27 @@ import { actions } from "@/lib/actions"
 import { editorShortcut } from "@/lib/actions/shortcuts"
 import { localCollabProvider } from "@/lib/collab/provider"
 import { registerNoteUi, setEditorBridge } from "@/lib/editor-bridge"
+import { beginImageDrop, finishImageDrop, imageDropHandlers, imageDropPositions } from "@/lib/editor-image-drop"
 import { noteTitleFromMarkdown, untitledNoteTitle } from "@/lib/note-title"
-import { notePublicPath } from "@/lib/paths"
+import { canonicalNotePublicPath, publicationSite, publicFolderPath } from "@/lib/paths"
 import { hasQuickNoteText } from "@/lib/quick-note"
+import { safeNextPath } from "@/lib/slug"
 import { connectSplitScroll } from "@/lib/split-scroll"
-import type { Access, FolderRecord, ShareView } from "@/lib/types"
+import type { Access, FolderRecord, PublicationCommentAudience, ShareView } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { getViewMode, subscribeViewMode } from "@/lib/view-mode"
 import { FolderTrail } from "@/components/folder-trail"
 import { MarkdownView } from "@/components/markdown-view"
+import {
+  NoteAuthorDialog,
+  noteSharePath,
+  type NoteAuthorTab,
+  type NoteSettings,
+  type NoteSettingsPatch,
+} from "@/components/note-author-dialogs"
 import { NotePanes } from "@/components/note-panes"
 import { SlideView } from "@/components/slide-view"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -94,17 +96,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
-import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 const themeCompartment = new Compartment()
@@ -129,8 +121,8 @@ const writingTheme = Prec.high(EditorView.theme({
     fontSize: "var(--editor-font-size)",
     lineHeight: "1.7",
   },
-  ".cm-content": { paddingBlock: "1.5rem", caretColor: "var(--foreground)" },
-  ".cm-line": { paddingInline: "0.75rem 1.5rem" },
+  ".cm-content": { paddingBlock: "1.5rem 0", caretColor: "var(--foreground)" },
+  ".cm-line": { paddingInline: 0 },
   ".cm-gutters": {
     backgroundColor: "transparent",
     border: "none",
@@ -283,6 +275,28 @@ const overflowViews = [
 ] as const
 
 type NoteEdits = { content: string; title: string | undefined; tags: string[] }
+type SaveResponse = { revision: number; tags?: string[] } & Partial<NoteSettings>
+
+class RevisionConflict extends Error {}
+
+const readSaveResponse = async (response: Response) => {
+  const data = (await response.json().catch(() => null)) as (SaveResponse & { error?: string }) | null
+  if (response.status === 409) {
+    throw new RevisionConflict(data?.error ?? "This note changed somewhere else.")
+  }
+  if (!response.ok || !data || !Number.isInteger(data.revision)) {
+    throw new Error(data?.error ?? "Could not save the note. Try again.")
+  }
+  return data
+}
+
+const hasSettings = (data: SaveResponse): data is SaveResponse & NoteSettings =>
+  data.shareSlug !== undefined && data.publicPath !== undefined && data.workspaceNotePath !== undefined
+
+const noteHeaders = (shareContext?: string): HeadersInit => ({
+  "content-type": "application/json",
+  ...(shareContext ? { "x-whackmd-share": shareContext } : {}),
+})
 
 export const NoteEditor = ({
   noteId,
@@ -301,9 +315,21 @@ export const NoteEditor = ({
   publicationDescription,
   publicationCover,
   publicationTopics,
+  publicationCommentsEnabled = false,
+  publicationTitle = "",
+  publicationIndexable = true,
+  publicationShowAuthor = true,
+  publicationShowTopics = true,
+  publicationCommentAudience = "signed-in",
+  authorName,
+  publicPath,
+  shareContext,
+  uploadOrigin,
+  imageUploadLimitMb,
   folders,
   folderId,
   quickNote,
+  initialAuthorTab,
   canManage: canManageSavedNote,
   workspace,
 }: {
@@ -323,9 +349,21 @@ export const NoteEditor = ({
   publicationDescription: string
   publicationCover: string | null
   publicationTopics: string[]
+  publicationCommentsEnabled?: boolean
+  publicationTitle?: string
+  publicationIndexable?: boolean
+  publicationShowAuthor?: boolean
+  publicationShowTopics?: boolean
+  publicationCommentAudience?: PublicationCommentAudience
+  authorName?: string
+  publicPath?: string | null
+  shareContext?: string
+  uploadOrigin?: string
+  imageUploadLimitMb: number
   folders: FolderRecord[]
   folderId: string | null
   quickNote?: boolean
+  initialAuthorTab?: NoteAuthorTab
   canManage: boolean
   workspace?: { slug: string; name: string }
 }) => {
@@ -336,7 +374,7 @@ export const NoteEditor = ({
   const imageInput = React.useRef<HTMLInputElement>(null)
   const formattingApplied = React.useRef(false)
   const resolvedTheme = useDocumentTheme()
-  const { refresh } = useRouter()
+  const { refresh, replace } = useRouter()
   const workspaceSlug = workspace?.slug
   const initialManualTitle = initialAutoTitle ? undefined : initialTitle
   const [manualTitle, setManualTitle] = React.useState(initialManualTitle)
@@ -349,11 +387,12 @@ export const NoteEditor = ({
   const [tagDraft, setTagDraft] = React.useState("")
   const [persisted, setPersisted] = React.useState(initialRevision > 0)
   const [status, setStatus] = React.useState(initialRevision > 0 ? "Saved" : "Draft")
-  const [shareOpen, setShareOpen] = React.useState(false)
-  const [publishOpen, setPublishOpen] = React.useState(false)
+  const [authorDialog, setAuthorDialog] = React.useState<NoteAuthorTab | null>(initialAuthorTab ?? null)
+  const [savedSettings, setSavedSettings] = React.useState<NoteSettings | null>(null)
   const mode = React.useSyncExternalStore(subscribeViewMode, getViewMode, () => "split" as const)
   const previousMode = React.useRef(mode)
   const revisionRef = React.useRef(initialRevision)
+  const shareContextRef = React.useRef(shareContext)
   const contentRef = React.useRef(initialContent)
   const manualTitleRef = React.useRef(initialManualTitle)
   const tagsRef = React.useRef(initialTags)
@@ -363,81 +402,173 @@ export const NoteEditor = ({
     tags: initialTags,
   })
   const pendingCreation = React.useRef<NoteEdits | null>(null)
+  const saveQueue = React.useRef<Promise<void>>(Promise.resolve())
   const saving = React.useRef<Promise<number> | null>(null)
+  const imageUploads = React.useRef(new Set<Promise<void>>())
   const timer = React.useRef<number | null>(null)
   const canManage = canManageSavedNote && persisted
+  const settings = savedSettings ?? {
+    shareSlug,
+    shareView,
+    readPermission,
+    writePermission,
+    commentsEnabled,
+    published,
+    publicationSlug,
+    publicationDescription,
+    publicationCover,
+    publicationTopics,
+    publicationCommentsEnabled,
+    publicationTitle,
+    publicationIndexable,
+    publicationShowAuthor,
+    publicationShowTopics,
+    publicationCommentAudience,
+    publicPath: publicPath === undefined ? canonicalNotePublicPath(folders, { id: noteId, folderId, published, publicationSlug }) : publicPath,
+    workspaceNotePath: workspaceSlug ? `/w/${workspaceSlug}/note/${noteId}` : null,
+  }
+  const sharePath = settings.shareSlug ? noteSharePath(settings.shareSlug) : undefined
+  const assetContext = shareContext && (savedSettings ? savedSettings.shareSlug : shareContext)
+  const assetQuery = assetContext
+    ? `share=${encodeURIComponent(assetContext)}`
+    : persisted ? `note=${encodeURIComponent(noteId)}` : undefined
+  const site = authorDialog ? publicationSite(folders, folderId) : undefined
+  const publicationPrefix = `${(site && folderId && publicFolderPath(folders, site, folderId)) || "/p"}/`
+
+  const enqueueSave = React.useCallback(<T,>(run: () => Promise<T>) => {
+    const operation = saveQueue.current.then(run)
+    saveQueue.current = operation.then(() => undefined, () => undefined)
+    return operation
+  }, [])
+
+  const acceptSave = React.useCallback((data: SaveResponse) => {
+    revisionRef.current = data.revision
+    if (canManageSavedNote && hasSettings(data)) setSavedSettings(data)
+    localCollabProvider.broadcastLocal({ noteId, revision: data.revision })
+  }, [canManageSavedNote, noteId])
+
+  const saveEdits = React.useCallback(async () => {
+    while (true) {
+      const creating = revisionRef.current === 0
+      const edits = pendingCreation.current ?? {
+        content: contentRef.current,
+        title: manualTitleRef.current,
+        tags: tagsRef.current,
+      }
+      if (creating) {
+        if (!workspaceSlug || !hasQuickNoteText(edits.content, edits.title)) {
+          setStatus("Draft")
+          return revisionRef.current
+        }
+        pendingCreation.current = edits
+      } else if (
+        edits.content === lastSaved.current.content &&
+        edits.title === lastSaved.current.title &&
+        edits.tags === lastSaved.current.tags
+      ) {
+        setStatus("Saved")
+        return revisionRef.current
+      }
+      setStatus("Saving")
+      const body = JSON.stringify({
+        ...edits,
+        ...(creating ? { workspace: workspaceSlug } : { revision: revisionRef.current }),
+      })
+      const response = await fetch(`/api/notes/${noteId}`, {
+        method: creating ? "POST" : "PATCH",
+        headers: noteHeaders(shareContextRef.current),
+        body,
+        keepalive: new Blob([body]).size <= 64 * 1024,
+      })
+      if (creating && !response.ok && response.status < 500 && response.status !== 409) {
+        pendingCreation.current = null
+      }
+      const data = await readSaveResponse(response)
+      acceptSave(data)
+      lastSaved.current = edits
+      pendingCreation.current = null
+      if (creating) {
+        setPersisted(true)
+        const url = new URL(window.location.href)
+        if (url.pathname === `/w/${workspaceSlug}/note/${noteId}` && url.searchParams.get("draft") === "quick") {
+          url.searchParams.delete("draft")
+          window.history.replaceState(null, "", url)
+        }
+        refresh()
+      }
+    }
+  }, [acceptSave, noteId, refresh, workspaceSlug])
+
+  const reportEditSaveError = React.useCallback((error: unknown) => {
+    if (error instanceof RevisionConflict) {
+      setStatus("Out of date")
+      toast("This note changed somewhere else. Copy your text before reloading.")
+    } else {
+      setStatus("Not saved")
+    }
+  }, [])
 
   const flush = React.useCallback(() => {
     if (saving.current) return saving.current
-    const save = async () => {
-      while (true) {
-        const creating = revisionRef.current === 0
-        const edits = pendingCreation.current ?? {
-          content: contentRef.current,
-          title: manualTitleRef.current,
-          tags: tagsRef.current,
-        }
-        if (creating) {
-          if (!workspaceSlug || !hasQuickNoteText(edits.content, edits.title)) {
-            setStatus("Draft")
-            return revisionRef.current
-          }
-          pendingCreation.current = edits
-        } else if (
-          edits.content === lastSaved.current.content &&
-          edits.title === lastSaved.current.title &&
-          edits.tags === lastSaved.current.tags
-        ) {
-          setStatus("Saved")
-          return revisionRef.current
-        }
-        setStatus("Saving")
-        const body = JSON.stringify({
-          ...edits,
-          ...(creating ? { workspace: workspaceSlug } : { revision: revisionRef.current }),
-        })
-        const response = await fetch(`/api/notes/${noteId}`, {
-          method: creating ? "POST" : "PATCH",
-          headers: { "content-type": "application/json" },
-          body,
-          keepalive: new Blob([body]).size <= 64 * 1024,
-        })
-        if (response.status === 409) {
-          setStatus("Out of date")
-          toast("This note changed somewhere else. Copy your text before reloading.")
-          return revisionRef.current
-        }
-        if (!response.ok) {
-          if (creating && response.status < 500) pendingCreation.current = null
-          setStatus("Not saved")
-          return revisionRef.current
-        }
-        const data = (await response.json()) as { revision: number }
-        revisionRef.current = data.revision
-        lastSaved.current = edits
-        pendingCreation.current = null
-        localCollabProvider.broadcastLocal({ noteId, revision: data.revision })
-        if (creating) {
-          setPersisted(true)
-          const url = new URL(window.location.href)
-          if (url.pathname === `/w/${workspaceSlug}/note/${noteId}` && url.searchParams.get("draft") === "quick") {
-            url.searchParams.delete("draft")
-            window.history.replaceState(null, "", url)
-          }
-          refresh()
-        }
-      }
-    }
-    saving.current = save()
-      .catch(() => {
-        setStatus("Not saved")
+    saving.current = enqueueSave(saveEdits)
+      .catch((error: unknown) => {
+        reportEditSaveError(error)
         return revisionRef.current
       })
       .finally(() => {
         saving.current = null
       })
     return saving.current
-  }, [noteId, refresh, workspaceSlug])
+  }, [enqueueSave, reportEditSaveError, saveEdits])
+
+  const saveSettings = (patch: NoteSettingsPatch) => enqueueSave(async () => {
+    // Both writes must use the exact revision left by the preceding write.
+    let revision: number
+    try {
+      // Include Markdown inserted by uploads started before the modal opened.
+      while (imageUploads.current.size) await Promise.all(imageUploads.current)
+      revision = await saveEdits()
+    } catch (error) {
+      reportEditSaveError(error)
+      if (error instanceof RevisionConflict) {
+        throw new Error("This note changed somewhere else. Copy your unsaved edits before reloading.", { cause: error })
+      }
+      const details = error instanceof Error ? ` ${error.message}` : ""
+      throw new Error(`Save the note before changing these settings.${details}`, { cause: error })
+    }
+    const currentShareContext = shareContextRef.current
+    const response = await fetch(`/api/notes/${noteId}`, {
+      method: "PATCH",
+      headers: noteHeaders(currentShareContext),
+      body: JSON.stringify({ ...patch, revision }),
+    })
+    const data = await readSaveResponse(response).catch((error: unknown) => {
+      if (error instanceof RevisionConflict) setStatus("Out of date")
+      throw error
+    })
+    acceptSave(data)
+    if (!hasSettings(data)) throw new Error("The server did not return the saved settings.")
+    if (data.tags) {
+      if (lastSaved.current.tags === tagsRef.current) {
+        tagsRef.current = data.tags
+        setTags(data.tags)
+      }
+      lastSaved.current = { ...lastSaved.current, tags: data.tags }
+    }
+
+    if (currentShareContext && patch.share) {
+      // Future requests must not send a revoked edit-link context while navigation is pending.
+      shareContextRef.current = data.shareView === "edit" ? data.shareSlug ?? undefined : undefined
+      if (data.shareSlug !== currentShareContext) {
+        setAuthorDialog(null)
+        const workspacePath = safeNextPath(data.workspaceNotePath)
+        replace(data.shareSlug ? noteSharePath(data.shareSlug) : workspacePath ?? "/", { scroll: false })
+        return data
+      }
+    }
+    refresh()
+    return data
+  })
 
   const schedule = React.useCallback(() => {
     setStatus("Unsaved")
@@ -448,17 +579,39 @@ export const NoteEditor = ({
     }, 700)
   }, [flush])
 
+  const uploadImage = React.useCallback(async (file: File) => {
+    const body = new FormData()
+    body.set("file", file)
+    if (revisionRef.current > 0) body.set("noteId", noteId)
+    else body.set("draftNoteId", noteId)
+    if (shareContextRef.current) body.set("shareSlug", shareContextRef.current)
+    const response = await fetch("/api/uploads", { method: "POST", body })
+    const data = (await response.json().catch(() => null)) as { url?: string; error?: string } | null
+    if (!response.ok || !data?.url) {
+      throw new Error(data?.error ?? "The image was not uploaded.")
+    }
+    return data.url
+  }, [noteId])
+
+  const trackImageUpload = React.useCallback((upload: Promise<void>) => {
+    const pending = imageUploads.current
+    const operation = upload.catch((error: unknown) => {
+      toast(error instanceof Error ? error.message : "The image was not uploaded.")
+    }).finally(() => { pending.delete(operation) })
+    pending.add(operation)
+  }, [])
+
   React.useEffect(() => {
     registerNoteUi({
       noteId,
-      overlayOpen: shareOpen || publishOpen,
-      shareSlug: canManage ? shareSlug ?? undefined : undefined,
-      openShare: canManage ? () => setShareOpen(true) : undefined,
-      openPublish: canManage ? () => setPublishOpen(true) : undefined,
+      overlayOpen: authorDialog !== null,
+      sharePath: canManage ? sharePath : undefined,
+      openShare: canManage ? () => setAuthorDialog("share") : undefined,
+      openPublish: canManage ? () => setAuthorDialog("publish") : undefined,
       flush,
     })
     return () => registerNoteUi(null)
-  }, [canManage, flush, noteId, publishOpen, shareOpen, shareSlug])
+  }, [authorDialog, canManage, flush, noteId, sharePath])
 
   React.useEffect(() => {
     localCollabProvider.connect(noteId)
@@ -538,7 +691,7 @@ export const NoteEditor = ({
         placeholder("Start writing in Markdown..."),
         autocompletion(),
         highlightSelectionMatches(),
-        markdown({ codeLanguages: languages }),
+        yamlFrontmatter({ content: markdown({ codeLanguages: languages }) }),
         keymap.of([
           indentWithTab,
           ...completionKeymap,
@@ -548,6 +701,26 @@ export const NoteEditor = ({
           ...searchKeymap,
         ]),
         EditorView.lineWrapping,
+        imageDropPositions,
+        imageDropHandlers((target, position, files) => {
+          const drop = Symbol()
+          target.dispatch(beginImageDrop(drop, position))
+          trackImageUpload((async () => {
+            const urls: string[] = []
+            for (const file of files) {
+              if (viewRef.current !== target) return
+              try {
+                const url = await uploadImage(file)
+                urls.push(uploadOrigin ? new URL(url, uploadOrigin).href : url)
+              } catch (error) {
+                if (viewRef.current === target) {
+                  toast(error instanceof Error ? error.message : "The image was not uploaded.")
+                }
+              }
+            }
+            if (viewRef.current === target) target.dispatch(finishImageDrop(target.state, drop, urls))
+          })())
+        }),
         EditorView.contentAttributes.of({ "aria-label": "Markdown editor" }),
         writingTheme,
         themeCompartment.of(getDocumentTheme() === "dark" ? darkEditorSyntax : lightEditorSyntax),
@@ -572,7 +745,7 @@ export const NoteEditor = ({
       view.destroy()
       viewRef.current = null
     }
-  }, [noteId, schedule])
+  }, [noteId, schedule, trackImageUpload, uploadImage, uploadOrigin])
 
   React.useEffect(() => {
     viewRef.current?.dispatch({
@@ -608,20 +781,15 @@ export const NoteEditor = ({
     schedule()
   }
 
-  const onImage = async (file: File | undefined) => {
-    if (!file) return
-    const body = new FormData()
-    body.set("file", file)
-    if (revisionRef.current > 0) body.set("noteId", noteId)
-    const response = await fetch("/api/uploads", { method: "POST", body })
-    const data = (await response.json()) as { url?: string; error?: string }
-    if (!response.ok || !data.url) {
-      toast(data.error ?? "The image was not uploaded.")
-      return
-    }
+  const onImage = (file: File | undefined) => {
     const view = viewRef.current
-    view?.dispatch(view.state.replaceSelection(`![image](${data.url})`))
-    view?.focus()
+    if (!file || !view) return
+    trackImageUpload(uploadImage(file)
+      .then((url) => {
+        if (viewRef.current !== view) return
+        view.dispatch(view.state.replaceSelection(`![image](${url})`))
+        if (!document.activeElement?.closest('[data-slot="dialog-content"]')) view.focus()
+      }))
   }
 
   const split = mode === "split"
@@ -760,14 +928,14 @@ export const NoteEditor = ({
                 {canManage ? (
                   <>
                     <DropdownMenuSeparator />
-                    {shareSlug ? (
+                    {sharePath ? (
                       <DropdownMenuItem onClick={() => void actions.share.copyLink()}>
                         <HugeiconsIcon icon={Copy01Icon} />
                         Copy share link
                       </DropdownMenuItem>
                     ) : null}
                     <DropdownMenuItem onClick={() => void actions.publish.open()}>
-                      {published ? "Publication settings" : "Publish"}
+                      {settings.published ? "Publication settings" : "Publish"}
                     </DropdownMenuItem>
                   </>
                 ) : null}
@@ -848,8 +1016,8 @@ export const NoteEditor = ({
         editor={<div ref={host} className="size-full" />}
       >
         {mode === "slide" ? (
-          <div className="col-span-full min-h-0 overflow-hidden rounded-2xl">
-            <SlideView content={content} />
+          <div className="col-span-full mx-3 mb-3 min-h-0 overflow-hidden rounded-2xl @md:mx-6 @md:mb-5">
+            <SlideView content={content} assetQuery={assetQuery} uploadOrigin={uploadOrigin} />
           </div>
         ) : null}
         {showPreview ? (
@@ -857,15 +1025,14 @@ export const NoteEditor = ({
             ref={previewRef}
             tabIndex={0}
             aria-label="Markdown preview"
-            className={cn(
-              "min-h-0 min-w-0 overflow-auto bg-workspace-paper focus-visible:-outline-offset-2 focus-visible:outline-2",
-              !split && "rounded-2xl"
-            )}
+            className="min-h-0 min-w-0 overflow-auto bg-workspace-paper focus-visible:-outline-offset-2 focus-visible:outline-2"
           >
             <div>
               {content.trim() ? (
                 <MarkdownView
                   content={previewContent}
+                  assetQuery={assetQuery}
+                  uploadOrigin={uploadOrigin}
                   sourceLines={split}
                   onTaskToggle={toggleTask}
                   className={cn(
@@ -891,324 +1058,28 @@ export const NoteEditor = ({
         accept="image/png,image/jpeg,image/gif,image/webp"
         className="hidden"
         onChange={(event) => {
-          void onImage(event.target.files?.[0])
+          onImage(event.target.files?.[0])
           event.target.value = ""
         }}
       />
-      {canManage ? (
-        <>
-          <ShareDialog
-            open={shareOpen}
-            onOpenChange={setShareOpen}
-            noteId={noteId}
-            flush={flush}
-            shareSlug={shareSlug}
-            shareView={shareView}
-            readPermission={readPermission}
-            writePermission={writePermission}
-            commentsEnabled={commentsEnabled}
-          />
-          <PublishDialog
-            open={publishOpen}
-            onOpenChange={setPublishOpen}
-            noteId={noteId}
-            flush={flush}
-            title={title}
-            folders={folders}
-            folderId={folderId}
-            published={published}
-            publicationSlug={publicationSlug}
-            publicationDescription={publicationDescription}
-            publicationCover={publicationCover}
-            publicationTopics={publicationTopics}
-            commentsEnabled={commentsEnabled}
-          />
-        </>
+      {canManage && authorDialog ? (
+        <NoteAuthorDialog
+          tab={authorDialog}
+          onTabChange={setAuthorDialog}
+          noteId={noteId}
+          title={title}
+          authorName={authorName}
+          settings={settings}
+          save={saveSettings}
+          close={() => setAuthorDialog(null)}
+          uploadCover={uploadImage}
+          imageUploadLimitMb={imageUploadLimitMb}
+          assetQuery={`note=${encodeURIComponent(noteId)}`}
+          uploadOrigin={uploadOrigin}
+          publicationPrefix={publicationPrefix}
+          pathForSlug={(publicationSlug) => canonicalNotePublicPath(folders, { id: noteId, folderId, publicationSlug, published: true })}
+        />
       ) : null}
     </div>
   )
 }
-
-const ShareDialog = ({
-  open,
-  onOpenChange,
-  noteId,
-  flush,
-  shareSlug,
-  shareView,
-  readPermission,
-  writePermission,
-  commentsEnabled,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  noteId: string
-  flush: () => Promise<number>
-  shareSlug: string | null
-  shareView: ShareView
-  readPermission: Access
-  writePermission: Access
-  commentsEnabled: boolean
-}) => {
-  const [slug, setSlug] = React.useState(shareSlug ?? "")
-  const [view, setView] = React.useState<ShareView>(shareView)
-  const [read, setRead] = React.useState<Access>(readPermission)
-  const [write, setWrite] = React.useState<Access>(writePermission)
-  const [comments, setComments] = React.useState(commentsEnabled)
-  const [error, setError] = React.useState<string | null>(null)
-  const [pending, setPending] = React.useState(false)
-
-  const save = async () => {
-    setPending(true)
-    setError(null)
-    const revision = await flush()
-    const response = await fetch(`/api/notes/${noteId}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        revision,
-        share: {
-          slug: slug.trim() || null,
-          view,
-          read,
-          write,
-          commentsEnabled: comments,
-        },
-      }),
-    })
-    const data = (await response.json()) as { error?: string }
-    setPending(false)
-    if (!response.ok) {
-      setError(data.error ?? "Could not save sharing.")
-      return
-    }
-    toast("Sharing saved.")
-    onOpenChange(false)
-    window.location.reload()
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="settings-fields">
-        <DialogHeader>
-          <DialogTitle>Share</DialogTitle>
-          <DialogDescription>
-            The link looks like /s/your-address
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3">
-          <Label htmlFor="share-slug">Address</Label>
-          <Input
-            id="share-slug"
-            value={slug}
-            onChange={(event) => setSlug(event.target.value)}
-            placeholder="my_file"
-          />
-          <Label htmlFor="share-view">View</Label>
-          <Select value={view} onValueChange={(value) => value && setView(value as ShareView)}>
-            <SelectTrigger id="share-view" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="edit">Edit</SelectItem>
-              <SelectItem value="view">View</SelectItem>
-              <SelectItem value="book">Book</SelectItem>
-              <SelectItem value="slide">Slides</SelectItem>
-            </SelectContent>
-          </Select>
-          <Label htmlFor="share-read">Read</Label>
-          <AccessSelect id="share-read" value={read} onChange={setRead} linkLabel="Anyone with the link" />
-          <Label htmlFor="share-write">Write</Label>
-          <AccessSelect id="share-write" value={write} onChange={setWrite} linkLabel="Anyone signed in with the link" />
-          <label className="flex items-center justify-between text-sm">
-            Comments
-            <Switch checked={comments} onCheckedChange={setComments} />
-          </label>
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        </div>
-        <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (!slug.trim()) return
-              void actions.share.copyLink(slug.trim())
-            }}
-          >
-            Copy link
-          </Button>
-          <Button onClick={() => void save()} disabled={pending}>
-            Save
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-const PublishDialog = ({
-  open,
-  onOpenChange,
-  noteId,
-  flush,
-  title,
-  folders,
-  folderId,
-  published,
-  publicationSlug,
-  publicationDescription,
-  publicationCover,
-  publicationTopics,
-  commentsEnabled,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  noteId: string
-  flush: () => Promise<number>
-  title: string
-  folders: FolderRecord[]
-  folderId: string | null
-  published: boolean
-  publicationSlug: string | null
-  publicationDescription: string
-  publicationCover: string | null
-  publicationTopics: string[]
-  commentsEnabled: boolean
-}) => {
-  const [slug, setSlug] = React.useState(publicationSlug ?? "")
-  const [description, setDescription] = React.useState(publicationDescription)
-  const [topics, setTopics] = React.useState(publicationTopics.join(", "))
-  const [cover, setCover] = React.useState(publicationCover)
-  const [comments, setComments] = React.useState(commentsEnabled)
-  const [error, setError] = React.useState<string | null>(null)
-  const [pending, setPending] = React.useState(false)
-  const path = notePublicPath(folders, {
-    folderId,
-    published: true,
-    publicationSlug: slug || "page",
-  })
-
-  const uploadCover = async (file: File | undefined) => {
-    if (!file) return
-    const body = new FormData()
-    body.set("file", file)
-    body.set("noteId", noteId)
-    const response = await fetch("/api/uploads", { method: "POST", body })
-    const data = (await response.json()) as { url?: string; error?: string }
-    if (!response.ok || !data.url) {
-      setError(data.error ?? "The cover was not uploaded.")
-      return
-    }
-    setCover(data.url)
-  }
-
-  const save = async (status: "draft" | "published") => {
-    setPending(true)
-    setError(null)
-    const revision = await flush()
-    const response = await fetch(`/api/notes/${noteId}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        revision,
-        publication: {
-          status,
-          description,
-          topics: topics.split(",").map((topic) => topic.trim()).filter(Boolean),
-          slug: slug || title,
-          coverPath: cover,
-          commentsEnabled: comments,
-        },
-      }),
-    })
-    const data = (await response.json()) as { error?: string }
-    setPending(false)
-    if (!response.ok) {
-      setError(data.error ?? "Could not update publication.")
-      return
-    }
-    toast(status === "published" ? "Published." : "Unpublished.")
-    onOpenChange(false)
-    window.location.reload()
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="settings-fields">
-        <DialogHeader>
-          <DialogTitle>Publish</DialogTitle>
-          <DialogDescription>
-            {published ? "This page is public." : "Publish it when it should be indexed."}{" "}
-            {path}
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3">
-          <Label htmlFor="pub-slug">Address</Label>
-          <Input id="pub-slug" value={slug} onChange={(event) => setSlug(event.target.value)} />
-          <Label htmlFor="pub-desc">Description</Label>
-          <Textarea
-            id="pub-desc"
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-          <Label htmlFor="pub-topics">Topics</Label>
-          <Input
-            id="pub-topics"
-            value={topics}
-            onChange={(event) => setTopics(event.target.value)}
-            placeholder="cooking, notes"
-          />
-          <Label htmlFor="pub-cover">Cover image</Label>
-          <Input
-            id="pub-cover"
-            type="file"
-            accept="image/png,image/jpeg,image/gif,image/webp"
-            onChange={(event) => void uploadCover(event.target.files?.[0])}
-          />
-          {cover ? (
-            // User uploads are served by this app and are not passed through the image optimizer.
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={cover} alt="" className="h-28 w-full rounded-md object-cover" />
-          ) : null}
-          <label className="flex items-center justify-between text-sm">
-            Comments
-            <Switch checked={comments} onCheckedChange={setComments} />
-          </label>
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        </div>
-        <DialogFooter>
-          {published ? (
-            <Button variant="outline" disabled={pending} onClick={() => void save("draft")}>
-              Unpublish
-            </Button>
-          ) : null}
-          <Button disabled={pending} onClick={() => void save("published")}>
-            Publish
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-const AccessSelect = ({
-  id,
-  value,
-  onChange,
-  linkLabel,
-}: {
-  id: string
-  value: Access
-  onChange: (value: Access) => void
-  linkLabel: string
-}) => (
-  <Select value={value} onValueChange={(next) => next && onChange(next as Access)}>
-    <SelectTrigger id={id} className="w-full">
-      <SelectValue />
-    </SelectTrigger>
-    <SelectContent>
-      <SelectItem value="owner">Only me</SelectItem>
-      <SelectItem value="workspace">Workspace members</SelectItem>
-      <SelectItem value="link">{linkLabel}</SelectItem>
-    </SelectContent>
-  </Select>
-)

@@ -2,12 +2,14 @@
 
 import * as React from "react"
 
-import { SettingsGroup, SettingsPage } from "@/components/settings-layout"
-import { ThemeOptions, themeLabels } from "@/components/theme-options"
+import { usePersonalAppearance } from "@/components/app-appearance"
+import { SettingsGroup, SettingsPage, SettingsRow } from "@/components/settings-layout"
+import { ThemeOptions } from "@/components/theme-options"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import {
   brandPresets,
   brandVariables,
@@ -15,12 +17,15 @@ import {
   normalizeBrandColor,
   type InstanceAppearance,
   type ThemeMode,
-  type ThemePreference,
 } from "@/lib/appearance"
 import {
-  saveInstanceAppearance,
-  savePersonalAppearance,
-} from "@/lib/server/appearance-actions"
+  defaultPersonalAppearance,
+  getAppearanceChanges,
+  mobileNavigationPositions,
+  textSizes,
+  type PersonalAppearance,
+} from "@/lib/personal-appearance"
+import { saveInstanceAppearance } from "@/lib/server/appearance-actions"
 import { cn } from "@/lib/utils"
 
 type Feedback = { message: string; error?: boolean }
@@ -52,40 +57,95 @@ const AppearanceFooter = ({
   </div>
 )
 
-export const PersonalAppearanceSettings = ({
-  preference,
-  defaultMode,
+const AppearanceOptions = <T extends string,>({
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+  renderPreview,
 }: {
-  preference: ThemePreference
-  defaultMode: ThemeMode
+  label: string
+  options: readonly T[]
+  value: T
+  onChange: (value: T) => void
+  disabled: boolean
+  renderPreview: (value: T) => { label: string; preview: React.ReactNode }
 }) => {
-  const [draft, setDraft] = React.useState<ThemePreference | null>(null)
+  const name = React.useId()
+  return (
+    <fieldset disabled={disabled} className="flex flex-wrap gap-2">
+      <legend className="sr-only">{label}</legend>
+      {options.map((option) => {
+        const { label, preview } = renderPreview(option)
+        return (
+          <label key={option} className="cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+            <input
+              type="radio"
+              name={name}
+              value={option}
+              checked={value === option}
+              onChange={() => onChange(option)}
+              className="peer sr-only"
+            />
+            <span className="flex h-full w-[5.5rem] flex-col items-center gap-1 rounded-lg border p-1.5 text-center text-xs peer-checked:border-brand-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
+              <span aria-hidden="true" className="grid h-11 w-full place-items-center rounded-sm bg-background">
+                {preview}
+              </span>
+              <span>{label}</span>
+            </span>
+          </label>
+        )
+      })}
+    </fieldset>
+  )
+}
+
+const textPreviews = {
+  small: { label: "Small", className: "text-base" },
+  default: { label: "Default", className: "text-xl" },
+  large: { label: "Large", className: "text-2xl" },
+  "extra-large": { label: "Extra large", className: "text-3xl" },
+}
+
+export const PersonalAppearanceSettings = () => {
+  const { preferences, defaultMode, save } = usePersonalAppearance()
+  const [draft, setDraft] = React.useState<Partial<PersonalAppearance>>({})
   const [feedback, setFeedback] = React.useState<Feedback>()
   const [pending, startTransition] = React.useTransition()
-  const value = draft ?? preference
+  const lineNumbersId = React.useId()
+  const lineNumbersDescriptionId = React.useId()
+  const value = { ...preferences, ...draft }
+  const changes = getAppearanceChanges(preferences, draft)
+  const dirty = Object.keys(changes).length > 0
+  const canReset = Object.keys(getAppearanceChanges(value, defaultPersonalAppearance)).length > 0
+  const change = <K extends keyof PersonalAppearance,>(key: K, next: PersonalAppearance[K]) => {
+    setDraft((current) => {
+      const updated = { ...current, [key]: next }
+      if (next === preferences[key]) delete updated[key]
+      return updated
+    })
+    setFeedback(undefined)
+  }
 
   return (
     <SettingsPage
       title="Appearance"
-      description="Choose how WhackMD looks when you sign in."
+      description="Choose how WhackMD looks on your devices. These settings follow your account."
     >
       <form
         className="space-y-5"
         onSubmit={(event) => {
           event.preventDefault()
-          if (value === preference || pending) return
+          if (!dirty || pending) return
           startTransition(async () => {
             try {
-              const result = await savePersonalAppearance(value)
-              if (!result.ok) {
-                setFeedback({ message: result.error, error: true })
-                return
-              }
-              setDraft(null)
-              setFeedback({ message: "Theme preference saved." })
-            } catch {
+              await save(changes)
+              setDraft({})
+              setFeedback({ message: "Appearance settings saved." })
+            } catch (error) {
               setFeedback({
-                message: "Could not save your theme preference. Try again.",
+                message: error instanceof Error ? error.message : "Could not save your appearance settings. Try again.",
                 error: true,
               })
             }
@@ -94,23 +154,85 @@ export const PersonalAppearanceSettings = ({
       >
         <SettingsGroup
           title="Interface theme"
-          description="Your choice applies to your account on every device."
+          description="Choose a light or dark interface, or follow your device or app default."
         >
           <ThemeOptions
-            value={value}
-            inheritedLabel={themeLabels[defaultMode]}
+            value={value.theme}
+            inheritedMode={defaultMode}
             disabled={pending}
-            onChange={(next) => {
-              setDraft(next)
-              setFeedback(undefined)
-            }}
+            onChange={(next) => change("theme", next)}
           />
         </SettingsGroup>
-        <AppearanceFooter
-          pending={pending}
-          dirty={value !== preference}
-          feedback={feedback}
-        />
+        <SettingsGroup
+          title="Text size"
+          description="Adjust the size of text in the app, including the Markdown editor and preview."
+        >
+          <AppearanceOptions
+            label="Text size"
+            options={textSizes}
+            value={value.textSize}
+            disabled={pending}
+            onChange={(next) => change("textSize", next)}
+            renderPreview={(size) => ({
+              label: textPreviews[size].label,
+              preview: <span className={cn("font-semibold leading-none", textPreviews[size].className)}>Aa</span>,
+            })}
+          />
+        </SettingsGroup>
+        <SettingsGroup
+          title="Mobile navigation button"
+          description="Choose which side the Navigation button sits on. Search and notifications move to the opposite side."
+        >
+          <AppearanceOptions
+            label="Mobile navigation button"
+            options={mobileNavigationPositions}
+            value={value.mobileNavigation}
+            disabled={pending}
+            onChange={(next) => change("mobileNavigation", next)}
+            renderPreview={(position) => ({
+              label: position === "left" ? "Left" : "Right",
+              preview: (
+                <span className="flex h-6 w-[3.75rem] items-center justify-between rounded-sm border px-1">
+                  <span className="flex gap-0.5">
+                    <span className="size-1.5 rounded-full bg-muted-foreground" />
+                    <span className="size-1.5 rounded-full bg-muted-foreground" />
+                  </span>
+                  <span className={cn("h-2 w-4 rounded-full bg-brand-accent", position === "left" && "order-first")} />
+                </span>
+              ),
+            })}
+          />
+        </SettingsGroup>
+        <SettingsGroup title="Markdown editor">
+          <SettingsRow
+            title="Show line numbers"
+            description="Display line numbers beside your Markdown source."
+            descriptionId={lineNumbersDescriptionId}
+            htmlFor={lineNumbersId}
+          >
+            <Switch
+              id={lineNumbersId}
+              aria-describedby={lineNumbersDescriptionId}
+              checked={value.editorLineNumbers}
+              onCheckedChange={(next) => change("editorLineNumbers", next)}
+              disabled={pending}
+            />
+          </SettingsRow>
+        </SettingsGroup>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={pending || !canReset}
+            onClick={() => {
+              setDraft(getAppearanceChanges(preferences, defaultPersonalAppearance))
+              setFeedback(undefined)
+            }}
+          >
+            Reset to defaults
+          </Button>
+          <AppearanceFooter pending={pending} dirty={dirty} feedback={feedback} />
+        </div>
       </form>
     </SettingsPage>
   )

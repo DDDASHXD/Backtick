@@ -6,10 +6,12 @@ import { cn } from "@/lib/utils"
 export const IdentityAvatar = ({
   name,
   kind,
+  imageUrl,
   className,
 }: {
   name: string
   kind: "workspace" | "account"
+  imageUrl?: string
   className?: string
 }) => {
   const preset = kind === "workspace" ? "glass" : "thumbs"
@@ -31,8 +33,9 @@ export const IdentityAvatar = ({
       )}
     >
       <AvatarImage
-        key={name}
-        src={`https://api.dicebear.com/11.x/${preset}/svg?${new URLSearchParams({ seed: name })}`}
+        key={imageUrl ?? name}
+        src={imageUrl ?? `https://api.dicebear.com/11.x/${preset}/svg?${new URLSearchParams({ seed: name })}`}
+        className={imageUrl && kind === "workspace" ? "object-contain" : undefined}
         alt=""
         referrerPolicy="no-referrer"
       />

@@ -1,92 +1,215 @@
+import { Message01Icon } from "@hugeicons/core-free-icons"
+import { HugeiconsIcon } from "@hugeicons/react"
+import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
 import { CommentThread } from "@/components/comment-thread"
 import { CommandPaletteButton } from "@/components/command-palette"
-import { StandaloneHost } from "@/components/standalone-host"
-import { MarkdownView } from "@/components/markdown-view"
 import { NoteEditor } from "@/components/note-editor"
+import { ReaderArticle } from "@/components/reader-article"
+import { ReaderChrome } from "@/components/reader-chrome"
 import { SlideView } from "@/components/slide-view"
+import { StandaloneHost } from "@/components/standalone-host"
+import { uploadOrigin } from "@/lib/cookie"
+import { readImageUploadLimit } from "@/lib/db"
+import { canonicalNotePublicPath } from "@/lib/paths"
+import { markdownBody } from "@/lib/markdown-frontmatter"
 import { getComments, getSharedNote } from "@/lib/server/queries"
+import type { ShareView } from "@/lib/types"
+import { cn } from "@/lib/utils"
 
 export const dynamic = "force-dynamic"
 
-const SharePage = async ({ params }: { params: Promise<{ slug: string }> }) => {
-  const { slug } = await params
+export const metadata: Metadata = {
+  title: "Shared note",
+  description: "A note shared with WhackMD.",
+  robots: { index: false, follow: false, noarchive: true },
+  referrer: "no-referrer",
+}
+
+const shareMode = (
+  saved: ShareView,
+  requested: string | string[] | undefined,
+  canEdit: boolean,
+): ShareView => {
+  if (requested === "view" || requested === "book") return requested
+  if (requested === "slide" || requested === "slides") return "slide"
+  if (requested === "edit" && canEdit) return "edit"
+  return saved === "edit" && !canEdit ? "view" : saved
+}
+
+const SharePage = async ({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ view?: string | string[] }>
+}) => {
+  const [{ slug }, { view }] = await Promise.all([params, searchParams])
   const shared = await getSharedNote(slug)
   if (!shared) notFound()
-  const comments = shared.note.commentsEnabled ? await getComments(shared.note.id) : []
-  const showEditor = shared.canWrite && shared.note.shareView === "edit"
+  const { note } = shared
+  const canEdit = shared.canWrite && note.shareView === "edit"
+  const mode = shareMode(note.shareView, view, canEdit)
+  const showEditor = mode === "edit"
+  const stageMode = showEditor || mode === "slide"
+  const sharePath = `/s/${encodeURIComponent(slug)}`
+  const returnTo = view ? `${sharePath}?view=${mode}` : sharePath
+  const assetQuery = `share=${encodeURIComponent(slug)}`
+  const assetOrigin = uploadOrigin()
+  const viewerId = shared.viewer?.id
+  const comments = note.commentsEnabled
+    ? await getComments(note.id, "share", viewerId, shared.canManage)
+    : []
+  const publishSettings = shared.canManage
+    ? {
+        published: note.published,
+        publicationSlug: note.publicationSlug,
+        publicationDescription: note.publicationDescription,
+        publicationCover: note.publicationCover,
+        publicationTopics: note.publicationTopics,
+        publicationCommentsEnabled: note.publicationCommentsEnabled,
+        publicationTitle: note.publicationTitle,
+        publicationIndexable: note.publicationIndexable,
+        publicationShowAuthor: note.publicationShowAuthor,
+        publicationShowTopics: note.publicationShowTopics,
+        publicationCommentAudience: note.publicationCommentAudience,
+        authorName: shared.authorName,
+        publicPath: canonicalNotePublicPath(shared.folders, note),
+      }
+    : {
+        published: false,
+        publicationSlug: null,
+        publicationDescription: "",
+        publicationCover: null,
+        publicationTopics: [],
+        publicPath: null,
+      }
 
   const content = (
-    <main className="min-h-svh bg-background">
-      <header className="flex items-center justify-between border-b bg-card px-4 py-2.5">
-        <div className="min-w-0">
-          <p className="text-xs text-muted-foreground">{shared.authorName}</p>
-          <h1 className="truncate text-sm font-semibold tracking-tight">{shared.note.title}</h1>
-        </div>
-        <div className="flex items-center gap-2">
-          {showEditor ? <CommandPaletteButton compact /> : null}
-          {shared.viewer ? (
-            <Link href="/" className="text-sm font-medium text-primary">
-              Open WhackMD
-            </Link>
-          ) : (
-            <Link href={`/sign-in?next=/s/${slug}`} className="text-sm font-medium text-primary">
-              Sign in
-            </Link>
-          )}
-        </div>
-      </header>
-      {showEditor ? (
-        <div className="h-[calc(100svh-57px)]">
-          <NoteEditor
-            key={shared.note.id}
-            noteId={shared.note.id}
-            initialTitle={shared.note.title}
-            initialAutoTitle={shared.note.autoTitle}
-            initialContent={shared.note.content}
-            initialTags={shared.note.tags}
-            initialRevision={shared.note.revision}
-            shareSlug={shared.note.shareSlug}
-            shareView={shared.note.shareView}
-            readPermission={shared.note.readPermission}
-            writePermission={shared.note.writePermission}
-            commentsEnabled={shared.note.commentsEnabled}
-            published={shared.note.published}
-            publicationSlug={shared.note.publicationSlug}
-            publicationDescription={shared.note.publicationDescription}
-            publicationCover={shared.note.publicationCover}
-            publicationTopics={shared.note.publicationTopics}
-            folders={shared.folders}
-            folderId={shared.note.folderId}
-            canManage={shared.canManage}
-          />
-        </div>
-      ) : shared.note.shareView === "slide" ? (
-        <div className="h-[calc(100svh-57px)]">
-          <SlideView content={shared.note.content} />
-        </div>
-      ) : (
-        <article
-          className={
-            shared.note.shareView === "book"
-              ? "markdown prose prose-neutral dark:prose-invert mx-auto max-w-2xl px-6 py-10"
-              : "markdown prose prose-neutral dark:prose-invert mx-auto max-w-3xl px-6 py-10"
-          }
-        >
-          <MarkdownView content={shared.note.content} />
-        </article>
+    <div
+      className={cn(
+        "min-h-svh bg-background",
+        stageMode &&
+          "grid h-svh grid-rows-[auto_minmax(0,1fr)] overflow-hidden",
       )}
-      <CommentThread
-        noteId={shared.note.id}
-        comments={comments}
-        enabled={shared.note.commentsEnabled}
-        signedIn={Boolean(shared.viewer)}
-      />
-    </main>
+    >
+      <ReaderChrome
+        label="Shared note"
+        title={note.title}
+        home={sharePath}
+        mode={mode}
+        canEdit={canEdit}
+      >
+        {showEditor ? <CommandPaletteButton compact /> : null}
+        {note.commentsEnabled ? (
+          <a
+            href="#discussion"
+            aria-label="Discussion"
+            title="Discussion"
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2"
+          >
+            <HugeiconsIcon
+              icon={Message01Icon}
+              className="size-4"
+              aria-hidden="true"
+            />
+            <span className="hidden sm:inline">Discussion</span>
+          </a>
+        ) : null}
+        <Link
+          href={
+            shared.workspaceNotePath ??
+            (shared.viewer
+              ? "/"
+              : `/sign-in?next=${encodeURIComponent(returnTo)}`)
+          }
+          className="rounded-md border bg-card px-2.5 py-1.5 text-xs font-medium hover:bg-muted focus-visible:ring-2"
+        >
+          {shared.workspaceNotePath
+            ? "Workspace"
+            : shared.viewer
+              ? "WhackMD"
+              : "Sign in"}
+        </Link>
+      </ReaderChrome>
+      <main
+        id="reader-main"
+        tabIndex={-1}
+        className={cn(
+          "min-w-0 scroll-mt-32",
+          stageMode ? "min-h-0 overflow-y-auto" : "px-5 py-9 sm:px-8 sm:py-14",
+        )}
+      >
+        {showEditor ? (
+          <div className="h-full min-h-0">
+            <NoteEditor
+              key={note.id}
+              noteId={note.id}
+              uploadOrigin={assetOrigin}
+              imageUploadLimitMb={await readImageUploadLimit()}
+              initialTitle={note.title}
+              initialAutoTitle={note.autoTitle}
+              initialContent={note.content}
+              initialTags={note.tags}
+              initialRevision={note.revision}
+              shareSlug={note.shareSlug}
+              shareView={note.shareView}
+              shareContext={slug}
+              readPermission={note.readPermission}
+              writePermission={note.writePermission}
+              commentsEnabled={note.commentsEnabled}
+              {...publishSettings}
+              folders={shared.folders}
+              folderId={shared.canManage ? note.folderId : null}
+              canManage={shared.canManage}
+            />
+          </div>
+        ) : mode === "slide" ? (
+          <div className="h-full min-h-0">
+            <SlideView
+              content={markdownBody(note.content)}
+              hideFrontmatter={false}
+              assetQuery={assetQuery}
+              uploadOrigin={assetOrigin}
+            />
+          </div>
+        ) : (
+          <ReaderArticle
+            title={note.title}
+            author={shared.authorName}
+            content={markdownBody(note.content)}
+            assetQuery={assetQuery}
+            uploadOrigin={assetOrigin}
+            book={mode === "book"}
+          />
+        )}
+        {note.commentsEnabled ? (
+          <div
+            className={cn(
+              "mx-auto mt-10 w-full max-w-2xl pb-10",
+              stageMode && "px-5 sm:px-8",
+            )}
+          >
+            <CommentThread
+              key={note.id}
+              noteId={note.id}
+              comments={comments}
+              context={{ surface: "share", address: slug }}
+              returnTo={returnTo}
+              signedIn={Boolean(shared.viewer)}
+            />
+          </div>
+        ) : null}
+      </main>
+    </div>
   )
-  return showEditor ? <StandaloneHost noteId={shared.note.id}>{content}</StandaloneHost> : content
+  return showEditor ? (
+    <StandaloneHost noteId={shared.note.id}>{content}</StandaloneHost>
+  ) : (
+    content
+  )
 }
 
 export default SharePage

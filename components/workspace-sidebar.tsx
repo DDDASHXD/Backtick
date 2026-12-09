@@ -218,7 +218,7 @@ export const WorkspaceSidebar = ({
           onNavigate={onNavigate}
         />
         <SidebarSettingsLink href={settingsHref} active={settingsActive} onNavigate={onNavigate} />
-        <SidebarAccountMenu name={user.name} items={accountMenu} />
+        <SidebarAccountMenu name={user.name} avatarUrl={user.avatarUrl} items={accountMenu} />
       </div>
     </nav>
   )
@@ -250,7 +250,7 @@ export const WorkspaceSidebar = ({
             onNavigate={onNavigate}
           />
           <SidebarSettingsLink href={settingsHref} active={settingsActive} onNavigate={onNavigate} compact />
-          <SidebarAccountMenu name={user.name} items={accountMenu} compact />
+          <SidebarAccountMenu name={user.name} avatarUrl={user.avatarUrl} items={accountMenu} compact />
         </div>
       </nav>
     </>
@@ -282,10 +282,12 @@ const SidebarSettingsLink = ({ href, active, onNavigate, compact = false }: {
 
 const SidebarAccountMenu = ({
   name,
+  avatarUrl,
   items,
   compact = false,
 }: {
   name: string
+  avatarUrl?: string
   items: MenuAction[]
   compact?: boolean
 }) => (
@@ -305,7 +307,7 @@ const SidebarAccountMenu = ({
           />
         }
       >
-        <IdentityAvatar name={name} kind="account" className={compact ? "size-6" : "size-7"} />
+        <IdentityAvatar name={name} kind="account" imageUrl={avatarUrl} className={compact ? "size-6" : "size-7"} />
         {compact ? null : <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>}
       </DropdownMenuTrigger>
       <DropdownMenuContent

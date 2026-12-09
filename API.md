@@ -35,13 +35,36 @@ docker compose up --build
 | --- | --- | --- |
 | `MONGODB_URI` | yes in Docker | Default locally is `mongodb://whackmd:whackmd@127.0.0.1:27017/whackmd?authSource=admin`. |
 | `SESSION_SECRET` | yes in production | HMAC key for the session cookie. |
-| `APP_URL` | recommended | Public origin used in invite links, for example `https://whackmd.skxv.dev`. |
-| `UPLOAD_DIR` | no | Image files. Default `uploads`. Docker production uses `/data/uploads`. |
+| `APP_URL` | recommended | Public origin for invite links, publication metadata, and dropped image URLs, for example `https://whackmd.skxv.dev`. |
+| `UPLOAD_DIR` | no | Local note image files (including legacy uploads). Default `uploads`. Docker production uses `/data/uploads`. |
 | `SMTP_HOST` | no | When set, invites are emailed. Otherwise the UI shows a copyable link. |
 | `SMTP_PORT` | no | Default `587`. Port `465` or `SMTP_SECURE=true` uses TLS. |
 | `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | no | SMTP auth and From address. |
 
 There is no `ADMIN_PASSWORD`. The first boot creates the admin in the browser.
+
+### S3 image storage
+
+Create a **private** bucket and grant WhackMD S3 `GetObject`, `PutObject`, and `DeleteObject` on `whackmd/images/*` and `whackmd/probes/*`. A bucket-wide list permission or public read access is not needed. An instance admin can enter the settings under **Admin → Storage** and test the connection before enabling it. For R2, enter the account's S3 API endpoint and use region `auto`. For MinIO, enter its S3 API endpoint (not the console), and enable path-style URLs if needed.
+
+| Name | Purpose |
+| --- | --- |
+| `S3_BUCKET` | Private bucket used for new images. |
+| `S3_REGION` | Bucket region. Defaults to `AWS_REGION` or `us-east-1`. |
+| `S3_ENDPOINT` | Optional S3 API origin for a compatible provider; omit for AWS. |
+| `S3_FORCE_PATH_STYLE` | `true` for providers that need bucket names in paths. Default `false`. |
+| `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_SESSION_TOKEN` | Optional environment credentials. Provide both keys or leave both unset for the AWS SDK credential chain. Set a token only for temporary credentials. |
+| `S3_ENABLED` | `false` stops new S3 uploads without removing a configured environment connection. Defaults to `true` when S3 connection variables are set. |
+| `S3_SETTINGS_KEY` | Optional stable secret for encrypting Admin → Storage credentials independently of `SESSION_SECRET`. Set it before saving credentials if you plan to rotate the session secret. Keep the encryption secret available when restoring a database backup. |
+| `S3_TRUSTED_ENDPOINT` | Optional exact S3 API origin to allow a private or plain HTTP endpoint in the admin UI. Public HTTPS endpoints do not require it. Endpoints configured entirely through environment variables are already trusted by the operator. |
+
+After setup, **Admin → Storage** shows the saved connection and its status. Use **Test connection** to check it, **Edit** to update credentials and connection options, or **Disable** to stop new S3 uploads while keeping the connection available to re-enable. To switch the bucket or endpoint, **Remove** the connection and set up a new one. Removal clears the current connection and retains its encrypted details for serving existing images; it does not delete or move objects. Keep the old bucket and credentials working while those images are in use.
+
+The Compose services load `.env` at runtime. Environment connection settings take precedence and are read-only in the admin UI. For an environment-only connection, keep its bucket and endpoint configured when disabling writes. Changing an environment-only destination requires keeping an equivalent saved connection for the old destination, or migrating its files and metadata; replacing the variables alone does not move or reconnect existing objects. A failed S3 write returns an error; it never silently writes to disk. When S3 is disabled or removed, new note images use disk. Keep the disk volume for legacy images.
+
+New cover uploads use S3 when enabled. Publishing or updating a live page also copies a WhackMD cover that was previously stored on disk to S3 without changing its URL. If the copy fails, the page's publication settings are not changed. Published pages and covers are still served by WhackMD; S3 objects stay private.
+
+Under **Admin → Storage → Upload limits**, set the per-file limit to 1–50 MB (MiB), default 5. This setting applies to new note images, publication covers, profile icons, and workspace logos, even if S3 is managed by environment variables or disabled. It doesn't affect existing images. A reverse proxy or hosting provider may impose a lower request size limit; allow enough room for multipart headers.
 
 ## Boot and accounts
 
@@ -83,27 +106,27 @@ Progress is saved in batches. If the import is paused or hits HackMD's rate limi
 
 Database name comes from `MONGODB_URI` (`whackmd` in the compose files). Indexes are created on first connection in `lib/db.ts`.
 
-`users`: `name`, `email` (unique), `emailUnverified` (true for self-registered accounts), `passwordHash`, `role`, `disabled`, `createdAt`.
+`users`: `name`, `email` (unique), `emailUnverified` (true for self-registered accounts), `passwordHash`, `role`, `disabled`, `createdAt`, and an optional private S3 `avatar` reference.
 
-`settings`: singleton with `_id: "instance"` and `registrationAllowed` (defaults to false when missing).
+`settings`: singleton with `_id: "instance"`, `registrationAllowed` (defaults to false when missing), optional S3 `storage` settings, `storageArchive` for removed S3 destinations still used by existing images (both store encrypted credentials), and optional `imageUploadLimitMb` (defaults to 5).
 
 `sessions`: `userId`, `expiresAt`, `createdAt`.
 
-`workspaces`: `name`, `slug` (unique), `ownerId`, `kind` (`personal` or `team`), `createdAt`.
+`workspaces`: `name`, `slug` (unique), `ownerId`, `kind` (`personal` or `team`), `createdAt`, and an optional private S3 `logo` reference.
 
 `memberships`: `workspaceId`, `userId` (unique together), `role`, `createdAt`.
 
 `hackmd-imports`: source and destination IDs, a folder and note inventory, progress counters, and a short processing lease. Pending jobs expire after 30 days of inactivity; imported content is retained.
 
-`folders`: `workspaceId`, `parentId` (null at the workspace root), `name`, `slug` (unique among living siblings), `siteSlug` (unique when it is a string), `siteIndexNoteId`, `publishedAt`, `createdAt`, `updatedAt`, `deletedAt`. Nesting is unlimited.
+`folders`: `workspaceId`, `parentId` (null at the workspace root), `name`, `slug` (unique among living siblings), `siteSlug` (unique when it is a string), `siteOffline` (optional; marks a site that retains its address while offline), `siteIndexNoteId`, `publishedAt`, `createdAt`, `updatedAt`, `deletedAt`. Nesting is unlimited.
 
-`notes`: `workspaceId`, `folderId`, `quick` (optional; true for quick notes), `title`, `autoTitle` (optional; true while the title follows the opening heading), `content` (markdown string), `tags`, `createdBy`, `revision` (integer, starts at 1), `shareSlug` (unique when it is a string), `shareView` (`edit`, `view`, `book`, `slide`), `readPermission` and `writePermission` (`owner`, `workspace`, `link`), `commentsEnabled`, `publication` or null, timestamps, `deletedAt`.
+`notes`: `workspaceId`, `folderId`, `quick` (optional; true for quick notes), `title`, `autoTitle` (optional; true while the title follows the opening heading), `content` (markdown string), `tags`, `createdBy`, `revision` (integer, starts at 1), `shareSlug` (unique when it is a string), `shareView` (`edit`, `view`, `book`, `slide`), `readPermission` and `writePermission` (`owner`, `workspace`, `link`), `commentsEnabled` (share discussion), `publication` or null, optional `attachmentIds` (images inherited from a duplicated note), timestamps, `deletedAt`.
 
 Quick notes have no folder and appear in the workspace's Quick notes library instead of its root file list. Other library filters and note permissions still apply. Existing notes without a `quick` field remain regular notes.
 
-`publication`: `status` (`draft` or `published`), `description`, `coverPath`, `topics`, `slug`, `publishedAt`.
+`publication`: `status` (`draft` or `published`), `description`, `coverPath`, `topics`, `slug`, `publishedAt`, `commentsEnabled` (public discussion; defaults off if absent), and optional `title`, `indexable`, `showAuthor`, `showTopics`, `commentAudience`.
 
-`comments`: `noteId`, `userId`, `body`, `createdAt`.
+`comments`: `noteId`, `userId`, `body`, `createdAt`, `surface` (`share` or `publication`; legacy comments without a surface are share comments).
 
 `invites`: `email`, `kind` (`instance` or `workspace`), `workspaceId`, `role`, `token` (unique), `invitedBy`, `recipientId` (optional account ID for in-app invitations), `openKey` (unique while pending for new invitations), `expiresAt`, `acceptedAt`, `declinedAt`, `createdAt`. A temporary `claim` prevents simultaneous redemption and revocation.
 
@@ -111,7 +134,7 @@ Quick notes have no folder and appear in the workspace's Quick notes library ins
 
 `bookmarks`: `userId`, `noteId` (unique together), `createdAt`.
 
-`uploads`: `userId`, `noteId`, `contentType`, `createdAt`. The bytes live at `UPLOAD_DIR/<id>`. Knowing the id is enough to GET the file.
+`uploads`: `userId`, `noteId` (nullable), optional `draftNoteId` (quick-note reservation), `contentType`, `createdAt`, and optional S3 `location`. Without `location`, the bytes live at `UPLOAD_DIR/<id>`. Knowing the ID alone does not grant access.
 
 Trash is `deletedAt`. Deleting a folder stamps that folder, its descendants, and the notes inside them with one time. Restore brings back rows with that same stamp. A note whose folder is still in the trash cannot be restored on its own.
 
@@ -123,13 +146,13 @@ Read:
 - `workspace`: members, plus the creator and workspace owners/admins.
 - `owner`: the creator and workspace owners/admins.
 
-Write cannot be wider than read (`owner` < `workspace` < `link`). `link` write still requires a signed-in account. Anonymous visitors can read a link-shared note and see a sign-in link when the share view is Edit. Workspace owners and admins can read and write notes in the workspace, including notes marked only me, so a private note is not stranded.
+Write cannot be wider than read (`owner` < `workspace` < `link`). `link` write still requires a signed-in account. Anonymous visitors can read a link-shared note; an Edit link falls back to View if they cannot edit. The note author and workspace owners and admins are **Note managers** and retain read and write access. A share link is not a named note invitation.
 
 Share and publish settings require the creator or a workspace owner/admin (`canManageNote`). App admins are not members of every workspace and do not bypass note permissions. They see counts and manage accounts.
 
-A published note is world-readable at its `/p/...` URL even when the share permission is only me. `/s/[slug]` still follows the share permission.
+A live publication is world-readable at `/p/...` even when the note's share scope is Note managers or the publication opts out of search indexing. `/s/[slug]` still follows the share scope.
 
-Comments require `commentsEnabled` and a signed-in user who can see the note, or any signed-in user when the note is published.
+Share and publication discussions have separate switches and threads. Anyone who can reach the relevant page can read its enabled discussion. Posting requires sign-in and public publications can further restrict posting to workspace members or note managers. Authors can remove their own comments, and note managers can moderate. A legacy share discussion does not become public when the note is published.
 
 ## Routes
 
@@ -147,28 +170,37 @@ Comments require `commentsEnabled` and a signed-in user who can see the note, or
 | `/account` | session | Name and password. |
 | `/notifications` | session | Private inbox, read state, and invitation actions. |
 | `/admin` | app admin | Counts, registration setting, create user, instance invites, role, disable. |
-| `/s/[slug]` | share rules | Shared note. Edit view plus write access shows the editor. |
+| `/s/[slug]` | share rules | Shared note. The saved mode sets the default; Edit is only offered on an Edit link to a signed-in user with write access. |
 | `/p/[site]` | public | Published folder site, or a standalone published note. |
 | `/p/[site]/[...path]` | public | Nested folder listing or published page. |
 | `GET /api/notifications/unread` | session | Returns `{ unread }` for the signed-in account. |
+| `GET /api/notes/[noteId]?addressType=share\|publication&slug=<slug>` | note manager | Checks whether the proposed address is available to this note. |
 | `POST /api/notes/[noteId]` | workspace member | First save of a quick note. |
 | `PATCH /api/notes/[noteId]` | session | Note body, title, tags, share, publication. |
-| `POST /api/uploads` | session | Image upload, multipart `file` and optional `noteId`. |
-| `GET /api/uploads/[id]` | public | The image bytes. |
+| `POST /api/uploads` | session | Image upload, multipart `file`, optional `noteId` or `draftNoteId`, and optional `shareSlug`. |
+| `GET /api/uploads/[id]` | attachment scope | Image bytes if the current note, share, or publication context allows them. |
+| `PATCH /api/identity-images/[kind]/[ownerId]` | profile owner or workspace owner/admin | Replace with multipart `file`, or remove with multipart `remove=true`. `kind` is `account` or `workspace`. |
+| `GET /api/identity-images/[kind]/[ownerId]/[imageId]` | profile owner or relevant workspace member | Private, versioned icon or logo bytes. |
 
 The signed-in shell is `app/(app)/layout.tsx`: workspace switcher, the Search launcher, new note, nested folders, untagged, bookmarks, activity, trash, tags, and the user menu. The launcher searches commands and workspace metadata already loaded in the shell. From two characters, it also uses `searchWorkspace` to match note bodies in the active workspace.
 
-Creating a note or folder happens in the folder that is open. Creating a note navigates to it. Wide screens open split view: CodeMirror 6 on the left (markdown language, autocomplete, indent, history) and a GFM preview on the right. Modes are split, editor, preview, book, and slides. Slides split the markdown on a line that is only `---`. Under 800px the first open is editor only.
+Creating a note or folder happens in the folder that is open. Creating a note navigates to it. Wide screens open split view: CodeMirror 6 on the left (markdown language, autocomplete, indent, history) and a GFM preview on the right. Modes are split, editor, preview, book, and slides. Slides split on `---` lines outside fenced code, after removing leading YAML frontmatter. Under 800px the first open is editor only.
 
 ## POST `/api/notes/[noteId]`
 
 New quick notes open as unsaved drafts. The first save sends `{ workspace, content, title?, tags }`, where `workspace` is the slug. `content` or `title` must contain non-whitespace text. The response is `201` with `{ revision: 1 }`; later edits use PATCH.
 
+## GET `/api/notes/[noteId]`
+
+Use `addressType=share` or `addressType=publication` and `slug=<slug>` to check an address without saving or reserving it. Only a signed-in note manager can check. The response is `{ available: boolean }` with `Cache-Control: private, no-store`. The note can keep its own address. Publication checks use the note's current folder and site; PATCH still checks for conflicts at save time. Invalid inputs return `400`; a missing or unmanaged note returns `404`.
+
 ## PATCH `/api/notes/[noteId]`
 
-JSON body. `revision` is required. Send at least one of `content`, `title`, `tags`, `share`, or `publication`. The update matches that revision and increments it. A mismatch is `409` with `{ error, revision }`. Success is `{ revision, updatedAt, title, autoTitle }`.
+JSON body. `revision` is required. Send at least one of `content`, `title`, `tags`, `share`, or `publication`. The update matches that revision and increments it. A revision mismatch is `409` with `{ error, revision }`. Success includes `{ revision, updatedAt, title, autoTitle }`. A share or publication update also returns the saved `shareSlug`, `shareView`, `readPermission`, `writePermission`, `commentsEnabled`, `published`, `publicationSlug`, `publicationDescription`, `publicationCover`, `publicationTopics`, `publicationCommentsEnabled`, `publicationTitle`, `publicationIndexable`, `publicationShowAuthor`, `publicationShowTopics`, `publicationCommentAudience`, `publicPath`, `workspaceNotePath`, and `tags`. `publicPath` is the calculated canonical publication path; it is `null` for drafts and notes in offline sites. A calculated path can still fail to resolve for legacy collisions.
 
-New regular and quick notes derive their title from the first line when it is a Markdown heading (`#` through `######`, or a heading underlined with `=` or `-`). In automatic mode, a note without an opening heading is `Untitled`. Sending `title` explicitly makes the title manual, even if it matches the heading. Existing notes without `autoTitle` and duplicates keep their saved titles.
+For a signed-in editor outside the note's workspace who is not the author, send `X-WhackMD-Share: <current-share-slug>` to update `content`, `title`, or `tags`. The server also requires the current link to open in Edit and the note to grant link write access. A stale slug or a read-only link does not authorize edits; the header does not replace the session or grant permission to manage sharing or publication. Workspace members still need normal write permission but do not need this header.
+
+New regular and quick notes derive their title from an opening Markdown heading (`#` through `######`, or a heading underlined with `=` or `-`), ignoring leading YAML frontmatter. In automatic mode, a note without an opening heading is `Untitled`. Sending `title` explicitly makes the title manual, even if it matches the heading. Existing notes without `autoTitle` and duplicates keep their saved titles.
 
 ```json
 {
@@ -188,30 +220,56 @@ New regular and quick notes derive their title from the first line when it is a 
     "description": "",
     "topics": ["cooking"],
     "slug": "menu",
-    "coverPath": "/api/uploads/...",
-    "commentsEnabled": true
+    "coverPath": null,
+    "commentsEnabled": true,
+    "title": "Summer menu",
+    "indexable": false,
+    "showAuthor": true,
+    "showTopics": false,
+    "commentAudience": "workspace"
   }
 }
 ```
 
-Share slugs and public slugs are lowercase letters, numbers, dashes, and underscores, and do not start or end with a dash or underscore. An empty share slug clears the link. Content is limited to 500,000 characters. Titles are limited to 200. Images are PNG, JPEG, GIF, or WebP, up to 5 MB.
+Share and public slugs use up to 80 lowercase letters or digits separated by single dashes or underscores. Send a `null` or empty share slug to clear the link. Set publication `status` to `draft` to take the public page down while retaining the metadata you send. The two comment flags control different discussions. Content is limited to 500,000 characters and titles to 200.
 
-The editor debounces saves by about 700ms and also flushes on Cmd/Ctrl+S. It omits `title` while it follows the heading. Share and publish dialogs flush first, then PATCH with the new revision. The browser reloads after those dialogs save so the shell picks up the new slug.
+Within `publication`, `title`, `indexable`, `showAuthor`, `showTopics`, and `commentAudience` are optional; omitting one keeps its saved value. A blank publication title uses the workspace note title without changing it. `indexable`, `showAuthor`, and `showTopics` default to `true`. `commentAudience` is `signed-in` (the default), `workspace`, or `managers`.
+
+The editor debounces saves by about 700ms and also flushes on Cmd/Ctrl+S. It omits `title` while it follows the heading. Share and publication saves wait for in-flight editor image uploads and pending edits, then PATCH settings with the latest revision. If saving the note fails, the settings change does not proceed. Successful settings responses update the dialog and refresh the route; changing or disabling the slug from its shared editor navigates away from the old URL.
 
 `lib/collab/provider.ts` exports `CollabProvider` with `connect`, `disconnect`, and `broadcastLocal`. `localCollabProvider` does nothing. The editor calls it. A future provider can broadcast the revision; the document stays a markdown string plus `revision`. Do not add a CRDT until that work starts.
 
+## Uploads
+
+`POST /api/uploads` accepts multipart `file` (PNG, JPEG, GIF, or WebP). Files above the instance upload limit return `413`. Use `noteId` to attach it to a writable note. An external Edit-link editor also sends the current `shareSlug`. An unsaved quick note sends `draftNoteId` so its upload belongs to that draft even if it finishes after the first save. The response is `{ url: "/api/uploads/<id>" }`. Store that bare path or its absolute equivalent on `APP_URL` in Markdown or as the publication `coverPath`, without reader query parameters. A newly selected cover must belong to the note. Set `APP_URL` to the canonical WhackMD origin for absolute URLs on image drops; without it, drops insert a relative path.
+
+Readers append at most one context to `GET /api/uploads/<id>`:
+
+- `?note=<noteId>` for a signed-in workspace reader or note author who can read the specified note. The upload must belong to that note.
+- `?share=<shareSlug>` for a current, readable share link. The image must belong to the note and be referenced as an image in its saved Markdown.
+- `?publication=<encodedCanonicalPath>` for a live public page, for example `?publication=%2Fp%2Fdocs%2Fgetting-started`. The image must belong to the note and be referenced in its saved Markdown or be its saved publication cover. Use the site root for a site index note.
+
+A bare request requires a session and is limited to the uploader or an authorized workspace reader of the bound note. Unbound legacy uploads are attributed to a note only when the uploader is the note's creator; a legacy image whose ownership cannot be established may need to be uploaded again. Missing and unauthorized requests return `404`. The route serves both private and public requests with `Cache-Control: private, no-store`; a disabled share or offline publication stops subsequent fetches through that scope, but cannot recall copies already downloaded.
+
 ## Sharing and publishing
 
-Share URL: `${APP_URL}/s/${shareSlug}`, for example `https://whackmd.skxv.dev/s/my_file`. The share view is the default presentation of that link: edit, view, book, or slides.
+1. In a saved note, open **Share**. Set an address, **Open in**, read/write scopes, and whether to allow share comments. Select **Enable link** or **Save sharing**. With no existing link, clear the suggested address and use **Save access** to change scopes without enabling `/s/...`. **Disable link** confirms removal of the URL without changing workspace access or publication.
+2. To publish, open **More note actions → Publish** (or **Publication settings**). Set the address, description, cover, comma-separated topics, and the separate public comment switch. Use the private preview and **Save draft**, or **Publish** to make it public and indexable. This is a live page, not a snapshot: future saved note edits appear without republishing. **Unpublish** takes down the public page and retains the saved publication settings, note, and any share link.
+3. Workspace owners and admins can open **Manage site** on a folder. The **Settings** tab has a live address check, public title and description, a home page picker, and a private preview. Choose **Generated page list** or an eligible published note as the home page, then select **Publish site**. The indexing switch applies to this site and its pages, but does not restrict access.
+4. Publishing a folder does not publish its notes. The **Pages** tab shows both published and unpublished notes; **Open Publish** goes directly to the note’s Publish tab. The site includes only individually published notes in its folder tree, excluding pages managed by independent nested sites.
 
-Publishing is separate and indexable (`robots` index, follow).
+Dialog URL previews are tentative; **Copy** and **Open** use the saved share URL or live publication URL on the current browser origin. For a folder site they are available for the committed online address only. A successful address change replaces the old link; it does not create a redirect from the previous slug.
 
-- A note with no published ancestor folder is a one-page site at `/p/${publication.slug}`.
-- A folder with `siteSlug` and `publishedAt` is a site at `/p/${siteSlug}`. An optional index note is rendered there. Otherwise the page lists child folders and published notes.
-- A published note inside that folder is `/p/${siteSlug}/...folder slugs.../${publication.slug}`.
-- Notes in a published folder that are not published stay off the site and 404 if guessed.
+`/s/${shareSlug}` is marked `noindex, nofollow`; it is not a publication, even when anyone with the link can read it. Its reader offers **View** (article), **Book** (single-note reading layout), and **Slides**, with **Edit** only where eligible. The saved mode is the default. Use `?view=view`, `?view=book`, `?view=slide` (also `slides`), or `?view=edit` to request a mode; this does not change permissions. A Markdown HTML comment is not a discussion.
 
-Topics on a published note are also stored as tags. A cover is an upload URL.
+- A published note outside a configured site is a standalone article at `/p/${publication.slug}`. Live publications send index/follow and canonical, Open Graph, and Twitter metadata.
+- A folder site is `/p/${siteSlug}`. Its pages use `/p/${siteSlug}/...folder slugs.../${publication.slug}`. An eligible index note uses the site root as its canonical URL; its page URL redirects there. If the index stops being eligible, the site shows the generated list.
+- `GET /api/workspaces/[workspace]/folders/[folderId]/address?slug=...` returns `{ available }` for a workspace owner or admin with access to that folder, or `404`. The result is not cacheable and does not reserve the address. Publishing checks availability again.
+- The site generates a sidebar or mobile **Browse documentation** menu, breadcrumbs, and folder overviews for its entire folder tree, including empty subfolders. Subfolder names are public when the site is live; unpublished notes are not exposed. Previous/next links order the published pages. Articles provide **On this page** links and heading permalinks. Independently managed nested sites remain separate. This is not a curated multi-note Book.
+- **Take offline** stops serving the folder site's pages without changing its saved address, index, or the notes' publication statuses. Its pages do not fall back to standalone URLs or an ancestor site. **Publish site** brings them back online; independent nested sites and `/s/...` links are unaffected.
+- New saves reject conflicting public addresses. Legacy ambiguous note routes can be hidden or return `404` rather than choosing a note, and an existing folder route wins over a conflicting legacy page. A folder taken offline under the old behavior does not take ownership of public pages until it is published with the current controls.
+
+Topics on a published note are also stored as tags.
 
 ## Server actions
 
@@ -228,12 +286,12 @@ Mutations that are forms or buttons live in `lib/server/mutations.ts` (`"use ser
 | `removeWorkspaceMember` / `changeWorkspaceRole` | Owners cannot be removed if they are the last owner. Role changes are admin or member. |
 | `searchUsers` | Name or email, up to 8. |
 | `createFolder` / `renameFolder` / `deleteFolder` / `restoreFolder` | Nested folders. |
-| `publishFolder` / `unpublishFolder` | Folder site. Owners and workspace admins. |
+| `publishFolder` / `unpublishFolder` | Bring a folder site online or take it offline while retaining its address, home page, and site settings. Workspace owners and admins. |
 | `createNote` / `duplicateNote` / `deleteNote` / `restoreNote` | Notes. Duplicate clears share and publication. |
 | `startQuickNote` | Reserves an ID for an unsaved quick-note draft without writing to the database. |
 | `toggleBookmark` | Per user. |
 | `searchWorkspace` | Titles, tags, bodies, and folder names. |
-| `addComment` / `removeComment` | Discussion. Author or note manager can remove. |
+| `addComment` / `removeComment` | Share or publication discussion, checked against the current share slug or canonical publication path. Author or note manager can remove. |
 | `createManagedUser` / `setUserRole` / `setUserDisabled` / `createInstanceInvite` / `revokeInvite` | Admin. An admin cannot disable or demote themselves. |
 
 `lib/server/store.ts` holds the database work. `lib/server/queries.ts` holds reads. `getShellData` is cached per request and returns the user, workspaces, and each workspace's folders, visible notes (including trash), and bookmark ids. Note bodies are not in that payload.
@@ -242,7 +300,7 @@ Mutations that are forms or buttons live in `lib/server/mutations.ts` (`"use ser
 
 CodeMirror extensions: line numbers, history, indent on input, tab indent, bracket matching, autocomplete, search, markdown with fenced-code languages, and the one-dark theme when the UI is dark. The toolbar calls the action registry.
 
-Preview uses `react-markdown`, `remark-gfm` (tables, task lists, strikethrough), `rehype-sanitize`, then `rehype-highlight`. The comment toolbar button inserts `<!-- comment -->`. Discussion comments are the thread on shared and published pages.
+Preview uses `react-markdown`, `remark-gfm` (tables, task lists, strikethrough), `rehype-sanitize`, then `rehype-highlight`. Leading YAML frontmatter is kept in the source but hidden in rendered views and does not configure the note. The comment toolbar button inserts `<!-- comment -->`; share and publication discussions are separate from Markdown and from each other.
 
 ## Files future work is likely to touch
 
@@ -251,7 +309,7 @@ Preview uses `react-markdown`, `remark-gfm` (tables, task lists, strikethrough),
 - `lib/server/store.ts` — writes, including `patchNoteFor`.
 - `lib/actions/definitions.ts` — commands.
 - `lib/collab/provider.ts` — replace `localCollabProvider` for live collaboration.
-- `components/note-editor.tsx` — editor, share dialog, publish dialog.
+- `components/note-editor.tsx` and `components/note-author-dialogs.tsx` — editor and share/publication controls.
 - `components/app-shell.tsx` and `components/workspace-sidebar.tsx` — shell.
 - `app/p/[site]/[[...path]]/page.tsx` — public sites.
 - `docker-compose.yml`, `Dockerfile`, `.env.example` — deployment.

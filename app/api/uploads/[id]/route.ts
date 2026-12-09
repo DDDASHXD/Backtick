@@ -1,31 +1,31 @@
-import { readFile } from "node:fs/promises"
-import path from "node:path"
-
 import { ObjectId } from "mongodb"
 import { NextResponse } from "next/server"
 
-import { uploadDir } from "@/lib/cookie"
 import { uploads } from "@/lib/db"
+import { imageResponse, readStoredImage } from "@/lib/server/image-storage"
+import { canReadUpload } from "@/lib/server/note-surfaces"
+import { getCurrentUser } from "@/lib/server/session"
+
+const missing = () => NextResponse.json({ error: "Not found." }, {
+  status: 404,
+  headers: { "cache-control": "private, no-store" },
+})
 
 export const GET = async (
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) => {
   const { id } = await context.params
   if (!ObjectId.isValid(id)) {
-    return NextResponse.json({ error: "Not found." }, { status: 404 })
+    return missing()
   }
   const file = await (await uploads()).findOne({ _id: new ObjectId(id) })
-  if (!file) return NextResponse.json({ error: "Not found." }, { status: 404 })
+  if (!file || !(await canReadUpload(file, new URL(request.url).searchParams, await getCurrentUser()))) {
+    return missing()
+  }
   try {
-    const bytes = await readFile(path.join(uploadDir(), id))
-    return new NextResponse(bytes, {
-      headers: {
-        "content-type": file.contentType,
-        "cache-control": "public, max-age=31536000, immutable",
-      },
-    })
+    return imageResponse(await readStoredImage(file._id.toHexString(), file.location), file.contentType)
   } catch {
-    return NextResponse.json({ error: "Not found." }, { status: 404 })
+    return missing()
   }
 }

@@ -58,6 +58,7 @@ export const WorkspacePicker = ({
           <IdentityAvatar
             name={active.name}
             kind="workspace"
+            imageUrl={active.logoUrl}
             className={compact ? "size-6" : "md:size-7"}
           />
         ) : null}
@@ -104,7 +105,7 @@ export const WorkspacePicker = ({
                 className="gap-2.5 rounded-lg px-2.5 py-2"
                 label={workspace.name}
               >
-                <IdentityAvatar name={workspace.name} kind="workspace" />
+                <IdentityAvatar name={workspace.name} kind="workspace" imageUrl={workspace.logoUrl} />
                 <span className="min-w-0 flex-1 truncate font-medium">
                   {workspace.name}
                 </span>

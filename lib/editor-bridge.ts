@@ -41,7 +41,7 @@ export const getEditorBridge = (noteId: string | null) =>
 type NoteUi = {
   noteId: string
   overlayOpen: boolean
-  shareSlug?: string
+  sharePath?: string
   openShare?: () => void
   openPublish?: () => void
   flush: () => Promise<number>

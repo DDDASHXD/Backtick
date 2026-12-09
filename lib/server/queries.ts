@@ -20,7 +20,10 @@ import {
   type NoteDoc,
   type UserDoc,
 } from "@/lib/db"
+import { listFolderSiteContents } from "@/lib/folder-site"
+import { identityImagePath } from "@/lib/identity-image-path"
 import { inviteLink } from "@/lib/mail"
+import { folderChain, isSiteBoundary, notePublicPath } from "@/lib/paths"
 import { canManageNote, canReadNote, canWriteNote } from "@/lib/permissions"
 import { newNoteDocument } from "@/lib/server/new-note"
 import { getCurrentUser, getRenderUser } from "@/lib/server/session"
@@ -30,6 +33,7 @@ import type {
   InviteRecord,
   MemberRecord,
   NoteDocument,
+  NoteRecord,
   PublicUser,
   ShellData,
   WorkspaceRole,
@@ -40,6 +44,7 @@ export const publicUser = (user: UserDoc): PublicUser => ({
   name: user.name,
   email: user.email,
   role: user.role,
+  avatarUrl: user.avatar ? identityImagePath("account", user._id.toHexString(), user.avatar.id.toHexString()) : undefined,
 })
 
 export const membershipFor = async (userId: ObjectId, workspaceId: ObjectId) =>
@@ -56,20 +61,6 @@ const toPendingInvite = (invite: InviteDoc): InviteRecord => ({
   expiresAt: invite.expiresAt.toISOString(),
   inApp: Boolean(invite.recipientId),
 })
-
-const ancestorSite = async (folderId: ObjectId | null) => {
-  const collection = await folders()
-  let current = folderId
-  const seen = new Set<string>()
-  while (current && !seen.has(current.toString())) {
-    seen.add(current.toString())
-    const folder = await collection.findOne({ _id: current })
-    if (!folder || folder.deletedAt) return null
-    if (folder.siteSlug && folder.publishedAt) return folder
-    current = folder.parentId
-  }
-  return null
-}
 
 export const getShellData = cache(async (): Promise<ShellData | null> => {
   const user = await getRenderUser()
@@ -121,6 +112,7 @@ export const getShellData = cache(async (): Promise<ShellData | null> => {
       kind: workspace.kind,
       role: roleByWorkspace.get(workspace._id.toString()) ?? "member",
       shared: sharedIds.has(workspace._id.toString()),
+      logoUrl: workspace.logo ? identityImagePath("workspace", workspace._id.toHexString(), workspace.logo.id.toHexString()) : undefined,
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
 
@@ -180,6 +172,14 @@ export const getNoteForUser = async (slug: string, noteId: string, includeQuickD
     Boolean(record.deletedAt)
   )
   if (!allowed) return null
+  const [workspaceFolders, author] = await Promise.all([
+    (await folders()).find({ workspaceId: workspace._id }).toArray(),
+    note.createdBy.equals(user._id)
+      ? user
+      : canManageNote({ id: user._id.toString() }, record, membership)
+        ? (await users()).findOne({ _id: note.createdBy }, { projection: { name: 1 } })
+        : null,
+  ])
   return {
     user: publicUser(user),
     workspace: {
@@ -190,9 +190,8 @@ export const getNoteForUser = async (slug: string, noteId: string, includeQuickD
       role: membership.role,
     },
     note: record,
-    folders: (
-      await (await folders()).find({ workspaceId: workspace._id }).toArray()
-    ).map(toFolder),
+    folders: workspaceFolders.map(toFolder),
+    authorName: author?.name,
   }
 }
 
@@ -240,6 +239,7 @@ export const getMembers = async (slug: string) => {
       slug: workspace.slug,
       kind: workspace.kind,
       role: membership.role as WorkspaceRole,
+      logoUrl: workspace.logo ? identityImagePath("workspace", workspace._id.toHexString(), workspace.logo.id.toHexString()) : undefined,
     },
     members,
     invites: pending.map(toPendingInvite),
@@ -332,13 +332,16 @@ export const loadReadableNote = async (note: NoteDoc, user: UserDoc | null) => {
   if (!canReadNote(viewer, record, membership)) {
     return null
   }
+  const canManage = canManageNote(viewer, record, membership)
+  const tree = canManage
+    ? (await (await folders()).find({ workspaceId: note.workspaceId }).toArray()).map(toFolder)
+    : []
   return {
     note: record,
     canWrite: canWriteNote(viewer, record, membership),
-    canManage: canManageNote(viewer, record, membership),
-    folders: (
-      await (await folders()).find({ workspaceId: note.workspaceId, deletedAt: null }).toArray()
-    ).map(toFolder),
+    canManage,
+    isMember: Boolean(membership),
+    folders: folderChain(tree, record.folderId),
   }
 }
 
@@ -348,21 +351,35 @@ export const getSharedNote = async (shareSlug: string) => {
   const user = await getCurrentUser()
   const access = await loadReadableNote(note, user)
   if (!access) return null
-  const author = await (await users()).findOne({ _id: note.createdBy })
+  const [author, workspace] = await Promise.all([
+    (await users()).findOne({ _id: note.createdBy }, { projection: { name: 1 } }),
+    access.isMember
+      ? (await workspaces()).findOne({ _id: note.workspaceId }, { projection: { slug: 1 } })
+      : null,
+  ])
   return {
     ...access,
     authorName: author?.name ?? "Someone",
     viewer: user ? publicUser(user) : null,
+    workspaceNotePath: workspace ? `/w/${workspace.slug}/note/${access.note.id}` : null,
   }
 }
 
-export const getComments = async (noteId: string) => {
+export const getComments = async (
+  noteId: string,
+  surface: "share" | "publication",
+  viewerId?: string | null,
+  canManage = false,
+) => {
   const noteObjectId = oid(noteId)
   if (!noteObjectId) return []
   const docs = await (
     await comments()
   )
-    .find({ noteId: noteObjectId })
+    .find({
+      noteId: noteObjectId,
+      surface: surface === "share" ? { $ne: "publication" } : "publication",
+    })
     .sort({ createdAt: 1 })
     .toArray()
   const people = await (
@@ -376,91 +393,99 @@ export const getComments = async (noteId: string) => {
     body: comment.body,
     createdAt: comment.createdAt.toISOString(),
     authorName: names.get(comment.userId.toString()) ?? "Someone",
+    canRemove: Boolean(viewerId && (canManage || comment.userId.toString() === viewerId)),
   }))
 }
 
-export const resolvePublic = async (segments: string[]) => {
+type PublicResolution = {
+  canonicalPath: string
+  folders: FolderRecord[]
+  pages: NoteRecord[]
+  authorName?: string
+} & (
+  | { kind: "note"; note: NoteDoc; site: FolderDoc | null; folder: FolderDoc | null }
+  | { kind: "folder"; site: FolderDoc; folder: FolderDoc; indexNote: NoteDocument | null }
+)
+
+export const resolvePublic = async (segments: string[]): Promise<PublicResolution | null> => {
   if (segments.length === 0 || !segments[0]) return null
   const [head, ...rest] = segments
   const folderCollection = await folders()
   const noteCollection = await notes()
   const site = await folderCollection.findOne({
     siteSlug: head,
-    publishedAt: { $ne: null },
-    deletedAt: null,
   })
-
-  const crumbs: FolderDoc[] = []
-  let folder = site
-  if (site) {
-    for (let index = 0; index < rest.length; index += 1) {
-      const segment = rest[index]!
-      const child = await folderCollection.findOne({
-        workspaceId: site.workspaceId,
-        parentId: folder!._id,
-        slug: segment,
-        deletedAt: null,
-      })
-      if (child) {
-        crumbs.push(child)
-        folder = child
-        continue
-      }
-      if (index !== rest.length - 1) return null
-      const note = await noteCollection.findOne({
-        workspaceId: site.workspaceId,
-        folderId: folder!._id,
-        deletedAt: null,
-        "publication.status": "published",
-        "publication.slug": segment,
-      })
-      if (!note) return null
-      return {
-        kind: "note" as const,
-        note,
-        site,
-        folder,
-        folders: (
-          await folderCollection.find({ workspaceId: site.workspaceId, deletedAt: null }).toArray()
-        ).map(toFolder),
-      }
+  const authorName = async (note: NoteDoc) =>
+    note.publication?.showAuthor === false ? undefined :
+      (await (await users()).findOne({ _id: note.createdBy }, { projection: { name: 1 } }))?.name
+  const path = `/p/${segments.map(encodeURIComponent).join("/")}`
+  if (!site || !isSiteBoundary(toFolder(site))) {
+    if (rest.length) return null
+    const candidates = await noteCollection.find({
+      deletedAt: null,
+      "publication.status": "published",
+      "publication.slug": head,
+    }).project<NoteDoc>({ content: 0 }).toArray()
+    const eligible = []
+    for (const candidate of candidates) {
+      const tree = (await folderCollection.find({ workspaceId: candidate.workspaceId }).toArray()).map(toFolder)
+      if (notePublicPath(tree, toNote(candidate, false)) === path) eligible.push(candidate)
+      if (eligible.length > 1) return null
     }
-    return {
-      kind: "folder" as const,
-      site,
-      folder: folder!,
-      crumbs,
-      folders: (
-        await folderCollection.find({ workspaceId: site.workspaceId, deletedAt: null }).toArray()
-      ).map(toFolder),
-      notes: (
-        await noteCollection
-          .find({
-            workspaceId: site.workspaceId,
-            deletedAt: null,
-            "publication.status": "published",
-          })
-          .toArray()
-      ).map((note) => toNote(note, true) as NoteDocument),
+    if (!eligible.length) return null
+    const note = await noteCollection.findOne({
+      _id: eligible[0]._id, revision: eligible[0].revision, deletedAt: null,
+    })
+    return note ? {
+      kind: "note" as const, note, site: null, folder: null, folders: [], pages: [],
+      canonicalPath: path, authorName: await authorName(note),
+    } : null
+  }
+  if (!site.publishedAt || site.deletedAt) return null
+  const docs = await folderCollection.find({ workspaceId: site.workspaceId }).toArray()
+  const tree = docs.map(toFolder)
+  const root = toFolder(site)
+  const ancestry = folderChain(tree, root.id)
+  if (!ancestry.length || ancestry[0].parentId || ancestry.some((item) => item.deletedAt)) return null
+  let folder = site
+  let noteSlug: string | null = null
+  for (const [index, segment] of rest.entries()) {
+    const child = docs.find((item) => item.parentId?.equals(folder._id) && item.slug === segment && !item.deletedAt)
+    if (child) {
+      if (isSiteBoundary(toFolder(child))) {
+        return child.publishedAt ? resolvePublic([child.siteSlug!, ...rest.slice(index + 1)]) : null
+      }
+      folder = child
+    } else {
+      if (index !== rest.length - 1) return null
+      noteSlug = segment
     }
   }
-
-  if (rest.length > 0) return null
-  const note = await noteCollection.findOne({
-    deletedAt: null,
-    "publication.status": "published",
-    "publication.slug": head,
-  })
-  if (!note) return null
-  if (await ancestorSite(note.folderId)) return null
+  const folderId = folder._id.toString()
+  const pageDocs = await noteCollection.find({
+    workspaceId: site.workspaceId, deletedAt: null, "publication.status": "published",
+  }).project<NoteDoc>({ content: 0 }).toArray()
+  const sitePath = `/p/${encodeURIComponent(head)}`
+  const { entries, folders: siteFolders } = listFolderSiteContents(root, tree, pageDocs.map((note) => toNote(note, false)))
+  const pages = entries.flatMap((entry) => entry.path ? [entry.note] : [])
+  const eligible = new Set(pages.map((page) => page.id))
+  const visibleDocs = pageDocs.filter((page) => eligible.has(page._id.toString()))
+  const index = visibleDocs.find((page) => page._id.equals(site.siteIndexNoteId))
+  const current = noteSlug ? visibleDocs.find((page) =>
+    page.folderId?.equals(folder._id) && page.publication?.slug === noteSlug) :
+    folderId === root.id ? index : undefined
+  const note = current ? await noteCollection.findOne({
+    _id: current._id, revision: current.revision, deletedAt: null,
+  }) : null
+  const info = { site, folder, folders: siteFolders, pages }
+  if (noteSlug) return note ? {
+    ...info, kind: "note" as const, note, authorName: await authorName(note),
+    canonicalPath: index?._id.equals(note._id) ? sitePath : path,
+  } : null
   return {
-    kind: "note" as const,
-    note,
-    site: null,
-    folder: null,
-    folders: (
-      await folderCollection.find({ workspaceId: note.workspaceId, deletedAt: null }).toArray()
-    ).map(toFolder),
+    ...info, kind: "folder" as const, canonicalPath: path,
+    indexNote: note ? toNote(note, true) as NoteDocument : null,
+    authorName: note ? await authorName(note) : undefined,
   }
 }
 

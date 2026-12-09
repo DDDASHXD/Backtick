@@ -1,6 +1,10 @@
 import { MongoClient, ObjectId, type Collection, type Db } from "mongodb"
 import type { InstanceAppearance, ThemeMode } from "@/lib/appearance"
+import type { PersonalAppearance } from "@/lib/personal-appearance"
 import type { HackmdFolder } from "@/lib/hackmd-import"
+import { defaultImageUploadMb, isImageUploadLimit } from "@/lib/image-upload-limit"
+import type { ImageLocation } from "@/lib/server/image-storage"
+import { s3LocationId, type SavedS3Config, type SavedS3Connection } from "@/lib/server/s3-config"
 
 import type {
   Access,
@@ -8,10 +12,17 @@ import type {
   FolderRecord,
   NoteDocument,
   NoteRecord,
+  PublicationCommentAudience,
   ShareView,
   WorkspaceKind,
   WorkspaceRole,
 } from "@/lib/types"
+
+export type IdentityImageDoc = {
+  id: ObjectId
+  contentType: string
+  location: ImageLocation
+}
 
 export type UserDoc = {
   _id: ObjectId
@@ -23,12 +34,18 @@ export type UserDoc = {
   disabled: boolean
   createdAt: Date
   themeMode?: ThemeMode
+  appearance?: Partial<Omit<PersonalAppearance, "theme">>
+  appearanceRevision?: number
+  avatar?: IdentityImageDoc
 }
 
 type InstanceSettingsDoc = {
   _id: "instance"
   registrationAllowed?: boolean
   appearance?: InstanceAppearance
+  storage?: SavedS3Config
+  storageArchive?: Record<string, SavedS3Connection>
+  imageUploadLimitMb?: number
 }
 
 export type SessionDoc = {
@@ -45,6 +62,7 @@ export type WorkspaceDoc = {
   ownerId: ObjectId
   kind: WorkspaceKind
   createdAt: Date
+  logo?: IdentityImageDoc
 }
 
 export type MembershipDoc = {
@@ -62,7 +80,11 @@ export type FolderDoc = {
   name: string
   slug: string
   siteSlug: string | null
+  siteOffline?: boolean
   siteIndexNoteId: ObjectId | null
+  siteTitle?: string
+  siteDescription?: string
+  siteIndexable?: boolean
   publishedAt: Date | null
   createdAt: Date
   updatedAt: Date
@@ -77,6 +99,12 @@ export type PublicationDoc = {
   topics: string[]
   slug: string | null
   publishedAt: Date | null
+  commentsEnabled?: boolean
+  title?: string
+  indexable?: boolean
+  showAuthor?: boolean
+  showTopics?: boolean
+  commentAudience?: PublicationCommentAudience
 }
 
 export type NoteDoc = {
@@ -99,6 +127,7 @@ export type NoteDoc = {
   writePermission: Access
   commentsEnabled: boolean
   publication: PublicationDoc | null
+  attachmentIds?: ObjectId[]
   hackmdImportId?: ObjectId
 }
 
@@ -108,6 +137,7 @@ export type CommentDoc = {
   userId: ObjectId
   body: string
   createdAt: Date
+  surface?: "share" | "publication"
 }
 
 export type InviteDoc = {
@@ -149,8 +179,10 @@ export type UploadDoc = {
   _id: ObjectId
   userId: ObjectId
   noteId: ObjectId | null
+  draftNoteId?: ObjectId
   contentType: string
   createdAt: Date
+  location?: ImageLocation
 }
 
 export type HackmdImportDoc = {
@@ -257,6 +289,58 @@ export const isRegistrationAllowed = async () =>
 export const readInstanceAppearance = async () =>
   (await (await instanceSettings()).findOne({ _id: "instance" }, { projection: { appearance: 1 } }))?.appearance
 
+export const readInstanceStorage = async () =>
+  (await (await instanceSettings()).findOne({ _id: "instance" }, { projection: { storage: 1 } }))?.storage
+
+export const readInstanceStorageForDestination = async (destination: string) => {
+  if (!/^[a-f0-9]{64}$/.test(destination)) return undefined
+
+  const settings = await (await instanceSettings()).findOne(
+    { _id: "instance" },
+    { projection: { storage: 1, [`storageArchive.${destination}`]: 1 } },
+  )
+  const saved = settings?.storage
+  return saved && s3LocationId(saved) === destination
+    ? saved
+    : settings?.storageArchive?.[destination]
+}
+
+export const readImageUploadLimit = async () => {
+  const settings = await (await instanceSettings()).findOne({ _id: "instance" }, { projection: { imageUploadLimitMb: 1 } })
+  return isImageUploadLimit(settings?.imageUploadLimitMb) ? settings.imageUploadLimitMb : defaultImageUploadMb
+}
+
+export const writeImageUploadLimit = async (imageUploadLimitMb: number) => {
+  await (await instanceSettings()).updateOne(
+    { _id: "instance" },
+    { $set: { imageUploadLimitMb } },
+    { upsert: true },
+  )
+}
+
+export const writeInstanceStorage = async (storage: SavedS3Config, previous?: SavedS3Config) => {
+  const result = await (await instanceSettings()).updateOne(
+    { _id: "instance", "storage.revision": previous?.revision ?? { $exists: false } },
+    { $set: { storage }, $unset: { [`storageArchive.${s3LocationId(storage)}`]: "" } },
+    { upsert: !previous },
+  )
+  return Boolean(result.matchedCount || result.upsertedCount)
+}
+
+export const removeInstanceStorage = async (previous: SavedS3Config) => {
+  const { bucket, region, endpoint, pathStyle, encryptedCredentials } = previous
+  const connection = { bucket, region, endpoint, pathStyle, encryptedCredentials }
+  // Keep reads working, including uploads that selected this destination before removal.
+  const result = await (await instanceSettings()).updateOne(
+    { _id: "instance", "storage.revision": previous.revision },
+    {
+      $unset: { storage: "" },
+      $set: { [`storageArchive.${s3LocationId(connection)}`]: connection },
+    },
+  )
+  return Boolean(result.matchedCount)
+}
+
 export const writeInstanceAppearance = async (appearance: InstanceAppearance) => {
   await (await instanceSettings()).updateOne(
     { _id: "instance" },
@@ -337,15 +421,32 @@ export const toFolder = (folder: FolderDoc): FolderRecord => ({
   name: folder.name,
   slug: folder.slug,
   siteSlug: folder.siteSlug,
+  siteOffline: folder.siteOffline === true,
   siteIndexNoteId: idString(folder.siteIndexNoteId),
+  siteTitle: folder.siteTitle ?? "",
+  siteDescription: folder.siteDescription ?? "",
+  siteIndexable: folder.siteIndexable !== false,
   publishedAt: iso(folder.publishedAt),
   createdAt: folder.createdAt.toISOString(),
   updatedAt: folder.updatedAt.toISOString(),
   deletedAt: iso(folder.deletedAt),
 })
 
-export const toNote = (note: NoteDoc, withContent: boolean): NoteRecord | NoteDocument => {
-  const record: NoteRecord = {
+export const publicationPreferences = (publication: PublicationDoc | null) => ({
+  publicationTitle: publication?.title ?? "",
+  publicationIndexable: publication?.indexable ?? true,
+  publicationShowAuthor: publication?.showAuthor ?? true,
+  publicationShowTopics: publication?.showTopics ?? true,
+  publicationCommentAudience: publication?.commentAudience ?? "signed-in",
+})
+
+type StoredNoteRecord = NoteRecord & ReturnType<typeof publicationPreferences>
+
+export function toNote(note: NoteDoc, withContent: true): StoredNoteRecord & NoteDocument
+export function toNote(note: NoteDoc, withContent: false): StoredNoteRecord
+export function toNote(note: NoteDoc, withContent: boolean): StoredNoteRecord | (StoredNoteRecord & NoteDocument)
+export function toNote(note: NoteDoc, withContent: boolean): StoredNoteRecord | (StoredNoteRecord & NoteDocument) {
+  const record: StoredNoteRecord = {
     id: note._id.toString(),
     workspaceId: note.workspaceId.toString(),
     folderId: idString(note.folderId),
@@ -362,11 +463,13 @@ export const toNote = (note: NoteDoc, withContent: boolean): NoteRecord | NoteDo
     readPermission: note.readPermission,
     writePermission: note.writePermission,
     commentsEnabled: note.commentsEnabled,
+    publicationCommentsEnabled: note.publication?.commentsEnabled === true,
     published: note.publication?.status === "published",
     publicationSlug: note.publication?.slug ?? null,
     publicationDescription: note.publication?.description ?? "",
     publicationCover: note.publication?.coverPath ?? null,
     publicationTopics: note.publication?.topics ?? [],
+    ...publicationPreferences(note.publication),
     publishedAt: iso(note.publication?.publishedAt ?? null),
   }
   if (!withContent) return record

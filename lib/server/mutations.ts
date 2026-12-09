@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation"
 
+import type { FolderSiteSettings } from "@/lib/folder-site"
 import {
   acceptNewInvite,
   claimOpenInvite,
@@ -44,7 +45,7 @@ import {
 import { parseWorkspaceSetup, type WorkspaceSetup } from "@/lib/workspace-setup"
 import { markAllNotificationsReadFor, markNotificationReadFor } from "@/lib/server/notifications"
 import { safeNextPath } from "@/lib/slug"
-import type { WorkspaceRole } from "@/lib/types"
+import type { CommentContext, WorkspaceRole } from "@/lib/types"
 
 const accountDestination = (next: FormDataEntryValue | null, slug: string) => {
   const path = safeNextPath(next)
@@ -167,8 +168,9 @@ export const publishFolder = async (
   slug: string,
   folderId: string,
   siteSlug: string,
-  indexNoteId: string | null
-) => publishFolderFor(slug, folderId, siteSlug, indexNoteId)
+  indexNoteId: string | null,
+  settings?: FolderSiteSettings,
+) => publishFolderFor(slug, folderId, siteSlug, indexNoteId, settings)
 
 export const unpublishFolder = async (slug: string, folderId: string) =>
   unpublishFolderFor(slug, folderId)
@@ -192,10 +194,11 @@ export const toggleBookmark = async (noteId: string) => toggleBookmarkFor(noteId
 export const searchWorkspace = async (slug: string, query: string) =>
   searchWorkspaceFor(slug, query)
 
-export const addComment = async (noteId: string, body: string) =>
-  addCommentFor(noteId, body)
+export const addComment = async (noteId: string, body: string, context: CommentContext) =>
+  addCommentFor(noteId, body, context)
 
-export const removeComment = async (commentId: string) => deleteCommentFor(commentId)
+export const removeComment = async (commentId: string, context: CommentContext) =>
+  deleteCommentFor(commentId, context)
 
 export const setRegistrationAllowed = async (allowed: boolean) =>
   adminSetRegistrationAllowed(allowed)

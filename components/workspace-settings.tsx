@@ -6,6 +6,7 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import { HackmdImportForm } from "@/components/hackmd-import-form"
+import { IdentityImageSettings } from "@/components/identity-image-settings"
 import { removeWorkspace, renameWorkspace } from "@/lib/server/mutations"
 import type { WorkspaceKind, WorkspaceRole } from "@/lib/types"
 import {
@@ -25,17 +26,25 @@ import {
 import { Input } from "@/components/ui/input"
 
 export const WorkspaceSettings = ({
+  id,
   slug,
   name,
   kind,
   role,
   memberCount,
+  logoUrl,
+  uploadsEnabled,
+  imageUploadLimitMb,
 }: {
+  id: string
   slug: string
   name: string
   kind: WorkspaceKind
   role: WorkspaceRole
   memberCount: number
+  logoUrl?: string
+  uploadsEnabled: boolean
+  imageUploadLimitMb: number
 }) => {
   const router = useRouter()
   const [workspaceName, setWorkspaceName] = React.useState(name)
@@ -125,6 +134,8 @@ export const WorkspaceSettings = ({
           </Link>
         </SettingsRow>
       </SettingsGroup>
+      <IdentityImageSettings name={name} kind="workspace" ownerId={id} imageUrl={logoUrl}
+        uploadsEnabled={uploadsEnabled} imageUploadLimitMb={imageUploadLimitMb} canEdit={canRename} />
       <SettingsGroup
         title="Import from HackMD"
         description="Add the folders and notes from a HackMD workspace without changing existing content."

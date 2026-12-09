@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
 
 import type { AppRole } from "@/lib/types"
+import { httpOrigin } from "@/lib/upload-path"
 
 export const SESSION_COOKIE = "whackmd_session"
 
@@ -21,6 +22,8 @@ export const sessionSecret = () => {
 
 export const appUrl = () =>
   (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "")
+
+export const uploadOrigin = () => httpOrigin(process.env.APP_URL)
 
 export const uploadDir = () => process.env.UPLOAD_DIR || "uploads"
 

@@ -4,6 +4,6 @@ node_modules
 data
 uploads
 .env
-.env.local
+.env.*
 *.md
 !README.md

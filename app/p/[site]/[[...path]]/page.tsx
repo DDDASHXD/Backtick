@@ -1,139 +1,276 @@
 import type { Metadata } from "next"
-import type { ReactNode } from "react"
-import Link from "next/link"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
+import * as React from "react"
 
 import { CommentThread } from "@/components/comment-thread"
-import { MarkdownView } from "@/components/markdown-view"
-import { folderChain, notePublicPath } from "@/lib/paths"
-import { getComments, resolvePublic } from "@/lib/server/queries"
+import { ReaderArticle } from "@/components/reader-article"
+import { ReaderChrome } from "@/components/reader-chrome"
+import {
+  ReaderBreadcrumbs,
+  ReaderFolderContents,
+  ReaderPageLinks,
+  ReaderSiteNavigation,
+} from "@/components/reader-site-navigation"
+import { appUrl, uploadOrigin } from "@/lib/cookie"
+import { oid, toFolder, toNote } from "@/lib/db"
+import { markdownBody } from "@/lib/markdown-frontmatter"
+import { folderChain } from "@/lib/paths"
+import { canManageNote } from "@/lib/permissions"
+import { readerCoverSource } from "@/lib/reader-assets"
+import { buildReaderSite, readerNeighbors } from "@/lib/reader-site"
+import { canPostPublicationComment } from "@/lib/server/note-surfaces"
+import { getComments, membershipFor, resolvePublic } from "@/lib/server/queries"
 import { getCurrentUser } from "@/lib/server/session"
-import { toNote } from "@/lib/db"
-import type { NoteDocument } from "@/lib/types"
+import type { NoteRecord } from "@/lib/types"
 
 export const dynamic = "force-dynamic"
 
-const PublicPage = async ({
-  params,
+type PublicPageProps = { params: Promise<{ site: string; path?: string[] }> }
+const loadPublication = React.cache((site: string, path: string) =>
+  resolvePublic([site, ...(JSON.parse(path) as string[])]),
+)
+const assetContext = (canonicalPath: string) =>
+  `publication=${encodeURIComponent(canonicalPath)}`
+const publicTitle = (note: NoteRecord) => note.publicationTitle || note.title
+
+const PublicDiscussion = async ({
+  note,
+  address,
 }: {
-  params: Promise<{ site: string; path?: string[] }>
+  note: NoteRecord
+  address: string
 }) => {
-  const { site, path = [] } = await params
-  const resolved = await resolvePublic([site, ...path])
-  if (!resolved) notFound()
   const user = await getCurrentUser()
-
-  if (resolved.kind === "folder") {
-    const indexId = resolved.crumbs.length === 0 ? resolved.site.siteIndexNoteId : null
-    const index = indexId
-      ? resolved.notes.find((note) => note.id === indexId.toString())
-      : null
-    const folderId = resolved.folder._id.toString()
-    const childFolders = resolved.folders.filter((folder) => folder.parentId === folderId)
-    const childNotes = resolved.notes.filter((note) => note.folderId === folderId && note.id !== index?.id)
-    return (
-      <PublicFrame title={resolved.folder.name} siteSlug={resolved.site.siteSlug ?? site}>
-        {index ? <Article note={index} signedIn={Boolean(user)} /> : null}
-        <ul className="mx-auto grid max-w-2xl gap-2 px-6 py-6">
-          {childFolders.map((folder) => {
-            const chain = folderChain(resolved.folders, folder.id)
-            const start = chain.findIndex((item) => item.id === resolved.site._id.toString())
-            const tail = chain.slice(start + 1).map((item) => item.slug)
-            return (
-              <li key={folder.id}>
-                <Link className="underline" href={`/p/${resolved.site.siteSlug}/${tail.join("/")}`}>
-                  {folder.name}
-                </Link>
-              </li>
-            )
-          })}
-          {childNotes.map((note) => (
-            <li key={note.id}>
-              <Link className="underline" href={notePublicPath(resolved.folders, note) ?? "#"}>
-                {note.title}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </PublicFrame>
-    )
-  }
-
-  const note = toNote(resolved.note, true) as NoteDocument
+  const viewerId = user?._id.toString()
+  const viewer = viewerId ? { id: viewerId } : null
+  const workspaceId = oid(note.workspaceId)
+  const membership =
+    user && workspaceId ? await membershipFor(user._id, workspaceId) : null
+  const canManage = canManageNote(viewer, note, membership)
+  const comments = await getComments(
+    note.id,
+    "publication",
+    viewerId,
+    canManage,
+  )
   return (
-    <PublicFrame title={note.title} description={note.publicationDescription} siteSlug={resolved.site?.siteSlug ?? note.publicationSlug ?? site}>
-      {note.publicationCover ? (
-        // User uploads are served by this app and are not passed through the image optimizer.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={note.publicationCover}
-          alt=""
-          className="mx-auto mt-8 max-h-80 w-full max-w-3xl rounded-xl object-cover px-6"
-        />
-      ) : null}
-      <Article note={note} signedIn={Boolean(user)} />
-    </PublicFrame>
+    <div className="mt-10">
+      <CommentThread
+        key={note.id}
+        noteId={note.id}
+        comments={comments}
+        context={{ surface: "publication", address }}
+        returnTo={address}
+        signedIn={Boolean(user)}
+        canPost={canPostPublicationComment(viewer, note, membership)}
+        audience={note.publicationCommentAudience}
+      />
+    </div>
   )
 }
 
-const PublicFrame = ({
-  title,
-  description,
-  siteSlug,
-  children,
-}: {
-  title: string
-  description?: string
-  siteSlug: string
-  children: ReactNode
-}) => (
-  <main className="min-h-svh bg-background">
-    <header className="border-b bg-card px-6 py-5">
-      <div className="mx-auto max-w-3xl">
-      <Link href={`/p/${siteSlug}`} className="text-xs font-medium text-muted-foreground hover:text-foreground">
-        {siteSlug}
-      </Link>
-      <h1 className="mt-1 text-2xl font-semibold tracking-tight">{title}</h1>
-      {description ? <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{description}</p> : null}
-      </div>
-    </header>
-    {children}
-  </main>
-)
+const PublicPage = async ({ params }: PublicPageProps) => {
+  const { site, path = [] } = await params
+  const resolved = await loadPublication(site, JSON.stringify(path))
+  if (!resolved) notFound()
+  const requestedPath = `/p/${[site, ...path].map(encodeURIComponent).join("/")}`
+  const { canonicalPath, folder } = resolved
+  if (requestedPath !== canonicalPath) redirect(canonicalPath)
 
-const Article = async ({ note, signedIn }: { note: NoteDocument; signedIn: boolean }) => {
-  const comments = note.commentsEnabled ? await getComments(note.id) : []
+  const note =
+    resolved.kind === "note"
+      ? toNote(resolved.note, true)
+      : resolved.indexNote
+  const siteRecord = resolved.site ? toFolder(resolved.site) : null
+  const isSiteHome = resolved.kind === "folder" && resolved.folder._id.equals(resolved.site._id)
+  const title = note ? publicTitle(note) : ((isSiteHome && siteRecord?.siteTitle) || folder?.name || site)
+  const index = resolved.pages.find((page) => page.id === siteRecord?.siteIndexNoteId)
+  const indexId = index?.id ?? null
+  const documentation = siteRecord
+    ? buildReaderSite({
+        site: { ...siteRecord, name: siteRecord.siteTitle || (index ? publicTitle(index) : siteRecord.name) },
+        folders: resolved.folders,
+        pages: resolved.pages.map((page) => ({ ...page, title: publicTitle(page) })),
+        indexId,
+      })
+    : null
+  const folderId = folder?._id.toString() ?? null
+  const folderTrail = documentation
+    ? folderChain(resolved.folders, folderId)
+    : []
+  const siteStart = folderTrail.findIndex((item) => item.id === siteRecord?.id)
+  const trail = siteStart >= 0 ? folderTrail.slice(siteStart + 1) : []
+  const root = documentation?.root
+  const home = root?.href ?? canonicalPath
+  const trailLinks = trail.reduce<{ title: string; href: string }[]>(
+    (items, item) => {
+      const parent = items.at(-1)?.href ?? home
+      items.push({
+        title: item.name,
+        href: `${parent}/${encodeURIComponent(item.slug)}`,
+      })
+      return items
+    },
+    [],
+  )
+  const breadcrumbItems = root
+    ? [
+        { title: root.title, href: home },
+        ...trailLinks,
+        ...(resolved.kind === "note" ? [{ title, href: canonicalPath }] : []),
+      ]
+    : []
+  const current =
+    resolved.kind === "note" && note?.id !== indexId
+      ? (note?.id ?? "")
+      : (folderId ?? "")
+  const branch = folderId
+    ? documentation?.branchesById.get(folderId)
+    : undefined
+  const hasFolderContents = Boolean(branch && (branch.pages.length || branch.branches.length))
+  const neighbors = documentation
+    ? readerNeighbors(documentation.ordered, note?.id ?? current)
+    : {}
+  const assetQuery = assetContext(canonicalPath)
+  const assetOrigin = uploadOrigin()
+  const cover = readerCoverSource(note?.publicationCover, assetQuery, assetOrigin)
+
   return (
-    <>
-      <article className="markdown prose prose-neutral dark:prose-invert mx-auto max-w-3xl px-6 py-10">
-        <MarkdownView content={note.content} />
-      </article>
-      <CommentThread
-        noteId={note.id}
-        comments={comments}
-        enabled={note.commentsEnabled}
-        signedIn={signedIn}
-      />
-    </>
+    <div className="min-h-svh bg-background">
+      <ReaderChrome
+        label={root ? "Documentation" : "Published note"}
+        title={siteRecord?.siteTitle || siteRecord?.name || title}
+        home={home}
+      >
+        {note?.publicationCommentsEnabled ? (
+          <a
+            href="#discussion"
+            className="rounded-md px-2 py-1.5 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2"
+          >
+            Discussion
+          </a>
+        ) : null}
+      </ReaderChrome>
+      <main
+        id="reader-main"
+        tabIndex={-1}
+        className={
+          root
+            ? "mx-auto w-full max-w-7xl items-start gap-8 px-5 pt-6 pb-12 sm:px-8 lg:grid lg:grid-cols-[minmax(12rem,15rem)_minmax(0,1fr)] lg:pt-10 xl:gap-14"
+            : "mx-auto w-full max-w-5xl px-5 py-9 sm:px-8 sm:py-14"
+        }
+      >
+        {root ? (
+          <ReaderSiteNavigation
+            key={current}
+            root={root}
+            current={current}
+            trail={trail.map((item) => item.id)}
+          />
+        ) : null}
+        <div className="min-w-0">
+          {breadcrumbItems.length > 1 ? (
+            <ReaderBreadcrumbs items={breadcrumbItems} />
+          ) : null}
+          {note ? (
+            <ReaderArticle
+              title={title}
+              author={resolved.authorName}
+              description={note.publicationDescription}
+              cover={cover}
+              topics={note.publicationShowTopics === false ? [] : note.publicationTopics}
+              content={markdownBody(note.content)}
+              assetQuery={assetQuery}
+              uploadOrigin={assetOrigin}
+              hasSiteNavigation={Boolean(root)}
+            />
+          ) : (
+            <header className="mb-8 grid gap-2 border-b pb-7 sm:mb-10">
+              <p className="text-xs font-semibold tracking-wider text-brand-accent uppercase">
+                {current === root?.id ? "Site overview" : "Folder overview"}
+              </p>
+              <h1 className="text-4xl leading-tight font-semibold tracking-tight wrap-anywhere sm:text-5xl">
+                {title}
+              </h1>
+              {isSiteHome && siteRecord?.siteDescription ? (
+                <p className="max-w-prose text-muted-foreground wrap-anywhere">{siteRecord.siteDescription}</p>
+              ) : null}
+              {branch?.pageCount ? (
+                <p className="text-sm text-muted-foreground">
+                  {branch.pageCount} published{" "}
+                  {branch.pageCount === 1 ? "page" : "pages"}
+                </p>
+              ) : null}
+            </header>
+          )}
+          {resolved.kind === "folder" && (!note || hasFolderContents) ? (
+            <div className={note ? "mt-10 border-t pt-7" : undefined}>
+              <ReaderFolderContents branch={branch} />
+            </div>
+          ) : null}
+          <ReaderPageLinks {...neighbors} />
+          {note?.publicationCommentsEnabled ? (
+            <PublicDiscussion note={note} address={canonicalPath} />
+          ) : null}
+        </div>
+      </main>
+    </div>
   )
 }
 
 export const generateMetadata = async ({
   params,
-}: {
-  params: Promise<{ site: string; path?: string[] }>
-}): Promise<Metadata> => {
+}: PublicPageProps): Promise<Metadata> => {
   const { site, path = [] } = await params
-  const resolved = await resolvePublic([site, ...path])
-  if (!resolved) return { title: "Not found" }
-  if (resolved.kind === "folder") {
-    return { title: resolved.folder.name, robots: { index: true, follow: true } }
-  }
-  const note = toNote(resolved.note, false)
+  const resolved = await loadPublication(site, JSON.stringify(path))
+  if (!resolved)
+    return { title: "Not found", robots: { index: false, follow: false } }
+  const note =
+    resolved.kind === "note" ? toNote(resolved.note, false) : resolved.indexNote
+  const isSiteHome = resolved.kind === "folder" && resolved.folder._id.equals(resolved.site._id)
+  const title = (isSiteHome && resolved.site?.siteTitle) ||
+    (note ? publicTitle(note) : (resolved.folder?.name ?? site))
+  const description =
+    (isSiteHome && resolved.site?.siteDescription) ||
+    note?.publicationDescription?.trim() ||
+    (note
+      ? `${title} is published with WhackMD.`
+      : `Browse the published pages in ${title}.`)
+  const metadataBase = new URL(appUrl())
+  const url = new URL(resolved.canonicalPath, metadataBase)
+  const cover = readerCoverSource(
+    note?.publicationCover,
+    assetContext(resolved.canonicalPath),
+    uploadOrigin(),
+  )
+  const image = cover ? new URL(cover, metadataBase) : undefined
   return {
-    title: note.title,
-    description: note.publicationDescription,
-    robots: { index: true, follow: true },
+    title,
+    description,
+    metadataBase,
+    alternates: { canonical: url },
+    robots: { index: resolved.site?.siteIndexable !== false && note?.publicationIndexable !== false, follow: true },
+    openGraph: {
+      title,
+      description,
+      url,
+      siteName: resolved.site?.siteTitle || resolved.site?.name || "WhackMD",
+      ...(note
+        ? {
+            type: "article",
+            publishedTime: note.publishedAt ?? undefined,
+            authors: resolved.authorName ? [resolved.authorName] : undefined,
+            tags: note.publicationShowTopics === false ? undefined : note.publicationTopics,
+          }
+        : { type: "website" }),
+      images: image ? [{ url: image, alt: title }] : undefined,
+    },
+    twitter: {
+      card: image ? "summary_large_image" : "summary",
+      title,
+      description,
+      images: image ? [{ url: image, alt: title }] : undefined,
+    },
   }
 }
 

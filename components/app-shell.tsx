@@ -230,18 +230,11 @@ export const AppShell = ({
             standalone && "max-md:order-last max-md:px-3 max-md:py-2"
           )}
         >
-          <NotificationsLink
-            unread={unreadNotifications}
-            active={pathname === "/notifications"}
-            compact
-            onNavigate={closeNavigation}
-          />
-          <CommandPaletteButton compact className="size-11 rounded-full" />
           <Button
             ref={navigationButton}
             variant="ghost"
             size="lg"
-            className="ms-auto h-11 rounded-full"
+            className="workspace-mobile-navigation-toggle order-last ms-auto h-11 min-h-[44px] rounded-full"
             aria-expanded={mobileOpen}
             aria-controls={navigationId}
             onClick={() => setMobileOpen((open) => !open)}
@@ -249,6 +242,14 @@ export const AppShell = ({
             Navigation
             <HugeiconsIcon icon={mobileOpen ? Cancel01Icon : Menu01Icon} aria-hidden="true" />
           </Button>
+          <NotificationsLink
+            unread={unreadNotifications}
+            active={pathname === "/notifications"}
+            compact
+            className="min-h-[44px] min-w-[44px]"
+            onNavigate={closeNavigation}
+          />
+          <CommandPaletteButton compact className="size-11 min-h-[44px] min-w-[44px] rounded-full" />
         </nav>
         <div
           data-nav-open={mobileOpen}

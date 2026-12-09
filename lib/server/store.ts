@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto"
 import { ObjectId } from "mongodb"
 import { revalidatePath } from "next/cache"
 
+import { uploadOrigin } from "@/lib/cookie"
 import {
   bookmarks,
   comments,
@@ -16,7 +17,9 @@ import {
   notifications,
   oid,
   openInvites,
+  publicationPreferences,
   sessions,
+  toFolder,
   toNote,
   uploads,
   users,
@@ -27,14 +30,21 @@ import {
   type NoteDoc,
   type UserDoc,
 } from "@/lib/db"
+import { folderSiteDescriptionLimit, folderSiteTitleLimit, type FolderSiteSettings } from "@/lib/folder-site"
 import { inviteLink, sendInviteEmail } from "@/lib/mail"
+import { markdownAttachmentIds, uploadIdFromPath } from "@/lib/markdown-attachments"
 import { cleanEditedNoteTags, normalizeNoteTag } from "@/lib/note-tags"
 import { normalizeNoteTitle, noteTitleFromMarkdown } from "@/lib/note-title"
 import { hashPassword, verifyPassword } from "@/lib/password"
-import { canManageNote, canReadNote, canWriteNote, writeFitsRead } from "@/lib/permissions"
+import { canonicalNotePublicPath, folderChain, notePublicPath, publicationSite } from "@/lib/paths"
+import { canManageNote, canReadNote, writeFitsRead } from "@/lib/permissions"
 import { parseQuickNoteDraft } from "@/lib/quick-note"
+import { discardIdentityImage } from "@/lib/server/identity-images"
+import { imageWriter, movePublicationCoverToS3, selectImageWriteConfig, storeImage, type ParsedImage } from "@/lib/server/image-storage"
 import { newNoteDocument } from "@/lib/server/new-note"
+import { canWriteFromContext, loadDiscussionNote, loadPostingNote, uploadBelongsToNote } from "@/lib/server/note-surfaces"
 import { deliverNotification } from "@/lib/server/notifications"
+import { withPublicAddressLock } from "@/lib/server/publication-lock"
 import { endSession, getCurrentUser, startSession } from "@/lib/server/session"
 import { homeWorkspaceSlug, personalWorkspaceSlug } from "@/lib/server/workspace-home"
 import {
@@ -44,7 +54,7 @@ import {
   normalizeEmail,
   slugify,
 } from "@/lib/slug"
-import type { Access, ShareView, WorkspaceRole } from "@/lib/types"
+import type { Access, CommentContext, PublicationCommentAudience, ShareView, WorkspaceRole } from "@/lib/types"
 import { isWorkspaceSlug, suggestWorkspaceSlug, type WorkspaceInviteDraft } from "@/lib/workspace-setup"
 
 export type Result<T extends object = Record<string, never>> =
@@ -93,9 +103,11 @@ const uniqueWorkspaceSlug = async (base: string) => {
 export const uniqueFolderSlug = async (
   workspaceId: ObjectId,
   parentId: ObjectId | null,
-  base: string
+  base: string,
+  except?: ObjectId,
 ) => {
   const collection = await folders()
+  const noteCollection = await notes()
   let slug = slugify(base)
   let n = 2
   while (
@@ -103,8 +115,12 @@ export const uniqueFolderSlug = async (
       workspaceId,
       parentId,
       slug,
+      ...(except ? { _id: { $ne: except } } : {}),
       deletedAt: null,
-    })
+    }) || (parentId && await noteCollection.findOne({
+      workspaceId, folderId: parentId, deletedAt: null,
+      "publication.status": "published", "publication.slug": slug,
+    }, { projection: { _id: 1 } }))
   ) {
     slug = `${slugify(base)}-${n}`
     n += 1
@@ -412,7 +428,8 @@ export const deleteTeam = async (slug: string) => {
   await (await folders()).deleteMany({ workspaceId })
   await (await memberships()).deleteMany({ workspaceId })
   await (await invites()).deleteMany({ workspaceId })
-  await (await workspaces()).deleteOne({ _id: workspaceId })
+  const removed = await (await workspaces()).findOneAndDelete({ _id: workspaceId })
+  await discardIdentityImage(removed?.logo)
   refresh()
   return { ok: true as const, slug: (await personalWorkspaceSlug(user._id)) ?? "" }
 }
@@ -660,7 +677,7 @@ export const setMemberRole = async (
   return { ok: true as const }
 }
 
-export const createFolderFor = async (
+const createFolderWithAddress = async (
   slug: string,
   parentId: string | null,
   name: string
@@ -706,7 +723,7 @@ export const createFolderFor = async (
   return { ok: true as const, id: id.toString() }
 }
 
-export const renameFolderFor = async (slug: string, folderId: string, name: string) => {
+const renameFolderWithAddress = async (slug: string, folderId: string, name: string) => {
   const user = await requireUser()
   const folderObject = oid(folderId)
   if (!user || !folderObject) return fail("Sign in first.")
@@ -718,7 +735,11 @@ export const renameFolderFor = async (slug: string, folderId: string, name: stri
   if (!folder) return fail("Folder not found.")
   const trimmed = name.trim()
   if (!trimmed) return fail("Enter a name.")
-  const nextSlug = await uniqueFolderSlug(folder.workspaceId, folder.parentId, trimmed)
+  const tree = (await (await folders()).find({ workspaceId: folder.workspaceId }).toArray()).map(toFolder)
+  // Renaming a public navigation label shouldn't break its URLs.
+  const nextSlug = publicationSite(tree, folderId)
+    ? folder.slug
+    : await uniqueFolderSlug(folder.workspaceId, folder.parentId, trimmed, folder._id)
   await (
     await folders()
   ).updateOne(
@@ -728,6 +749,14 @@ export const renameFolderFor = async (slug: string, folderId: string, name: stri
   refresh()
   return { ok: true as const }
 }
+
+const addressBusy = () => fail("Another public address is being updated. Try again.")
+
+export const createFolderFor = async (...args: Parameters<typeof createFolderWithAddress>) =>
+  await withPublicAddressLock(() => createFolderWithAddress(...args)) ?? addressBusy()
+
+export const renameFolderFor = async (...args: Parameters<typeof renameFolderWithAddress>) =>
+  await withPublicAddressLock(() => renameFolderWithAddress(...args)) ?? addressBusy()
 
 const descendantIds = (all: FolderDoc[], root: ObjectId) => {
   const ids = new Set<string>([root.toString()])
@@ -773,7 +802,7 @@ export const deleteFolderFor = async (slug: string, folderId: string) => {
   return { ok: true as const }
 }
 
-export const restoreFolderFor = async (slug: string, folderId: string) => {
+const restoreFolderWithAddress = async (slug: string, folderId: string) => {
   const user = await requireUser()
   const folderObject = oid(folderId)
   if (!user || !folderObject) return fail("Sign in first.")
@@ -782,8 +811,43 @@ export const restoreFolderFor = async (slug: string, folderId: string) => {
   const all = await (await folders()).find({ workspaceId: loaded.workspace._id }).toArray()
   const target = all.find((folder) => folder._id.equals(folderObject))
   if (!target?.deletedAt) return fail("Folder not found.")
+  if (target.parentId && folderChain(all.map(toFolder), target.parentId.toString())
+    .some((ancestor) => ancestor.deletedAt)) return fail("Restore the parent folder first.")
   const stamp = target.deletedAt
   const ids = descendantIds(all, target._id)
+  const tree = all.map(toFolder)
+  const affected = new Set(ids.map((id) => id.toString()))
+  const restoring = tree.filter((folder) =>
+    affected.has(folder.id) && folder.deletedAt === stamp.toISOString())
+  const live = tree.filter((folder) => !folder.deletedAt)
+  const restoringKeys = new Set<string>()
+  for (const folder of restoring) {
+    const key = `${folder.parentId}:${folder.slug}`
+    if (restoringKeys.has(key) || live.some((other) =>
+      other.parentId === folder.parentId && other.slug === folder.slug)) {
+      return fail("A folder already uses an address needed for this restore.")
+    }
+    restoringKeys.add(key)
+    if (folder.parentId && await (await notes()).findOne({
+      workspaceId: loaded.workspace._id, folderId: oid(folder.parentId), deletedAt: null,
+      "publication.status": "published", "publication.slug": folder.slug,
+    }, { projection: { _id: 1 } })) return fail("A published page already uses a folder address.")
+  }
+  const restoringIds = new Set(restoring.map((folder) => folder.id))
+  const nextTree = tree.map((folder) => restoringIds.has(folder.id)
+    ? { ...folder, deletedAt: null } : folder)
+  const publicNotes = await (await notes()).find({
+    workspaceId: loaded.workspace._id, folderId: { $in: ids }, deletedAt: stamp,
+    "publication.status": "published",
+  }).project<NoteDoc>({ content: 0 }).toArray()
+  const restoringPages = new Set<string>()
+  for (const note of publicNotes) {
+    const path = notePublicPath(nextTree, { ...toNote(note, false), published: true })
+    if (path && (restoringPages.has(path) || await publicNoteAddressTaken(note, note.publication?.slug ?? "", nextTree))) {
+      return fail("A published page already uses an address needed for this restore.")
+    }
+    if (path) restoringPages.add(path)
+  }
   await (
     await folders()
   ).updateMany(
@@ -800,43 +864,21 @@ export const restoreFolderFor = async (slug: string, folderId: string) => {
   return { ok: true as const }
 }
 
-const ancestorPublished = async (folderId: ObjectId | null, except?: ObjectId) => {
-  const collection = await folders()
-  let current = folderId
-  const seen = new Set<string>()
-  while (current && !seen.has(current.toString())) {
-    seen.add(current.toString())
-    const folder = await collection.findOne({ _id: current })
-    if (!folder || folder.deletedAt) return null
-    if (
-      folder.siteSlug &&
-      folder.publishedAt &&
-      (!except || !folder._id.equals(except))
-    ) {
-      return folder
-    }
-    current = folder.parentId
-  }
-  return null
-}
+export const restoreFolderFor = async (...args: Parameters<typeof restoreFolderWithAddress>) =>
+  await withPublicAddressLock(() => restoreFolderWithAddress(...args)) ?? addressBusy()
 
-const insideFolder = (all: FolderDoc[], ancestor: ObjectId, folderId: ObjectId | null) => {
-  if (!folderId) return false
-  const byId = new Map(all.map((folder) => [folder._id.toString(), folder]))
-  let current = byId.get(folderId.toString())
-  const seen = new Set<string>()
-  while (current && !seen.has(current._id.toString())) {
-    if (current._id.equals(ancestor)) return true
-    seen.add(current._id.toString())
-    current = current.parentId ? byId.get(current.parentId.toString()) : undefined
-  }
-  return false
-}
+const normalizeNoteAddressSlug = (slug: string) => slug.trim().toLowerCase()
 
-const standaloneSlugTaken = async (slug: string, exceptNoteId?: ObjectId) => {
+const shareAddressTaken = async (slug: string, exceptNoteId: ObjectId) =>
+  Boolean(await (await notes()).findOne(
+    { shareSlug: slug, _id: { $ne: exceptNoteId } },
+    { projection: { _id: 1 } },
+  ))
+
+const standaloneSlugTaken = async (slug: string, exceptNoteId?: ObjectId, exceptSiteId?: ObjectId) => {
   const site = await (
     await folders()
-  ).findOne({ siteSlug: slug, deletedAt: null, publishedAt: { $ne: null } })
+  ).findOne({ siteSlug: slug, ...(exceptSiteId ? { _id: { $ne: exceptSiteId } } : {}) }, { projection: { _id: 1 } })
   if (site) return true
   const candidates = await (
     await notes()
@@ -845,20 +887,63 @@ const standaloneSlugTaken = async (slug: string, exceptNoteId?: ObjectId) => {
       deletedAt: null,
       "publication.status": "published",
       "publication.slug": slug,
+      ...(exceptNoteId ? { _id: { $ne: exceptNoteId } } : {}),
     })
+    .project<Pick<NoteDoc, "workspaceId" | "folderId">>({ workspaceId: 1, folderId: 1 })
     .toArray()
+  const trees = new Map<string, ReturnType<typeof toFolder>[]>()
   for (const note of candidates) {
-    if (exceptNoteId && note._id.equals(exceptNoteId)) continue
-    if (!(await ancestorPublished(note.folderId))) return true
+    const workspaceId = note.workspaceId.toString()
+    let tree = note.folderId ? trees.get(workspaceId) : []
+    if (!tree) {
+      tree = (await (await folders()).find({ workspaceId: note.workspaceId }).toArray()).map(toFolder)
+      trees.set(workspaceId, tree)
+    }
+    if (notePublicPath(tree, { folderId: note.folderId?.toString() ?? null, published: true, publicationSlug: slug }) === `/p/${slug}`) return true
   }
   return false
 }
 
-export const publishFolderFor = async (
+const publicNoteAddressTaken = async (
+  note: Pick<NoteDoc, "_id" | "folderId" | "workspaceId">,
+  slug: string,
+  candidateTree?: ReturnType<typeof toFolder>[],
+) => {
+  const folderId = note.folderId?.toString() ?? null
+  const tree = candidateTree ?? (folderId
+    ? (await (await folders()).find({ workspaceId: note.workspaceId }).toArray()).map(toFolder)
+    : [])
+  if (!publicationSite(tree, folderId) && await standaloneSlugTaken(slug, note._id)) return true
+  if (!note.folderId) return false
+  if (tree.some((folder) =>
+    folder.parentId === folderId && folder.slug === slug && !folder.deletedAt)) return true
+  return Boolean(await (await notes()).findOne({
+    workspaceId: note.workspaceId, folderId: note.folderId, deletedAt: null,
+    _id: { $ne: note._id },
+    "publication.status": "published", "publication.slug": slug,
+  }, { projection: { _id: 1 } }))
+}
+
+export const checkFolderSiteAddressFor = async (slug: string, folderId: string, address: string) => {
+  const user = await requireUser()
+  const id = oid(folderId)
+  if (!user || !id) return null
+  const loaded = await loadMembership(user, slug)
+  if (!loaded || !canInvite(loaded.membership.role)) return null
+  const folder = await (await folders()).findOne({
+    _id: id, workspaceId: loaded.workspace._id, deletedAt: null,
+  }, { projection: { _id: 1 } })
+  if (!folder) return null
+  const normalized = normalizeNoteAddressSlug(address)
+  return { available: isShareSlug(normalized) && !await standaloneSlugTaken(normalized, undefined, id) }
+}
+
+const publishFolderWithAddress = async (
   slug: string,
   folderId: string,
   siteSlug: string,
-  indexNoteId: string | null
+  indexNoteId: string | null,
+  settings?: FolderSiteSettings,
 ) => {
   const user = await requireUser()
   const folderObject = oid(folderId)
@@ -867,21 +952,24 @@ export const publishFolderFor = async (
   if (!loaded || !canInvite(loaded.membership.role)) {
     return fail("You cannot publish this folder.")
   }
-  const normalized = siteSlug.trim().toLowerCase()
+  const normalized = typeof siteSlug === "string" ? siteSlug.trim().toLowerCase() : ""
   if (!isShareSlug(normalized)) {
-    return fail("Use letters, numbers, and dashes. Do not start with a dash.")
+    return fail("Use up to 80 letters or numbers, separated by single hyphens or underscores.")
+  }
+  if (settings !== undefined && (!settings ||
+    typeof settings.title !== "string" || typeof settings.description !== "string" ||
+    typeof settings.indexable !== "boolean")) {
+    return fail("Invalid site settings.")
   }
   const all = await (await folders()).find({ workspaceId: loaded.workspace._id }).toArray()
   const folder = all.find((item) => item._id.equals(folderObject) && !item.deletedAt)
   if (!folder) return fail("Folder not found.")
-  const clash = await (
-    await folders()
-  ).findOne({
-    siteSlug: normalized,
-    deletedAt: null,
-    _id: { $ne: folder._id },
-  })
-  if (clash || (await standaloneSlugTaken(normalized))) {
+  const tree = all.map(toFolder)
+  const ancestry = folderChain(tree, folderId)
+  if (!ancestry.length || ancestry[0].parentId || ancestry.some((item) => item.deletedAt)) {
+    return fail("Restore the parent folder before publishing.")
+  }
+  if (await standaloneSlugTaken(normalized, undefined, folder._id)) {
     return fail("That site address is already used.")
   }
   let index: ObjectId | null = null
@@ -890,8 +978,13 @@ export const publishFolderFor = async (
     const note = noteObject
       ? await (await notes()).findOne({ _id: noteObject, workspaceId: loaded.workspace._id, deletedAt: null })
       : null
-    if (!note || !insideFolder(all, folder._id, note.folderId)) {
-      return fail("Choose an index page from this folder.")
+    const candidateTree = tree.map((item) => item.id === folderId
+      ? { ...item, siteSlug: normalized, publishedAt: new Date().toISOString(), siteOffline: false }
+      : item)
+    if (!note || !note.publication?.slug ||
+      !notePublicPath(candidateTree, toNote(note, false))?.startsWith(`/p/${normalized}/`) ||
+      await publicNoteAddressTaken(note, note.publication.slug, candidateTree)) {
+      return fail("Choose a published page belonging to this site.")
     }
     index = note._id
   }
@@ -902,7 +995,13 @@ export const publishFolderFor = async (
     {
       $set: {
         siteSlug: normalized,
+        siteOffline: false,
         siteIndexNoteId: index,
+        ...(settings ? {
+          siteTitle: settings.title.trim().slice(0, folderSiteTitleLimit),
+          siteDescription: settings.description.trim().slice(0, folderSiteDescriptionLimit),
+          siteIndexable: settings.indexable,
+        } : {}),
         publishedAt: folder.publishedAt ?? new Date(),
         updatedAt: new Date(),
       },
@@ -912,21 +1011,28 @@ export const publishFolderFor = async (
   return { ok: true as const, path: `/p/${normalized}` }
 }
 
-export const unpublishFolderFor = async (slug: string, folderId: string) => {
+const unpublishFolderWithAddress = async (slug: string, folderId: string) => {
   const user = await requireUser()
   const folderObject = oid(folderId)
   if (!user || !folderObject) return fail("Sign in first.")
   const loaded = await loadMembership(user, slug)
   if (!loaded || !canInvite(loaded.membership.role)) return fail("You cannot unpublish this folder.")
-  await (
+  const outcome = await (
     await folders()
   ).updateOne(
-    { _id: folderObject, workspaceId: loaded.workspace._id },
-    { $set: { publishedAt: null, updatedAt: new Date() } }
+    { _id: folderObject, workspaceId: loaded.workspace._id, deletedAt: null, siteSlug: { $type: "string" } },
+    { $set: { siteOffline: true, publishedAt: null, updatedAt: new Date() } }
   )
+  if (!outcome.matchedCount) return fail("Site not found.")
   refresh()
   return { ok: true as const }
 }
+
+export const publishFolderFor = async (...args: Parameters<typeof publishFolderWithAddress>) =>
+  await withPublicAddressLock(() => publishFolderWithAddress(...args)) ?? addressBusy()
+
+export const unpublishFolderFor = async (...args: Parameters<typeof unpublishFolderWithAddress>) =>
+  await withPublicAddressLock(() => unpublishFolderWithAddress(...args)) ?? addressBusy()
 
 export const createNoteFor = async (slug: string, folderId: string | null) => {
   const user = await requireUser()
@@ -977,6 +1083,11 @@ export const duplicateNoteFor = async (slug: string, noteId: string) => {
   }
   const now = new Date()
   const id = new ObjectId()
+  const referenced = [...markdownAttachmentIds(note.content, uploadOrigin())].map((value) => oid(value)!)
+  const inherited = referenced.length
+    ? (await (await uploads()).find({ _id: { $in: referenced } }).toArray())
+      .filter((upload) => uploadBelongsToNote(upload, note)).map((upload) => upload._id)
+    : []
   await (
     await notes()
   ).insertOne({
@@ -994,6 +1105,7 @@ export const duplicateNoteFor = async (slug: string, noteId: string) => {
     writePermission: "owner",
     commentsEnabled: false,
     publication: null,
+    attachmentIds: inherited,
   })
   refresh()
   return { ok: true as const, id: id.toString() }
@@ -1020,7 +1132,7 @@ export const deleteNoteFor = async (slug: string, noteId: string) => {
   return { ok: true as const }
 }
 
-export const restoreNoteFor = async (slug: string, noteId: string) => {
+const restoreNoteWithAddress = async (slug: string, noteId: string) => {
   const user = await requireUser()
   const noteObject = oid(noteId)
   if (!user || !noteObject) return fail("Sign in first.")
@@ -1030,11 +1142,13 @@ export const restoreNoteFor = async (slug: string, noteId: string) => {
     await notes()
   ).findOne({ _id: noteObject, workspaceId: loaded.workspace._id })
   if (!note?.deletedAt) return fail("Note not found.")
-  if (note.folderId) {
-    const folder = await (await folders()).findOne({ _id: note.folderId })
-    if (folder?.deletedAt) {
-      return fail("Restore the folder first.")
-    }
+  const tree = (await (await folders()).find({ workspaceId: note.workspaceId }).toArray()).map(toFolder)
+  if (folderChain(tree, note.folderId?.toString() ?? null).some((folder) => folder.deletedAt)) {
+    return fail("Restore the folder first.")
+  }
+  if (note.publication?.status === "published" && note.publication.slug &&
+    await publicNoteAddressTaken(note, note.publication.slug, tree)) {
+    return fail("A published page already uses this note’s address.")
   }
   await (
     await notes()
@@ -1042,6 +1156,9 @@ export const restoreNoteFor = async (slug: string, noteId: string) => {
   refresh()
   return { ok: true as const }
 }
+
+export const restoreNoteFor = async (...args: Parameters<typeof restoreNoteWithAddress>) =>
+  await withPublicAddressLock(() => restoreNoteWithAddress(...args)) ?? addressBusy()
 
 export const toggleBookmarkFor = async (noteId: string) => {
   const user = await requireUser()
@@ -1129,7 +1246,40 @@ export type NotePatch = {
     slug: string
     coverPath: string | null
     commentsEnabled: boolean
+    title?: string
+    indexable?: boolean
+    showAuthor?: boolean
+    showTopics?: boolean
+    commentAudience?: PublicationCommentAudience
   }
+}
+
+export const checkNoteAddressFor = async (
+  user: UserDoc,
+  noteId: string,
+  addressType: string | null,
+  inputSlug: string | null,
+) => {
+  const id = oid(noteId)
+  const slug = normalizeNoteAddressSlug(inputSlug ?? "")
+  if (!id || (addressType !== "share" && addressType !== "publication") || !isShareSlug(slug)) {
+    return { ok: false as const, status: 400, error: "Invalid address check." }
+  }
+  const note = await (await notes()).findOne(
+    { _id: id, deletedAt: null },
+    { projection: { workspaceId: 1, folderId: 1, createdBy: 1 } },
+  )
+  if (!note) return { ok: false as const, status: 404, error: "Note not found." }
+  const membership = note.createdBy.equals(user._id) ? null : await (await memberships()).findOne({
+    workspaceId: note.workspaceId, userId: user._id,
+  }, { projection: { role: 1 } })
+  if (!canManageNote({ id: user._id.toString() }, { createdBy: note.createdBy.toString(), deletedAt: null }, membership)) {
+    return { ok: false as const, status: 404, error: "Note not found." }
+  }
+  const taken = addressType === "share"
+    ? await shareAddressTaken(slug, note._id)
+    : await publicNoteAddressTaken(note, slug)
+  return { ok: true as const, available: !taken }
 }
 
 const cleanTags = (tags: string[]) =>
@@ -1175,6 +1325,14 @@ export const createQuickNoteFor = async (user: UserDoc, noteId: string, input: u
       { upsert: true, returnDocument: "after" }
     )
     if (!saved) throw new Error("Quick note creation did not return a note.")
+    const referenced = [...markdownAttachmentIds(saved.content, uploadOrigin())].map((value) => oid(value)!)
+    if (referenced.length) {
+      await (await uploads()).updateMany(
+        { _id: { $in: referenced }, userId: user._id, noteId: null,
+          $or: [{ draftNoteId: { $exists: false } }, { draftNoteId: saved._id }] },
+        { $set: { noteId: saved._id } },
+      )
+    }
     refresh()
     return { ok: true as const, revision: saved.revision }
   } catch (error) {
@@ -1186,7 +1344,21 @@ export const createQuickNoteFor = async (user: UserDoc, noteId: string, input: u
 export const patchNoteFor = async (
   user: UserDoc,
   noteId: string,
-  patch: NotePatch
+  patch: NotePatch,
+  shareSlug?: string | null,
+) => {
+  if (patch?.publication !== undefined) {
+    return await withPublicAddressLock(() => patchNoteWithAddress(user, noteId, patch, shareSlug))
+      ?? { ok: false as const, status: 409, error: "Another public address is being updated. Try again.", revision: undefined }
+  }
+  return patchNoteWithAddress(user, noteId, patch, shareSlug)
+}
+
+const patchNoteWithAddress = async (
+  user: UserDoc,
+  noteId: string,
+  patch: NotePatch,
+  shareSlug?: string | null,
 ) => {
   const noteObject = oid(noteId)
   if (!noteObject || !Number.isInteger(patch?.revision)) {
@@ -1202,7 +1374,7 @@ export const patchNoteFor = async (
   const writing =
     patch.content !== undefined || patch.title !== undefined || patch.tags !== undefined
   const managing = patch.share !== undefined || patch.publication !== undefined
-  if (writing && !canWriteNote(viewer, record, membership)) {
+  if (writing && !canWriteFromContext(user, note, membership, shareSlug)) {
     return { ok: false as const, status: 403, error: "You cannot edit this note." }
   }
   if (managing && !canManageNote(viewer, record, membership)) {
@@ -1210,6 +1382,9 @@ export const patchNoteFor = async (
   }
   if (!writing && !managing) {
     return { ok: false as const, status: 400, error: "Nothing to update." }
+  }
+  if (note.revision !== patch.revision) {
+    return { ok: false as const, status: 409, error: "This note changed somewhere else.", revision: note.revision }
   }
   const $set: Partial<NoteDoc> = { updatedAt: new Date() }
   if (patch.title !== undefined) {
@@ -1257,7 +1432,14 @@ export const patchNoteFor = async (
       : []
     $set.tags = cleanEditedNoteTags(patch.tags, [...existing], available)
   }
-  if (patch.share) {
+  if (patch.share !== undefined) {
+    if (!patch.share || (patch.share.slug !== null && typeof patch.share.slug !== "string") ||
+      !["edit", "view", "book", "slide"].includes(patch.share.view) ||
+      !["owner", "workspace", "link"].includes(patch.share.read) ||
+      !["owner", "workspace", "link"].includes(patch.share.write) ||
+      typeof patch.share.commentsEnabled !== "boolean") {
+      return { ok: false as const, status: 400, error: "Invalid share settings." }
+    }
     if (!writeFitsRead(patch.share.write, patch.share.read)) {
       return {
         ok: false as const,
@@ -1265,17 +1447,12 @@ export const patchNoteFor = async (
         error: "Write access cannot be wider than read access.",
       }
     }
-    const slug = patch.share.slug?.trim().toLowerCase() || null
+    const slug = normalizeNoteAddressSlug(patch.share.slug ?? "") || null
     if (slug && !isShareSlug(slug)) {
       return { ok: false as const, status: 400, error: "That share address is not valid." }
     }
-    if (slug) {
-      const clash = await (
-        await notes()
-      ).findOne({ shareSlug: slug, _id: { $ne: note._id } })
-      if (clash) {
-        return { ok: false as const, status: 400, error: "That share address is already used." }
-      }
+    if (slug && await shareAddressTaken(slug, note._id)) {
+      return { ok: false as const, status: 400, error: "That share address is already used." }
     }
     $set.shareSlug = slug
     $set.shareView = patch.share.view
@@ -1283,63 +1460,77 @@ export const patchNoteFor = async (
     $set.writePermission = patch.share.write
     $set.commentsEnabled = patch.share.commentsEnabled
   }
-  if (patch.publication) {
-    const slug = patch.publication.slug.trim().toLowerCase()
-    if (patch.publication.status === "published" && !isShareSlug(slug)) {
+  if (patch.publication !== undefined) {
+    if (!patch.publication || !["draft", "published"].includes(patch.publication.status) ||
+      typeof patch.publication.slug !== "string" || typeof patch.publication.description !== "string" ||
+      typeof patch.publication.commentsEnabled !== "boolean" ||
+      (patch.publication.title !== undefined && typeof patch.publication.title !== "string") ||
+      (patch.publication.indexable !== undefined && typeof patch.publication.indexable !== "boolean") ||
+      (patch.publication.showAuthor !== undefined && typeof patch.publication.showAuthor !== "boolean") ||
+      (patch.publication.showTopics !== undefined && typeof patch.publication.showTopics !== "boolean") ||
+      (patch.publication.commentAudience !== undefined &&
+        !["signed-in", "workspace", "managers"].includes(patch.publication.commentAudience)) ||
+      (patch.publication.coverPath !== null && typeof patch.publication.coverPath !== "string") ||
+      !Array.isArray(patch.publication.topics) || patch.publication.topics.some((topic) => typeof topic !== "string")) {
+      return { ok: false as const, status: 400, error: "Invalid publication settings." }
+    }
+    const slug = normalizeNoteAddressSlug(patch.publication.slug)
+    if ((slug || patch.publication.status === "published") && !isShareSlug(slug)) {
       return { ok: false as const, status: 400, error: "That public address is not valid." }
     }
-    const site = await ancestorPublished(note.folderId)
-    if (patch.publication.status === "published") {
-      if (!site && (await standaloneSlugTaken(slug, note._id))) {
-        return { ok: false as const, status: 400, error: "That public address is already used." }
+    if (patch.publication.status === "published" && await publicNoteAddressTaken(note, slug)) {
+      return { ok: false as const, status: 400, error: "That public address is already used." }
+    }
+    const coverPath = patch.publication.coverPath
+    const newCover = coverPath !== note.publication?.coverPath
+    if (coverPath && (newCover || patch.publication.status === "published")) {
+      const coverId = uploadIdFromPath(coverPath, uploadOrigin())
+      const cover = coverId ? await (await uploads()).findOne({ _id: oid(coverId)! }) : null
+      const belongs = cover && uploadBelongsToNote(cover, note)
+      if (!belongs && (newCover || coverId)) {
+        return { ok: false as const, status: 400, error: "Upload a cover image for this note." }
       }
-      if (site) {
-        const siblingFolder = await (
-          await folders()
-        ).findOne({
-          workspaceId: note.workspaceId,
-          parentId: note.folderId,
-          slug,
-          deletedAt: null,
-        })
-        const siblingNote = await (
-          await notes()
-        ).findOne({
-          workspaceId: note.workspaceId,
-          folderId: note.folderId,
-          deletedAt: null,
-          _id: { $ne: note._id },
-          "publication.status": "published",
-          "publication.slug": slug,
-        })
-        if (siblingFolder || siblingNote) {
-          return { ok: false as const, status: 400, error: "That page address is already used here." }
+      if (cover && belongs && patch.publication.status === "published") {
+        try {
+          await movePublicationCoverToS3(cover)
+        } catch {
+          return { ok: false as const, status: 503, error: "Could not move the cover to S3. Check storage or replace the cover and try again." }
         }
       }
     }
+    const previous = publicationPreferences(note.publication)
     $set.publication = {
       status: patch.publication.status,
       description: patch.publication.description.slice(0, 300),
       coverPath: patch.publication.coverPath,
       topics: cleanTags(patch.publication.topics),
       slug: slug || null,
+      commentsEnabled: patch.publication.commentsEnabled,
+      title: patch.publication.title?.trim().slice(0, 200) ?? previous.publicationTitle,
+      indexable: patch.publication.indexable ?? previous.publicationIndexable,
+      showAuthor: patch.publication.showAuthor ?? previous.publicationShowAuthor,
+      showTopics: patch.publication.showTopics ?? previous.publicationShowTopics,
+      commentAudience: patch.publication.commentAudience ?? previous.publicationCommentAudience,
       publishedAt:
         patch.publication.status === "published"
           ? (note.publication?.publishedAt ?? new Date())
           : null,
     }
-    $set.commentsEnabled = patch.publication.commentsEnabled
-    if (patch.publication.topics.length) {
+    if (patch.publication.status === "published" && patch.publication.topics.length) {
       $set.tags = cleanTags([...(patch.tags ?? note.tags), ...patch.publication.topics])
     }
   }
-  const updated = await (
-    await notes()
-  ).findOneAndUpdate(
-    { _id: note._id, revision: patch.revision },
-    { $set, $inc: { revision: 1 } },
-    { returnDocument: "after" }
-  )
+  let updated
+  try {
+    updated = await (await notes()).findOneAndUpdate(
+      { _id: note._id, revision: patch.revision, deletedAt: null },
+      { $set, $inc: { revision: 1 } },
+      { returnDocument: "after" },
+    )
+  } catch (error) {
+    if (!duplicate(error)) throw error
+    return { ok: false as const, status: 400, error: "That share address is already used." }
+  }
   if (!updated) {
     const current = await (await notes()).findOne({ _id: note._id })
     return {
@@ -1349,6 +1540,7 @@ export const patchNoteFor = async (
       revision: current?.revision,
     }
   }
+  const settings = managing ? await noteSettingsResult(updated, Boolean(membership)) : undefined
   refresh()
   return {
     ok: true as const,
@@ -1356,25 +1548,47 @@ export const patchNoteFor = async (
     updatedAt: updated.updatedAt.toISOString(),
     title: updated.title,
     autoTitle: updated.autoTitle === true,
+    settings,
   }
 }
 
-export const addCommentFor = async (noteId: string, body: string) => {
+const noteSettingsResult = async (note: NoteDoc, isMember: boolean) => {
+  const record = toNote(note, false)
+  const [tree, workspace] = await Promise.all([
+    (await folders()).find({ workspaceId: note.workspaceId }).toArray(),
+    isMember ? (await workspaces()).findOne({ _id: note.workspaceId }) : null,
+  ])
+  return {
+    shareSlug: record.shareSlug,
+    shareView: record.shareView,
+    readPermission: record.readPermission,
+    writePermission: record.writePermission,
+    commentsEnabled: record.commentsEnabled,
+    published: record.published,
+    publicationSlug: record.publicationSlug,
+    publicationDescription: record.publicationDescription,
+    publicationCover: record.publicationCover,
+    publicationTopics: record.publicationTopics,
+    publicationCommentsEnabled: record.publicationCommentsEnabled,
+    publicationTitle: record.publicationTitle,
+    publicationIndexable: record.publicationIndexable,
+    publicationShowAuthor: record.publicationShowAuthor,
+    publicationShowTopics: record.publicationShowTopics,
+    publicationCommentAudience: record.publicationCommentAudience,
+    publicPath: canonicalNotePublicPath(tree.map(toFolder), record),
+    workspaceNotePath: workspace ? `/w/${workspace.slug}/note/${record.id}` : null,
+    tags: record.tags,
+  }
+}
+
+export const addCommentFor = async (noteId: string, body: string, context: CommentContext) => {
   const user = await requireUser()
   const noteObject = oid(noteId)
   if (!user || !noteObject) return fail("Sign in to comment.")
-  const text = body.trim()
+  const text = typeof body === "string" ? body.trim() : ""
   if (!text || text.length > 2000) return fail("Enter a comment.")
-  const note = await (await notes()).findOne({ _id: noteObject, deletedAt: null })
-  if (!note || !note.commentsEnabled) return fail("Comments are off.")
-  const membership = await (
-    await memberships()
-  ).findOne({ workspaceId: note.workspaceId, userId: user._id })
-  const record = toNote(note, false)
-  const visible =
-    record.published ||
-    canReadNote({ id: user._id.toString() }, record, membership)
-  if (!visible) return fail("Note not found.")
+  const note = await loadPostingNote(context, user)
+  if (!note?._id.equals(noteObject)) return fail("This discussion is unavailable.")
   await (
     await comments()
   ).insertOne({
@@ -1382,26 +1596,24 @@ export const addCommentFor = async (noteId: string, body: string) => {
     noteId: note._id,
     userId: user._id,
     body: text,
+    surface: context.surface,
     createdAt: new Date(),
   })
   refresh()
   return { ok: true as const }
 }
 
-export const deleteCommentFor = async (commentId: string) => {
+export const deleteCommentFor = async (commentId: string, context: CommentContext) => {
   const user = await requireUser()
   const commentObject = oid(commentId)
   if (!user || !commentObject) return fail("Sign in first.")
   const comment = await (await comments()).findOne({ _id: commentObject })
-  if (!comment) return fail("Comment not found.")
+  const note = await loadDiscussionNote(context, user)
+  if (!comment || !note?._id.equals(comment.noteId) ||
+    (comment.surface ?? "share") !== context.surface) return fail("Comment not found.")
   if (!comment.userId.equals(user._id)) {
-    const note = await (await notes()).findOne({ _id: comment.noteId })
-    const membership = note
-      ? await (
-          await memberships()
-        ).findOne({ workspaceId: note.workspaceId, userId: user._id })
-      : null
-    if (!note || !canManageNote({ id: user._id.toString() }, toNote(note, false), membership)) {
+    const membership = await (await memberships()).findOne({ workspaceId: note.workspaceId, userId: user._id })
+    if (!canManageNote({ id: user._id.toString() }, toNote(note, false), membership)) {
       return fail("You cannot remove this comment.")
     }
   }
@@ -1575,7 +1787,9 @@ export const respondToInvitationFor = async (notificationId: string, response: "
 export const saveUpload = async (input: {
   user: UserDoc
   noteId: string | null
-  contentType: string
+  draftNoteId?: string | null
+  shareSlug?: string | null
+  image: ParsedImage
 }) => {
   let noteObject: ObjectId | null = null
   if (input.noteId) {
@@ -1585,19 +1799,34 @@ export const saveUpload = async (input: {
     const membership = await (
       await memberships()
     ).findOne({ workspaceId: note.workspaceId, userId: input.user._id })
-    if (!canWriteNote({ id: input.user._id.toString() }, toNote(note, false), membership)) {
+    if (!canWriteFromContext(input.user, note, membership, input.shareSlug)) {
       return fail("You cannot edit this note.")
     }
   }
+  const draftNoteId = !noteObject && input.draftNoteId ? oid(input.draftNoteId) : null
+  if ((!noteObject && input.shareSlug) || (!noteObject && input.draftNoteId && !draftNoteId)) {
+    return fail("Invalid upload context.")
+  }
   const id = new ObjectId()
-  await (
-    await uploads()
-  ).insertOne({
-    _id: id,
-    userId: input.user._id,
-    noteId: noteObject,
-    contentType: input.contentType,
-    createdAt: new Date(),
+  const collection = await uploads()
+  const config = await selectImageWriteConfig()
+  const writer = imageWriter(config, id.toHexString())
+  const saved = await storeImage(writer, input.image, async (location) => {
+    try {
+      await collection.insertOne({
+        _id: id,
+        userId: input.user._id,
+        noteId: noteObject,
+        ...(draftNoteId ? { draftNoteId } : {}),
+        contentType: input.image.contentType,
+        createdAt: new Date(),
+        ...(location ? { location } : {}),
+      })
+    } catch {
+      if (!await collection.findOne({ _id: id }, { readConcern: { level: "majority" } })) return null
+    }
+    return { ok: true as const, id: id.toHexString() }
   })
-  return { ok: true as const, id: id.toString() }
+  if (!saved) throw new Error("Could not save uploaded image metadata.")
+  return saved
 }

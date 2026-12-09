@@ -3,7 +3,7 @@ import { redirect } from "next/navigation"
 
 import { AppAppearance } from "@/components/app-appearance"
 import { AppShell } from "@/components/app-shell"
-import { resolveThemeMode } from "@/lib/appearance"
+import { resolvePersonalAppearance } from "@/lib/personal-appearance"
 import { getInstanceAppearance } from "@/lib/server/appearance"
 import { getShellData } from "@/lib/server/queries"
 import { getRenderUser } from "@/lib/server/session"
@@ -22,8 +22,11 @@ const AppLayout = async ({ children }: { children: React.ReactNode }) => {
   if (!data || !user) redirect("/sign-in")
   return (
     <AppAppearance
+      key={data.user.id}
+      userId={data.user.id}
       brandColor={appearance.brandColor}
-      mode={resolveThemeMode(user.themeMode, appearance.defaultMode)}
+      defaultMode={appearance.defaultMode}
+      initialSnapshot={resolvePersonalAppearance(user)}
     >
       <AppShell
         data={data}
