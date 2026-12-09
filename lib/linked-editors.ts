@@ -16,6 +16,9 @@ export const linkedEditors = (onDocChange: (markdown: string) => void) => {
   let source: Peer | undefined
   let rich: Peer | undefined
 
+  const sameDoc = (a: Transaction["startState"]["doc"], b: Transaction["startState"]["doc"]) =>
+    a === b || (a.length === b.length && a.toString() === b.toString())
+
   const dispatch = (
     pane: EditorPane,
     transactions: readonly Transaction[],
@@ -24,6 +27,26 @@ export const linkedEditors = (onDocChange: (markdown: string) => void) => {
     const origin = pane === "source" ? source : rich
     const target = pane === "source" ? rich : source
     if (!origin || !target) return
+
+    // yCollab / awareness can emit transactions against a stale doc after a remount.
+    // Fall back to a full replace so the linked pane never applies invalid positions.
+    const originDoc = origin.state.doc
+    const compatible = transactions.every((tr) => sameDoc(tr.startState.doc, originDoc))
+    if (!compatible) {
+      const next = transactions.at(-1)?.newDoc.toString()
+      if (next === undefined || next === originDoc.toString()) return
+      const sync = {
+        changes: { from: 0, to: originDoc.length, insert: next },
+        annotations: Transaction.addToHistory.of(false),
+      }
+      origin.update([origin.state.update(sync)])
+      target.update([target.state.update({
+        changes: { from: 0, to: target.state.doc.length, insert: next },
+        annotations: Transaction.addToHistory.of(false),
+      })])
+      if (source) onDocChange(source.state.doc.toString())
+      return
+    }
 
     const mirrored: Transaction[] = []
     let state = target.state
@@ -34,6 +57,17 @@ export const linkedEditors = (onDocChange: (markdown: string) => void) => {
 
     for (const tr of transactions) {
       if (!tr.docChanged && !restoreRichSelection) continue
+      if (!sameDoc(state.doc, tr.startState.doc)) {
+        append(
+          state.update({
+            changes: { from: 0, to: state.doc.length, insert: tr.newDoc.toString() },
+            selection: pane === "rich" || restoreRichSelection ? tr.newSelection : undefined,
+            annotations: Transaction.addToHistory.of(false),
+            filter: false,
+          }),
+        )
+        continue
+      }
       if (pane === "rich" && !state.selection.eq(tr.startState.selection)) {
         // History captures the selection before the change, including edits
         // that started in the rich pane rather than the history-owning pane.

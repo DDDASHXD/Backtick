@@ -29,6 +29,7 @@ import {
   Cancel01Icon,
   Copy01Icon,
   Edit02Icon,
+  HistoryIcon,
   Layout2ColumnIcon,
   MoreHorizontalIcon,
   Share01Icon,
@@ -43,11 +44,27 @@ import { toast } from "sonner"
 
 import { actions } from "@/lib/actions"
 import { editorShortcut } from "@/lib/actions/shortcuts"
-import { localCollabProvider } from "@/lib/collab/provider"
+import {
+  collabSourceExtensions,
+  richRemoteCompartment,
+  richRemoteExtensions,
+} from "@/lib/collab/editor"
+import { peersFromAwareness, subscribeAwareness } from "@/lib/collab/presence"
+import {
+  connectCollabSession,
+  type CollabPeer,
+  type CollabSession,
+} from "@/lib/collab/provider"
 import { editorSourceStyle } from "@/lib/editor-appearance"
 import { registerNoteUi, setEditorBridge } from "@/lib/editor-bridge"
 import { beginImageDrop, finishImageDrop, imageDropHandlers, imageDropPositions } from "@/lib/editor-image-drop"
-import { editorWritingTheme, richEditorExtensions, sourceEditorExtensions } from "@/lib/editor-extensions"
+import {
+  editorWritingTheme,
+  richEditorExtensions,
+  sourceEditorExtensions,
+  type LineNumberClick,
+} from "@/lib/editor-extensions"
+import { lineFromHash } from "@/lib/editor-line-links"
 import { linkedEditors, type EditorPane } from "@/lib/linked-editors"
 import { noteTitleFromMarkdown, untitledNoteTitle } from "@/lib/note-title"
 import { canonicalNotePublicPath, publicationSite, publicFolderPath } from "@/lib/paths"
@@ -60,8 +77,12 @@ import type { Access, FolderRecord, PublicationCommentAudience, ShareView } from
 import { cn } from "@/lib/utils"
 import { editorViewLabels, isEditingView, type ViewMode } from "@/lib/view-mode"
 import { useOptionalPersonalAppearance } from "@/components/app-appearance"
+import { CollabPresence } from "@/components/collab-presence"
 import { FolderTrail } from "@/components/folder-trail"
+import { LineEditHistory } from "@/components/line-edit-history"
+import { LineNumberMenu, type LineNumberMenuState } from "@/components/line-number-menu"
 import { MarkdownView } from "@/components/markdown-view"
+import { NoteVersionHistory } from "@/components/note-version-history"
 import {
   NoteAuthorDialog,
   noteSharePath,
@@ -96,6 +117,8 @@ const getDesktop = () => window.matchMedia(desktopQuery).matches
 const settingsCompartment = new Compartment()
 const richSettingsCompartment = new Compartment()
 const richLanguageCompartment = new Compartment()
+const sourceCollabCompartment = new Compartment()
+const richCollabCompartment = new Compartment()
 
 const actionKeymap = [actions.file.save, ...Object.values(actions.edit)].flatMap((action) =>
   (action.shortcut ?? []).flatMap((binding) => {
@@ -135,7 +158,7 @@ const NoteTags = ({
           variant="ghost"
           size="sm"
           className={cn(
-            "min-w-0 gap-1.5 rounded-full px-2.5",
+            "min-w-0 shrink-0 gap-1.5 rounded-full px-2.5",
             inWorkspaceHeader
               ? cn("bg-sidebar-accent px-2", tags.length ? "text-foreground" : "text-muted-foreground")
               : tags.length ? "bg-workspace-chip text-foreground" : "bg-workspace-tile text-muted-foreground"
@@ -341,8 +364,19 @@ export const NoteEditor = ({
     () => ({ editorTheme, editorLineNumbers, editorLineWrap, editorHighlightActiveLine, editorSpellcheck }),
     [editorTheme, editorLineNumbers, editorLineWrap, editorHighlightActiveLine, editorSpellcheck]
   )
+  const [lineMenu, setLineMenu] = React.useState<LineNumberMenuState | null>(null)
+  const [lineHistory, setLineHistory] = React.useState<LineNumberMenuState | null>(null)
+  const [historyOpen, setHistoryOpen] = React.useState(false)
+  const [collabPeers, setCollabPeers] = React.useState<CollabPeer[]>([])
+  const [collabLocal, setCollabLocal] = React.useState<CollabPeer | null>(null)
+  const collabSession = React.useRef<CollabSession | null>(null)
+  const openLineMenu = React.useEffectEvent((click: LineNumberClick) => {
+    setLineMenu(click)
+  })
   const currentEditorExtensions = React.useEffectEvent(() =>
-    sourceEditorExtensions(editorOptions, appEditorTheme ?? getDocumentTheme())
+    sourceEditorExtensions(editorOptions, appEditorTheme ?? getDocumentTheme(), {
+      onClick: openLineMenu,
+    })
   )
   const currentRichSettings = React.useEffectEvent(() => richEditorExtensions(editorOptions))
   const activePane = React.useCallback((): EditorPane => {
@@ -357,6 +391,29 @@ export const NoteEditor = ({
     (view: EditorView) => view === richView.current || view === sourceView.current,
     []
   )
+  const showCollabCursorsOn = React.useEffectEvent((pane: EditorPane) => {
+    lastActivePane.current = pane
+    const session = collabSession.current
+    const source = sourceHost.current
+    const rich = richHost.current
+    const richEditor = richView.current
+    if (!source || !rich) return
+    if (pane === "source") {
+      source.dataset.collabCursors = "true"
+      delete rich.dataset.collabCursors
+      if (session && richEditor) {
+        richEditor.dispatch({ effects: richRemoteCompartment.reconfigure([]) })
+      }
+      return
+    }
+    rich.dataset.collabCursors = "true"
+    delete source.dataset.collabCursors
+    if (session && richEditor) {
+      richEditor.dispatch({
+        effects: richRemoteCompartment.reconfigure(richRemoteExtensions(session)),
+      })
+    }
+  })
   const { refresh, replace } = useRouter()
   const workspaceSlug = workspace?.slug
   const initialManualTitle = initialAutoTitle ? undefined : initialTitle
@@ -427,12 +484,22 @@ export const NoteEditor = ({
   const acceptSave = React.useCallback((data: SaveResponse) => {
     revisionRef.current = data.revision
     if (canManageSavedNote && hasSettings(data)) setSavedSettings(data)
-    localCollabProvider.broadcastLocal({ noteId, revision: data.revision })
-  }, [canManageSavedNote, noteId])
+  }, [canManageSavedNote])
+
+  const refreshRevision = React.useCallback(async () => {
+    const response = await fetch(`/api/notes/${noteId}/state`, {
+      headers: noteHeaders(shareContextRef.current),
+    })
+    if (!response.ok) return revisionRef.current
+    const data = (await response.json()) as { revision: number }
+    if (Number.isInteger(data.revision)) revisionRef.current = data.revision
+    return revisionRef.current
+  }, [noteId])
 
   const saveEdits = React.useCallback(async () => {
     while (true) {
       const creating = revisionRef.current === 0
+      const live = Boolean(collabSession.current) && !creating
       const edits = pendingCreation.current ?? {
         content: contentRef.current,
         title: manualTitleRef.current,
@@ -444,6 +511,15 @@ export const NoteEditor = ({
           return revisionRef.current
         }
         pendingCreation.current = edits
+      } else if (live) {
+        // Content is persisted by the collaboration server; only sync title/tags here.
+        if (
+          edits.title === lastSaved.current.title &&
+          edits.tags === lastSaved.current.tags
+        ) {
+          setStatus("Saved")
+          return await refreshRevision()
+        }
       } else if (
         edits.content === lastSaved.current.content &&
         edits.title === lastSaved.current.title &&
@@ -452,9 +528,12 @@ export const NoteEditor = ({
         setStatus("Saved")
         return revisionRef.current
       }
-      setStatus("Saving")
+      setStatus(live ? "Syncing" : "Saving")
+      if (live) await refreshRevision()
       const body = JSON.stringify({
-        ...edits,
+        ...(live
+          ? { title: edits.title, tags: edits.tags }
+          : edits),
         ...(creating ? { workspace: workspaceSlug } : { revision: revisionRef.current }),
       })
       const response = await fetch(`/api/notes/${noteId}`, {
@@ -480,7 +559,7 @@ export const NoteEditor = ({
         refresh()
       }
     }
-  }, [acceptSave, noteId, refresh, workspaceSlug])
+  }, [acceptSave, noteId, refresh, refreshRevision, workspaceSlug])
 
   const reportEditSaveError = React.useCallback((error: unknown) => {
     if (error instanceof RevisionConflict) {
@@ -599,14 +678,12 @@ export const NoteEditor = ({
   }, [authorDialog, canManage, flush, mode, noteId, sharePath])
 
   React.useEffect(() => {
-    localCollabProvider.connect(noteId)
     const saveWhenHidden = () => {
       if (document.visibilityState === "hidden") void flush()
     }
     document.addEventListener("visibilitychange", saveWhenHidden)
     return () => {
       document.removeEventListener("visibilitychange", saveWhenHidden)
-      localCollabProvider.disconnect()
       if (timer.current) window.clearTimeout(timer.current)
       void flush()
     }
@@ -614,6 +691,12 @@ export const NoteEditor = ({
 
   React.useEffect(() => {
     if (!sourceHost.current || !richHost.current) return
+    let cancelled = false
+    let session: CollabSession | null = null
+    let unsubscribeAwareness: (() => void) | null = null
+    let sourceEditor: EditorView | null = null
+    let richEditor: EditorView | null = null
+
     const wrap = (before: string, after = before) => {
       const view = activeEditor()
       if (!view) return
@@ -658,11 +741,15 @@ export const NoteEditor = ({
       const view = activeEditor()
       if (view) view.dispatch(view.state.replaceSelection(text))
     }
+
+    if (cancelled || !sourceHost.current || !richHost.current) return
+
     const linked = linkedEditors((markdown) => {
       contentRef.current = markdown
       setContent(markdown)
       splitScroll.current?.invalidate()
-      schedule()
+      if (!collabSession.current) schedule()
+      else setStatus("Live")
     })
     const common = [
       drawSelection(),
@@ -696,14 +783,15 @@ export const NoteEditor = ({
       }),
     ]
     const sharedKeys = [indentWithTab, ...completionKeymap, ...actionKeymap, ...defaultKeymap]
+    // Paint immediately with local content; collaboration upgrades in the background.
     const source = EditorState.create({
       doc: contentRef.current,
       extensions: [
         common,
-        history(),
+        sourceCollabCompartment.of([history(), keymap.of(historyKeymap)]),
         yamlFrontmatter({ content: markdown({ codeLanguages: languages }) }),
         placeholder("Start writing in Markdown..."),
-        keymap.of([...sharedKeys, ...historyKeymap, ...searchKeymap]),
+        keymap.of([...sharedKeys, ...searchKeymap]),
         EditorView.contentAttributes.of({ "aria-label": "Markdown editor" }),
         settingsCompartment.of(currentEditorExtensions()),
       ],
@@ -716,57 +804,160 @@ export const NoteEditor = ({
         richLanguageCompartment.of(currentRichLanguage()),
         placeholder("Start writing..."),
         EditorView.contentAttributes.of({ "aria-label": "Visual Markdown editor" }),
-        keymap.of([
-          ...sharedKeys,
-          ...historyKeymap.flatMap((binding) => {
-            const command = binding.run === undo ? undo : binding.run === redo ? redo : undefined
-            return command ? [{ ...binding, run: () => { linked.history(command, "rich"); return true } }] : []
+        keymap.of([...sharedKeys, ...searchKeymap]),
+        richCollabCompartment.of([
+          keymap.of(
+            historyKeymap.flatMap((binding) => {
+              const command = binding.run === undo ? undo : binding.run === redo ? redo : undefined
+              return command
+                ? [{ ...binding, run: () => { linked.history(command, "rich"); return true } }]
+                : []
+            })
+          ),
+          EditorView.domEventHandlers({
+            beforeinput(event) {
+              const command =
+                event.inputType === "historyUndo" ? undo : event.inputType === "historyRedo" ? redo : null
+              if (!command) return false
+              linked.history(command, "rich")
+              return true
+            },
           }),
-          ...searchKeymap,
         ]),
-        EditorView.domEventHandlers({
-          beforeinput(event) {
-            const command = event.inputType === "historyUndo" ? undo : event.inputType === "historyRedo" ? redo : null
-            if (!command) return false
-            linked.history(command, "rich")
-            return true
-          },
-        }),
+        richRemoteCompartment.of([]),
       ],
     })
-    const sourceEditor = new EditorView({
-      state: source, parent: sourceHost.current,
+    sourceEditor = new EditorView({
+      state: source,
+      parent: sourceHost.current,
       dispatchTransactions: (transactions) => linked.dispatch("source", transactions),
     })
-    const richEditor = new EditorView({
-      state: rich, parent: richHost.current,
+    richEditor = new EditorView({
+      state: rich,
+      parent: richHost.current,
       dispatchTransactions: (transactions) => linked.dispatch("rich", transactions),
     })
     linked.attach(sourceEditor, richEditor)
     sourceView.current = sourceEditor
     richView.current = richEditor
+    showCollabCursorsOn("source")
+    const hashLine = lineFromHash(window.location.hash)
+    if (hashLine && hashLine <= sourceEditor.state.doc.lines) {
+      const line = sourceEditor.state.doc.line(hashLine)
+      sourceEditor.dispatch({
+        selection: EditorSelection.range(line.from, line.to),
+        effects: EditorView.scrollIntoView(line.from, { y: "center" }),
+      })
+    }
     setEditorBridge({
       noteId,
       wrap,
       prefixLines,
       insert,
-      undo: () => { linked.history(undo, activePane()) },
-      redo: () => { linked.history(redo, activePane()) },
+      undo: () => {
+        if (collabSession.current) collabSession.current.undoManager.undo()
+        else linked.history(undo, activePane())
+      },
+      redo: () => {
+        if (collabSession.current) collabSession.current.undoManager.redo()
+        else linked.history(redo, activePane())
+      },
       focus: () => activeEditor()?.focus(),
       openImage: () => {
         imagePickerView.current = activeEditor()
         imageInput.current?.click()
       },
     })
+
+    const attachCollab = async () => {
+      if (!(persisted || revisionRef.current > 0)) return
+      session = await connectCollabSession(noteId, shareContextRef.current)
+      if (cancelled || !session || !sourceEditor || !richEditor) {
+        session?.destroy()
+        return
+      }
+      await session.whenSynced
+      if (cancelled || !sourceEditor || !richEditor) {
+        session.destroy()
+        return
+      }
+      if (!session.provider.isSynced) {
+        // WebSocket never came up — keep the local editor responsive.
+        session.destroy()
+        return
+      }
+      collabSession.current = session
+      setCollabLocal(session.local)
+      const refreshPeers = () =>
+        setCollabPeers(peersFromAwareness(session!.awareness, session!.local.id))
+      refreshPeers()
+      unsubscribeAwareness = subscribeAwareness(session.awareness, refreshPeers)
+
+      const local = sourceEditor.state.doc.toString()
+      if (!session.ytext.length && local) session.ytext.insert(0, local)
+      const live = session.ytext.toString()
+      if (live !== local) {
+        sourceEditor.dispatch({
+          changes: { from: 0, to: local.length, insert: live },
+          annotations: Transaction.addToHistory.of(false),
+        })
+        contentRef.current = live
+        setContent(live)
+        lastSaved.current = { ...lastSaved.current, content: live }
+      }
+
+      const readOnly = session.canWrite ? [] : [EditorState.readOnly.of(true)]
+      sourceEditor.dispatch({
+        effects: sourceCollabCompartment.reconfigure([
+          ...collabSourceExtensions(session),
+          ...readOnly,
+        ]),
+      })
+      richEditor.dispatch({
+        effects: richCollabCompartment.reconfigure([
+          keymap.of([
+            {
+              key: "Mod-z",
+              run: () => {
+                session!.undoManager.undo()
+                return true
+              },
+            },
+            {
+              key: "Mod-y",
+              mac: "Mod-Shift-z",
+              run: () => {
+                session!.undoManager.redo()
+                return true
+              },
+            },
+          ]),
+          ...readOnly,
+        ]),
+      })
+      showCollabCursorsOn(lastActivePane.current)
+      setStatus("Live")
+    }
+
+    void attachCollab()
+
     return () => {
+      cancelled = true
       setEditorBridge(null)
-      sourceEditor.destroy()
-      richEditor.destroy()
+      setLineMenu(null)
+      setCollabPeers([])
+      setCollabLocal(null)
+      unsubscribeAwareness?.()
+      collabSession.current?.destroy()
+      collabSession.current = null
+      session?.destroy()
+      sourceEditor?.destroy()
+      richEditor?.destroy()
       sourceView.current = null
       richView.current = null
       imagePickerView.current = null
     }
-  }, [activeEditor, activePane, isEditorMounted, noteId, schedule, trackImageUpload, uploadImage, uploadOrigin])
+  }, [activeEditor, activePane, isEditorMounted, noteId, persisted, schedule, trackImageUpload, uploadImage, uploadOrigin])
 
   React.useEffect(() => {
     sourceView.current?.dispatch({
@@ -896,63 +1087,57 @@ export const NoteEditor = ({
           : "grid shrink-0 gap-1.5 px-4 pt-3 pb-2 @md:px-7 @md:pt-5 @md:pb-3"}
       >
         <div className={inWorkspaceHeader
-          ? "workspace-note-header grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 gap-y-1 px-1.5 py-0 md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-2 md:px-2 md:py-1.5 md:@2xl:min-h-11 md:@2xl:grid-cols-[minmax(14rem,1fr)_minmax(0,1fr)_minmax(14rem,1fr)]"
+          ? "workspace-note-header grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-1 gap-y-1 px-1.5 py-0 md:gap-x-2 md:px-2 md:py-1.5 md:min-h-11"
           : "flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-1.5"}
         >
           {workspace ? (
-            <div className="min-w-0 md:col-span-full md:@2xl:col-span-1">
+            <div className="min-w-0">
               <FolderTrail
                 workspace={workspace}
                 folders={folders}
                 folderId={folderId}
                 quickNote={quickNote}
                 variant="editor"
+                title={!persisted && manualTitle === undefined && title === untitledNoteTitle ? "" : title}
+                onTitleChange={onTitle}
               />
             </div>
-          ) : null}
-          <h1
-            aria-label={title || "Untitled"}
-            className={cn(
-              "min-w-0",
-              inWorkspaceHeader ? "max-md:@max-[21rem]:col-span-2 md:col-span-full md:@min-[21rem]:col-span-1" : "flex-[1_1_16rem]"
-            )}
-          >
-            <input
-              value={!persisted && manualTitle === undefined && title === untitledNoteTitle ? "" : title}
-              onChange={(event) => onTitle(event.target.value)}
-              className={cn(
-                "w-full min-w-0 rounded-lg bg-transparent outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-                inWorkspaceHeader
-                  ? "h-8 px-1 text-start text-sm font-medium not-focus:truncate hover:bg-sidebar-accent/70 focus:bg-sidebar-accent md:px-2 md:text-center"
-                  : "workspace-title h-11 @xl:h-14"
-              )}
-              placeholder="Untitled"
-              aria-label="Title"
-              title={inWorkspaceHeader ? title || "Untitled" : undefined}
-            />
-          </h1>
+          ) : (
+            <h1 aria-label={title || "Untitled"} className="min-w-0 flex-[1_1_16rem]">
+              <input
+                value={!persisted && manualTitle === undefined && title === untitledNoteTitle ? "" : title}
+                onChange={(event) => onTitle(event.target.value)}
+                className="workspace-title h-11 w-full min-w-0 rounded-lg bg-transparent outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 @xl:h-14"
+                placeholder="Untitled"
+                aria-label="Title"
+              />
+            </h1>
+          )}
           <div className={cn(
-            "flex min-w-0 flex-wrap items-center gap-1.5",
-            inWorkspaceHeader
-              ? "justify-end max-md:@max-[21rem]:col-span-full md:col-span-full md:@min-[21rem]:col-span-1"
-              : "@md:pb-1"
+            "flex min-w-0 flex-nowrap items-center gap-1.5",
+            inWorkspaceHeader ? "justify-end" : "@md:pb-1"
           )}>
             <span
               role="status"
               className={cn(
                 "sr-only",
-                status === "Saving" && (inWorkspaceHeader
+                (status === "Saving" || status === "Live" || status === "Syncing") && (inWorkspaceHeader
                   ? "text-xs text-muted-foreground @5xl:not-sr-only"
                   : "text-xs text-muted-foreground @xl:not-sr-only @xl:mr-2")
               )}
             >
               {saveError ? "" : status}
             </span>
+            <CollabPresence
+              local={collabLocal}
+              peers={collabPeers}
+              className="min-w-0 shrink"
+            />
             <ToggleGroup
               aria-label="View mode"
               size="sm"
               spacing={0.5}
-              className={cn("max-w-full flex-wrap p-0.5", inWorkspaceHeader ? "bg-sidebar-accent" : "bg-workspace-tile")}
+              className={cn("shrink-0 p-0.5", inWorkspaceHeader ? "bg-sidebar-accent" : "bg-workspace-tile")}
               value={[mode]}
               onValueChange={([next]) => void primaryViews.find((item) => item.mode === next)?.action()}
             >
@@ -984,7 +1169,7 @@ export const NoteEditor = ({
                 size="sm"
                 aria-label="Share"
                 title="Share"
-                className={cn("rounded-full", inWorkspaceHeader ? "px-2 @3xl:px-2.5" : "px-2.5")}
+                className={cn("shrink-0 rounded-full", inWorkspaceHeader ? "px-2 @3xl:px-2.5" : "px-2.5")}
                 onClick={() => void actions.share.open()}
               >
                 <HugeiconsIcon icon={Share01Icon} />
@@ -998,7 +1183,7 @@ export const NoteEditor = ({
                     variant="ghost"
                     size="icon-sm"
                     className={cn(
-                      "rounded-full text-muted-foreground",
+                      "shrink-0 rounded-full text-muted-foreground",
                       inWorkspaceHeader ? "bg-sidebar-accent" : "bg-workspace-tile"
                     )}
                   />
@@ -1020,6 +1205,15 @@ export const NoteEditor = ({
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
+                {persisted ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => setHistoryOpen(true)}>
+                      <HugeiconsIcon icon={HistoryIcon} />
+                      Version history
+                    </DropdownMenuItem>
+                  </>
+                ) : null}
                 {canManage ? (
                   <>
                     <DropdownMenuSeparator />
@@ -1064,7 +1258,7 @@ export const NoteEditor = ({
               ref={sourceHost}
               className="editor-source size-full"
               style={editorStyle}
-              onFocusCapture={() => { lastActivePane.current = "source" }}
+              onFocusCapture={() => { showCollabCursorsOn("source") }}
             />
           }
           richEditor={
@@ -1072,7 +1266,7 @@ export const NoteEditor = ({
               ref={richHost}
               className="editor-source editor-rich size-full"
               style={editorStyle}
-              onFocusCapture={() => { lastActivePane.current = "rich" }}
+              onFocusCapture={() => { showCollabCursorsOn("rich") }}
             />
           }
         >
@@ -1133,6 +1327,56 @@ export const NoteEditor = ({
           uploadOrigin={uploadOrigin}
           publicationPrefix={publicationPrefix}
           pathForSlug={(publicationSlug) => canonicalNotePublicPath(folders, { id: noteId, folderId, publicationSlug, published: true })}
+        />
+      ) : null}
+      <LineNumberMenu
+        menu={lineMenu}
+        onClose={() => setLineMenu(null)}
+        onShowHistory={
+          persisted
+            ? (menu) => {
+                setLineMenu(null)
+                setLineHistory(menu)
+              }
+            : undefined
+        }
+      />
+      {lineHistory ? (
+        <LineEditHistory
+          noteId={noteId}
+          line={lineHistory.line}
+          anchor={lineHistory.anchor}
+          onClose={() => setLineHistory(null)}
+          onOpenFullHistory={() => {
+            setLineHistory(null)
+            setHistoryOpen(true)
+          }}
+        />
+      ) : null}
+      {persisted ? (
+        <NoteVersionHistory
+          noteId={noteId}
+          open={historyOpen}
+          onOpenChange={setHistoryOpen}
+          onRestored={(payload) => {
+            revisionRef.current = payload.revision
+            contentRef.current = payload.content
+            setContent(payload.content)
+            lastSaved.current = { ...lastSaved.current, content: payload.content }
+            if (payload.autoTitle) setManualTitle(undefined)
+            else {
+              manualTitleRef.current = payload.title
+              setManualTitle(payload.title)
+            }
+            const view = sourceView.current
+            if (view && view.state.doc.toString() !== payload.content) {
+              view.dispatch({
+                changes: { from: 0, to: view.state.doc.length, insert: payload.content },
+                annotations: Transaction.addToHistory.of(false),
+              })
+            }
+            setStatus("Live")
+          }}
         />
       ) : null}
     </div>

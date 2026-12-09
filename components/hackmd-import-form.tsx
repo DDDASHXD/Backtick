@@ -81,7 +81,7 @@ export const HackmdImportForm = (props: Props) => {
     folders: number
     notes: number
   } | null>(null)
-  const [memberRead, setMemberRead] = React.useState(false)
+  const [memberRead, setMemberRead] = React.useState(true)
   const [job, setJob] = React.useState<HackmdProgress | null>(null)
   const [saved, setSaved] = React.useState<HackmdProgress[]>([])
   const [savedError, setSavedError] = React.useState("")
@@ -410,10 +410,10 @@ export const HackmdImportForm = (props: Props) => {
                       onCheckedChange={setMemberRead}
                     />
                     <div className="grid gap-1">
-                      <Label id={`${id}-member-read-label`} htmlFor={`${id}-member-read`}>Let workspace members read imported notes</Label>
+                      <Label id={`${id}-member-read-label`} htmlFor={`${id}-member-read`}>Let workspace members read and edit imported notes</Label>
                       <span id={`${id}-member-read-description`} className="text-xs text-muted-foreground">
-                        Otherwise only you and workspace owners or admins can read them. Notes
-                        aren’t published.
+                        Otherwise only you and workspace owners or admins can open them. Sharing
+                        and publishing stay with note managers. Notes aren’t published.
                       </span>
                     </div>
                   </div>

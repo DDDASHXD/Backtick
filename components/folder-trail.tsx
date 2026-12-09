@@ -1,3 +1,5 @@
+"use client"
+
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
@@ -21,6 +23,76 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { folderChain, quickNotesPath } from "@/lib/paths"
 import type { FolderRecord } from "@/lib/types"
+import { cn } from "@/lib/utils"
+
+const EditableNoteTitle = ({
+  value,
+  placeholder,
+  onChange,
+}: {
+  value: string
+  placeholder: string
+  onChange: (value: string) => void
+}) => {
+  const [editing, setEditing] = React.useState(false)
+  const [draft, setDraft] = React.useState(value)
+  const input = React.useRef<HTMLInputElement>(null)
+  const display = value.trim() || placeholder
+
+  React.useEffect(() => {
+    if (!editing) setDraft(value)
+  }, [editing, value])
+
+  React.useEffect(() => {
+    if (!editing) return
+    const node = input.current
+    if (!node) return
+    node.focus()
+    node.select()
+  }, [editing])
+
+  const commit = () => {
+    setEditing(false)
+    if (draft !== value) onChange(draft)
+  }
+
+  if (editing) {
+    return (
+      <input
+        ref={input}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault()
+            commit()
+          }
+          if (event.key === "Escape") {
+            event.preventDefault()
+            setDraft(value)
+            setEditing(false)
+          }
+        }}
+        placeholder={placeholder}
+        aria-label="Title"
+        className="h-7 w-full min-w-0 rounded-md bg-sidebar-accent px-1.5 text-sm font-medium text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+      />
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      aria-label="Title"
+      title={display}
+      onClick={() => setEditing(true)}
+      className="max-w-full truncate rounded-sm px-0.5 text-start text-sm font-medium text-foreground hover:bg-sidebar-accent/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sidebar-ring"
+    >
+      {display}
+    </button>
+  )
+}
 
 export const FolderTrail = ({
   workspace,
@@ -28,6 +100,9 @@ export const FolderTrail = ({
   folderId,
   quickNote = false,
   leaf,
+  title,
+  titlePlaceholder = "Untitled",
+  onTitleChange,
   variant = "default",
 }: {
   workspace: { slug: string; name: string }
@@ -35,9 +110,13 @@ export const FolderTrail = ({
   folderId: string | null
   quickNote?: boolean
   leaf?: string
+  title?: string
+  titlePlaceholder?: string
+  onTitleChange?: (value: string) => void
   variant?: "default" | "editor"
 }) => {
   const isEditor = variant === "editor"
+  const editableTitle = isEditor && onTitleChange !== undefined
   const chain = folderChain(
     folders.filter((folder) => !folder.deletedAt),
     folderId
@@ -58,7 +137,11 @@ export const FolderTrail = ({
       label: folder.name,
     })),
   ]
-  const currentLabel = isEditor ? undefined : leaf || ancestors.pop()?.label || workspace.name
+  const currentLabel = editableTitle
+    ? undefined
+    : isEditor
+      ? undefined
+      : leaf || ancestors.pop()?.label || workspace.name
   const parent = ancestors.at(-1)
   const hidden = ancestors.length > 3 ? ancestors.slice(1, -1) : []
   const visible = hidden.length
@@ -66,31 +149,40 @@ export const FolderTrail = ({
     : ancestors
 
   return (
-    <Breadcrumb aria-label="Breadcrumb" className="min-w-0 max-w-full">
+    <Breadcrumb aria-label="Breadcrumb" className="flex min-w-0 max-w-full items-center gap-1">
       {isEditor && parent ? (
         <Link
           href={parent.href}
           aria-label={`Back to ${parent.label}`}
-          className="inline-flex size-9 items-center justify-center rounded-full text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset md:hidden"
+          className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-sidebar-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset md:hidden"
         >
           <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4 rtl:scale-x-[-1]" aria-hidden="true" />
         </Link>
       ) : null}
-      <BreadcrumbList className={isEditor ? "hidden flex-nowrap gap-1 text-xs md:flex" : "flex-nowrap gap-1.5 sm:gap-2.5"}>
+      <BreadcrumbList className={cn(
+        "min-w-0 flex-1 flex-nowrap",
+        isEditor ? "gap-1 text-xs" : "gap-1.5 sm:gap-2.5"
+      )}>
         {visible.map((part, index) => (
           <React.Fragment key={part?.href ?? "overflow"}>
             {part ? (
-              <BreadcrumbItem className={isEditor ? "min-w-0 max-w-56" : "min-w-0 max-w-[25%] sm:max-w-56"}>
+              <BreadcrumbItem className={cn(
+                "min-w-0",
+                isEditor ? "hidden max-w-40 shrink md:inline-flex" : "max-w-[25%] sm:max-w-56"
+              )}>
                 <BreadcrumbLink
                   render={<Link href={part.href} />}
                   title={part.label}
-                  className="min-w-0 truncate rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className={cn(
+                    "min-w-0 truncate rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2",
+                    isEditor && "text-muted-foreground"
+                  )}
                 >
                   {part.label}
                 </BreadcrumbLink>
               </BreadcrumbItem>
             ) : (
-              <BreadcrumbItem className="shrink-0">
+              <BreadcrumbItem className={cn("shrink-0", isEditor && "hidden md:inline-flex")}>
                 <DropdownMenu>
                   <DropdownMenuTrigger
                     aria-label="Show ancestor folders"
@@ -123,12 +215,25 @@ export const FolderTrail = ({
                 </DropdownMenu>
               </BreadcrumbItem>
             )}
-            {currentLabel || index < visible.length - 1 ? (
-              <BreadcrumbSeparator className="shrink-0" />
+            {currentLabel || editableTitle || index < visible.length - 1 ? (
+              <BreadcrumbSeparator className={cn(
+                "shrink-0",
+                isEditor && "hidden text-muted-foreground md:inline-flex"
+              )} />
             ) : null}
           </React.Fragment>
         ))}
-        {currentLabel ? (
+        {editableTitle ? (
+          <BreadcrumbItem className="min-w-0 flex-1">
+            <BreadcrumbPage className="min-w-0">
+              <EditableNoteTitle
+                value={title ?? ""}
+                placeholder={titlePlaceholder}
+                onChange={onTitleChange}
+              />
+            </BreadcrumbPage>
+          </BreadcrumbItem>
+        ) : currentLabel ? (
           <BreadcrumbItem className="min-w-0">
             <BreadcrumbPage title={currentLabel} className="min-w-0 truncate font-medium">
               {currentLabel}

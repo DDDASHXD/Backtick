@@ -46,6 +46,8 @@ type InstanceSettingsDoc = {
   storage?: SavedS3Config
   storageArchive?: Record<string, SavedS3Connection>
   imageUploadLimitMb?: number
+  /** One-shot: old owner/owner notes opened to workspace members. */
+  workspaceMemberNoteAccessAt?: Date
 }
 
 export type SessionDoc = {
@@ -275,6 +277,27 @@ const ensureIndexes = async (database: Db) => {
       .collection("bookmarks")
       .createIndex({ userId: 1, noteId: 1 }, { unique: true }),
   ])
+  await migrateWorkspaceMemberNoteAccess(database)
+}
+
+/** Old creates defaulted to note-manager only; open those to every workspace member once. */
+const migrateWorkspaceMemberNoteAccess = async (database: Db) => {
+  const settings = database.collection<InstanceSettingsDoc>("settings")
+  const marked = await settings.findOne(
+    { _id: "instance", workspaceMemberNoteAccessAt: { $exists: true } },
+    { projection: { _id: 1 } },
+  )
+  if (marked) return
+
+  await database.collection("notes").updateMany(
+    { readPermission: "owner", writePermission: "owner" },
+    { $set: { readPermission: "workspace", writePermission: "workspace" } },
+  )
+  await settings.updateOne(
+    { _id: "instance" },
+    { $set: { workspaceMemberNoteAccessAt: new Date() } },
+    { upsert: true },
+  )
 }
 
 export const users = async () =>

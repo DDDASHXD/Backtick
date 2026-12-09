@@ -133,7 +133,7 @@ test("notes render their account's opening view before hydration", () => {
   assert.match(renderNote(), pressed("Split"))
 })
 
-test("the workspace header renders mobile back, desktop breadcrumbs, title, and note actions", () => {
+test("the workspace header renders mobile back, breadcrumb title, and note actions", () => {
   const folder = {
     id: "ideas",
     workspaceId: "my-space",
@@ -160,7 +160,7 @@ test("the workspace header renders mobile back, desktop breadcrumbs, title, and 
   assert.match(header, /^<header[^>]*class="workspace-note-header-frame">/)
   assert.match(header, /<div class="workspace-note-header grid\b/)
   assert.match(header, /<a(?=[^>]*aria-label="Back to Drafts")(?=[^>]*href="\/w\/my-space\/folder\/ideas\/drafts")(?=[^>]*\bmd:hidden\b)/)
-  assert.match(header, /<ol[^>]*class="(?=[^"]*\bhidden\b)(?=[^"]*\bmd:flex\b)/)
+  assert.match(header, /<ol[^>]*class="[^"]*\bflex-nowrap\b/)
   let position = -1
   for (const attribute of [
     'aria-label="Breadcrumb"',
@@ -177,8 +177,8 @@ test("the workspace header renders mobile back, desktop breadcrumbs, title, and 
     assert.ok(next > position, `Expected ${attribute} in order`)
     position = next
   }
-  assert.match(header, /<input(?=[^>]*aria-label="Title")(?=[^>]*value="Note")/)
-  assert.doesNotMatch(header, /aria-current="page"/)
+  assert.match(header, /<button(?=[^>]*aria-label="Title")[^>]*>\s*Note\s*<\/button>/)
+  assert.doesNotMatch(header, /class="[^"]*\bworkspace-title\b/)
 })
 
 test("workspace roots stay linked and Share still requires a saved, manageable note", () => {

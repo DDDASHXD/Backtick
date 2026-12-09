@@ -25,8 +25,8 @@ export const newNoteDocument = (
     revision: 1,
     shareSlug: null,
     shareView: "view",
-    readPermission: "owner",
-    writePermission: "owner",
+    readPermission: "workspace",
+    writePermission: "workspace",
     commentsEnabled: false,
     publication: null,
   }

@@ -2,7 +2,7 @@
 
 Self-hosted markdown workspaces. The app is a Next.js 16 App Router project with shadcn/ui, Tailwind CSS 4, MongoDB, and Hugeicons. Package manager is npm. React components in the app are arrow functions and use `React.useState` / `React.useEffect`. New files use dash-case names.
 
-Live collaboration and export are not implemented. The note model and `lib/collab/provider.ts` are the seam for collaboration later.
+Live collaboration uses Yjs + Hocuspocus on `/_collab` (same origin via the production gateway). Version history is stored in MongoDB (`note_versions`). Export is not implemented.
 
 ## Run
 
@@ -98,7 +98,7 @@ Invites last 14 days.
 
 Open **New workspace > Import from HackMD**, or **Workspace settings > Import from HackMD** in an existing workspace. Enter a [HackMD API token](https://hackmd.io/settings#api) and choose a personal or team workspace. Importing into an existing workspace requires the owner or admin role.
 
-The importer copies nested and empty folders, note placement, raw Markdown, titles, and tags. Existing folders and notes are never matched by name or overwritten; importing the same source again skips items already copied. Imported notes are unpublished and private to the importer and workspace owners/admins unless member read access is explicitly enabled. Notes that HackMD no longer makes available are reported as skipped. HackMD-hosted images and note links remain in the Markdown as-is. Memberships, comments, and edit history are not copied.
+The importer copies nested and empty folders, note placement, raw Markdown, titles, and tags. Existing folders and notes are never matched by name or overwritten; importing the same source again skips items already copied. Imported notes are unpublished. By default they grant workspace members read and write access; uncheck that option to keep them private to the importer and workspace owners/admins. Sharing and publishing remain note-manager actions. Notes that HackMD no longer makes available are reported as skipped. HackMD-hosted images and note links remain in the Markdown as-is. Memberships, comments, and edit history are not copied.
 
 Progress is saved in batches. If the import is paused or hits HackMD's rate limit, the person who started it can reopen the destination workspace settings and resume with a token from the same HackMD account. Tokens are never stored. Ending an import keeps anything already added.
 
@@ -146,9 +146,11 @@ Read:
 - `workspace`: members, plus the creator and workspace owners/admins.
 - `owner`: the creator and workspace owners/admins.
 
+New notes and duplicates default to `workspace` read and write, so every workspace member can open and edit them. Folders are already shared with the whole workspace. A one-shot startup migration opens existing notes that still had the old note-manager-only default (`owner`/`owner`) the same way; notes you later restrict to **Note managers** stay private.
+
 Write cannot be wider than read (`owner` < `workspace` < `link`). `link` write still requires a signed-in account. Anonymous visitors can read a link-shared note; an Edit link falls back to View if they cannot edit. The note author and workspace owners and admins are **Note managers** and retain read and write access. A share link is not a named note invitation.
 
-Share and publish settings require the creator or a workspace owner/admin (`canManageNote`). App admins are not members of every workspace and do not bypass note permissions. They see counts and manage accounts.
+Share and publish settings require the creator or a workspace owner/admin (`canManageNote`). Ordinary members with write access cannot enable share links or publish. App admins are not members of every workspace and do not bypass note permissions. They see counts and manage accounts.
 
 A live publication is world-readable at `/p/...` even when the note's share scope is Note managers or the publication opts out of search indexing. `/s/[slug]` still follows the share scope.
 
@@ -246,9 +248,21 @@ Share and public slugs use up to 80 lowercase letters or digits separated by sin
 
 Within `publication`, `title`, `indexable`, `showAuthor`, `showTopics`, and `commentAudience` are optional; omitting one keeps its saved value. A blank publication title uses the workspace note title without changing it. `indexable`, `showAuthor`, and `showTopics` default to `true`. `commentAudience` is `signed-in` (the default), `workspace`, or `managers`.
 
-The editor debounces saves by about 700ms and also flushes on Cmd/Ctrl+S. It omits `title` while it follows the heading. Share and publication saves wait for in-flight editor image uploads and pending edits, then PATCH settings with the latest revision. If saving the note fails, the settings change does not proceed. Successful settings responses update the dialog and refresh the route; changing or disabling the slug from its shared editor navigates away from the old URL.
+Saved notes join a Yjs room after `POST /api/notes/[noteId]/collab-token`. Content syncs over WebSocket; the collab server debounces flushes into `notes.content` / `revision`. Title and tags still PATCH through `/api/notes/[noteId]`. Unsaved quick drafts keep the previous REST autosave until the first create. Share and publication saves wait for in-flight image uploads and pending edits, refresh revision via `GET /api/notes/[noteId]/state` when live, then PATCH settings.
 
-`lib/collab/provider.ts` exports `CollabProvider` with `connect`, `disconnect`, and `broadcastLocal`. `localCollabProvider` does nothing. The editor calls it. A future provider can broadcast the revision; the document stays a markdown string plus `revision`. Do not add a CRDT until that work starts.
+### Collaboration
+
+- `POST /api/notes/[noteId]/collab-token` — `{ token, room, wsUrl, canWrite, user }`. Optional `{ shareSlug }` / `x-whackmd-share` for edit-link writers.
+- Browser connects to `ws(s)://<host>/_collab` (override with `NEXT_PUBLIC_COLLAB_WS_URL` in local next-dev).
+- Production Docker runs Next on `:3001`, Hocuspocus on `:1234`, and a gateway on `:3000` that upgrades `/_collab`. Reuses `MONGODB_URI` and `SESSION_SECRET`.
+
+### Version history
+
+- `GET /api/notes/[noteId]/versions` — list summaries.
+- `POST /api/notes/[noteId]/versions` — `{ label }` named snapshot of the current note body.
+- `GET /api/notes/[noteId]/versions/[versionId]` — full content.
+- `POST /api/notes/[noteId]/versions/[versionId]/restore` — restore (append-only; writes a new auto snapshot). Live rooms receive the content via the collab server.
+- `GET /api/notes/[noteId]/line-history?line=N` — per-line edit history (HackMD-style). Returns `{ line, edits: [{ versionId, createdAt, createdBy, text, previousText, author }] }` newest-first, derived by aligning the current line through saved snapshots.
 
 ## Uploads
 
@@ -319,10 +333,11 @@ Preview uses `react-markdown`, `remark-gfm` (tables, task lists, strikethrough),
 - `lib/permissions.ts` — read, write, and manage.
 - `lib/server/store.ts` — writes, including `patchNoteFor`.
 - `lib/actions/definitions.ts` — commands.
-- `lib/collab/provider.ts` — replace `localCollabProvider` for live collaboration.
-- `components/note-editor.tsx` and `components/note-author-dialogs.tsx` — editor and share/publication controls.
+- `lib/collab/*`, `server/collab-listen.ts`, `server/gateway.ts` — live collaboration.
+- `components/note-editor.tsx`, `components/note-version-history.tsx` — editor and history UI.
+- `components/note-author-dialogs.tsx` — share/publication controls.
 - `components/app-shell.tsx` and `components/workspace-sidebar.tsx` — shell.
 - `app/p/[site]/[[...path]]/page.tsx` — public sites.
-- `docker-compose.yml`, `Dockerfile`, `.env.example` — deployment.
+- `docker-compose.yml`, `Dockerfile`, `docker-entrypoint.sh`, `.env.example` — deployment.
 
 Export of markdown or other formats is not started.

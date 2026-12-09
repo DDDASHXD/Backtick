@@ -164,6 +164,27 @@
   background-color: var(--editor-paper, var(--editor-surface));
 }
 
+/* Show live carets only on the focused editor pane. */
+.editor-source:not([data-collab-cursors]) .cm-ySelectionCaret,
+.editor-source:not([data-collab-cursors]) .cm-ySelectionInfo,
+.editor-source:not([data-collab-cursors]) .cm-ySelectionCaretDot {
+  visibility: hidden;
+}
+
+/* Fallback if a caret theme extension is missing; CM baseTheme still prefers EditorView.theme. */
+.cm-editor .cm-ySelectionInfo {
+  top: -1.35em !important;
+  font-family: var(--font-sans, system-ui), ui-sans-serif, sans-serif !important;
+  font-size: 0.6875rem !important;
+  font-weight: 600 !important;
+  font-style: normal !important;
+  line-height: 1 !important;
+  letter-spacing: 0.01em !important;
+  padding: 0.2rem 0.4rem !important;
+  border-radius: 0.375rem !important;
+  box-shadow: 0 1px 2px color-mix(in oklch, black 18%, transparent);
+}
+
 .editor-rich {
   --rich-ink: var(--editor-ink, var(--foreground));
   --rich-muted: var(--editor-muted, var(--muted-foreground));

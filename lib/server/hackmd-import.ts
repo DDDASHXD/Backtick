@@ -352,7 +352,7 @@ const importNote = async (
         shareSlug: null,
         shareView: "view",
         readPermission: job.memberRead ? "workspace" : "owner",
-        writePermission: "owner",
+        writePermission: job.memberRead ? "workspace" : "owner",
         commentsEnabled: false,
         publication: null,
         hackmdImportId: job._id,
