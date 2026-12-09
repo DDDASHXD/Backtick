@@ -883,25 +883,28 @@ export const NoteEditor = ({
         className={cn(
           "grid shrink-0",
           inWorkspaceHeader
-            ? "workspace-note-header grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-2 py-1.5 @2xl:min-h-11 @2xl:grid-cols-[minmax(14rem,1fr)_minmax(0,1fr)_minmax(14rem,1fr)]"
+            ? "workspace-note-header grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-1 gap-y-1 px-2 py-0.5 md:grid-cols-[minmax(0,1fr)_auto] md:gap-x-2 md:py-1.5 md:@2xl:min-h-11 md:@2xl:grid-cols-[minmax(14rem,1fr)_minmax(0,1fr)_minmax(14rem,1fr)]"
             : "gap-1.5 px-4 pt-3 pb-2 @md:px-7 @md:pt-5 @md:pb-3"
         )}
       >
         {workspace ? (
-          <div className="col-span-full min-w-0 @2xl:col-span-1">
+          <div className="min-w-0 md:col-span-full md:@2xl:col-span-1">
             <FolderTrail
               workspace={workspace}
               folders={folders}
               folderId={folderId}
               quickNote={quickNote}
-              ancestorsOnly
+              variant="editor"
             />
           </div>
         ) : null}
         <div className={inWorkspaceHeader ? "contents" : "flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-1.5"}>
           <h1
             aria-label={title || "Untitled"}
-            className={cn("min-w-0", inWorkspaceHeader ? "col-span-full @min-[21rem]:col-span-1" : "flex-[1_1_16rem]")}
+            className={cn(
+              "min-w-0",
+              inWorkspaceHeader ? "max-md:@max-[21rem]:col-span-2 md:col-span-full md:@min-[21rem]:col-span-1" : "flex-[1_1_16rem]"
+            )}
           >
             <input
               value={!persisted && manualTitle === undefined && title === untitledNoteTitle ? "" : title}
@@ -909,7 +912,7 @@ export const NoteEditor = ({
               className={cn(
                 "w-full min-w-0 rounded-lg bg-transparent outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
                 inWorkspaceHeader
-                  ? "h-8 px-2 text-center text-sm font-medium not-focus:truncate hover:bg-sidebar-accent/70 focus:bg-sidebar-accent"
+                  ? "h-8 px-1 text-start text-sm font-medium not-focus:truncate hover:bg-sidebar-accent/70 focus:bg-sidebar-accent md:px-2 md:text-center"
                   : "workspace-title h-11 @xl:h-14"
               )}
               placeholder="Untitled"
@@ -919,7 +922,9 @@ export const NoteEditor = ({
           </h1>
           <div className={cn(
             "flex min-w-0 flex-wrap items-center gap-1.5",
-            inWorkspaceHeader ? "col-span-full justify-end @min-[21rem]:col-span-1" : "@md:pb-1"
+            inWorkspaceHeader
+              ? "justify-end max-md:@max-[21rem]:col-span-full md:col-span-full md:@min-[21rem]:col-span-1"
+              : "@md:pb-1"
           )}>
             <span
               role="status"

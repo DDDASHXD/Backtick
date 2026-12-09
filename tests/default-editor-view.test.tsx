@@ -111,23 +111,24 @@ test("notes render their account's opening view before hydration", () => {
   assert.match(renderNote(), pressed("Split"))
 })
 
-test("the workspace header renders linked breadcrumbs, an editable title, and note actions in order", () => {
+test("the workspace header renders mobile back, desktop breadcrumbs, title, and note actions", () => {
+  const folder = {
+    id: "ideas",
+    workspaceId: "my-space",
+    parentId: null,
+    name: "Ideas",
+    slug: "ideas",
+    siteSlug: null,
+    siteIndexNoteId: null,
+    publishedAt: null,
+    createdAt: "",
+    updatedAt: "",
+    deletedAt: null,
+  }
   const html = renderNote("split", undefined, {
     workspace: { slug: "my-space", name: "My space" },
-    folderId: "ideas",
-    folders: [{
-      id: "ideas",
-      workspaceId: "my-space",
-      parentId: null,
-      name: "Ideas",
-      slug: "ideas",
-      siteSlug: null,
-      siteIndexNoteId: null,
-      publishedAt: null,
-      createdAt: "",
-      updatedAt: "",
-      deletedAt: null,
-    }],
+    folderId: "drafts",
+    folders: [folder, { ...folder, id: "drafts", parentId: folder.id, name: "Drafts", slug: "drafts" }],
     initialTags: ["project"],
     canManage: true,
   })
@@ -135,9 +136,12 @@ test("the workspace header renders linked breadcrumbs, an editable title, and no
   assert.match(html, /data-slot="workspace-note-editor"/)
   const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? ""
   assert.match(header, /class="[^"]*\bworkspace-note-header\b/)
+  assert.match(header, /<a(?=[^>]*aria-label="Back to Drafts")(?=[^>]*href="\/w\/my-space\/folder\/ideas\/drafts")(?=[^>]*\bmd:hidden\b)/)
+  assert.match(header, /<ol[^>]*class="(?=[^"]*\bhidden\b)(?=[^"]*\bmd:flex\b)/)
   let position = -1
   for (const attribute of [
     'aria-label="Breadcrumb"',
+    'aria-label="Back to Drafts"',
     'href="/w/my-space"',
     'href="/w/my-space/folder/ideas"',
     'aria-label="Title"',
@@ -164,8 +168,8 @@ test("workspace roots stay linked and Share still requires a saved, manageable n
     canManage: true,
   })
 
-  assert.match(unmanageable, /aria-label="Breadcrumb"[\s\S]*?href="\/w\/my-space"/)
-  assert.match(draft, /href="\/w\/my-space\?view=quick-notes"/)
+  assert.match(unmanageable, /<a(?=[^>]*aria-label="Back to My space")(?=[^>]*href="\/w\/my-space")/)
+  assert.match(draft, /<a(?=[^>]*aria-label="Back to Quick notes")(?=[^>]*href="\/w\/my-space\?view=quick-notes")/)
   assert.doesNotMatch(unmanageable, /aria-label="Share"/)
   assert.doesNotMatch(draft, /aria-label="Share"/)
 })
