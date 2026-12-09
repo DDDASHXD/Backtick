@@ -10,8 +10,6 @@ export type ShareView = "edit" | "view" | "book" | "slide"
 
 export type PublicationCommentAudience = "signed-in" | "workspace" | "managers"
 
-export type ViewMode = ShareView | "split" | "editor" | "preview"
-
 export type PublicUser = {
   id: string
   name: string

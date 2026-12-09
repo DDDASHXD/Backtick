@@ -14,6 +14,7 @@ import {
 import { getAppearanceBootScript } from "../lib/appearance-bootstrap"
 import {
   appearanceStorageKey,
+  behaviourDefaults,
   defaultPersonalAppearance,
   editorDefaults,
   getAppearanceChanges,
@@ -22,6 +23,7 @@ import {
   readCachedAppearance,
   resolvePersonalAppearance,
 } from "../lib/personal-appearance"
+import { editorViewModes } from "../lib/view-mode"
 
 test("legacy users and instances keep the built-in palette and follow the system", () => {
   assert.deepEqual(resolveInstanceAppearance(), {
@@ -136,6 +138,7 @@ test("personal appearance patches only include edited fields and reject invalid 
   const patch = {
     theme: "inherit",
     mobileNavigation: "right",
+    autoCollapseSidebar: false,
     editorLineNumbers: false,
   }
   assert.deepEqual(parseAppearancePatch(patch), patch)
@@ -145,6 +148,7 @@ test("personal appearance patches only include edited fields and reject invalid 
   for (const invalid of [
     {},
     { textSize: "45px" },
+    { autoCollapseSidebar: "false" },
     { editorLineNumbers: "false" },
     { editorTheme: "invalid" },
     { editorFontSize: "16px" },
@@ -164,6 +168,7 @@ test("editor settings survive the cache round trip and reset independently of in
   const preferences = {
     ...defaultPersonalAppearance,
     textSize: "large",
+    autoCollapseSidebar: false,
     editorTheme: "sepia",
     editorFontSize: "extra-large",
     editorLineWrap: false,
@@ -181,7 +186,44 @@ test("editor settings survive the cache round trip and reset independently of in
   })
   assert.deepEqual(getAppearanceChanges(preferences, interfaceDefaults), {
     textSize: "default",
+    autoCollapseSidebar: true,
   })
+})
+
+test("the default editor view is Split for existing accounts and cached preferences", () => {
+  const { defaultEditorView, ...legacyPreferences } = defaultPersonalAppearance
+  assert.equal(defaultEditorView, "split")
+  assert.equal(resolvePersonalAppearance({}).preferences.defaultEditorView, "split")
+  assert.equal(
+    readCachedAppearance(JSON.stringify({ revision: 3, preferences: legacyPreferences }))
+      ?.preferences.defaultEditorView,
+    "split"
+  )
+  assert.equal(
+    resolvePersonalAppearance({ appearance: { defaultEditorView: "view" } })
+      .preferences.defaultEditorView,
+    "split"
+  )
+})
+
+test("the default editor view accepts only views available in the note editor", () => {
+  for (const mode of editorViewModes) {
+    const patch = { defaultEditorView: mode }
+    assert.deepEqual(parseAppearancePatch(patch), patch)
+    const snapshot = resolvePersonalAppearance({ appearance: patch })
+    assert.equal(snapshot.preferences.defaultEditorView, mode)
+    assert.deepEqual(readCachedAppearance(JSON.stringify(snapshot)), snapshot)
+  }
+  for (const invalid of ["view", "edit", "slides", "auto", null, true]) {
+    assert.equal(parseAppearancePatch({ defaultEditorView: invalid }), null)
+  }
+  assert.deepEqual(
+    getAppearanceChanges(
+      { ...defaultPersonalAppearance, defaultEditorView: "preview", editorLineNumbers: false },
+      behaviourDefaults
+    ),
+    { defaultEditorView: "split" }
+  )
 })
 
 test("the first-paint script applies only this account's cache before hydration", () => {

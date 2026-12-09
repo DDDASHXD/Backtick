@@ -249,13 +249,15 @@ test(
       assert.equal((await save({ theme: "dark" })).status, 401)
       assert.equal((await save({ theme: "dark" }, outsider)).status, 409)
       assert.equal((await save({ textSize: "bogus" }, author)).status, 400)
+      assert.equal((await save({ autoCollapseSidebar: "false" }, author)).status, 400)
+      assert.equal((await save({ defaultEditorView: "view" }, author)).status, 400)
       assert.deepEqual((await get(author)).body, {
         userId,
         snapshot: { revision: 0, preferences: { ...defaultPersonalAppearance, theme: "light" } },
       })
 
       const writes = await Promise.all([
-        save({ theme: "inherit", textSize: "large" }, author),
+        save({ theme: "inherit", textSize: "large", autoCollapseSidebar: false, defaultEditorView: "preview" }, author),
         save({
           mobileNavigation: "left",
           editorLineNumbers: false,
@@ -271,6 +273,8 @@ test(
       const expected = {
         ...defaultPersonalAppearance,
         textSize: "large",
+        autoCollapseSidebar: false,
+        defaultEditorView: "preview",
         mobileNavigation: "left",
         editorLineNumbers: false,
         editorTheme: "sepia",
@@ -283,6 +287,10 @@ test(
         userId,
         snapshot: { revision: 2, preferences: expected },
       })
+      assert.equal(
+        (await db.collection<UserDoc>("users").findOne({ _id: author._id }))?.appearance?.defaultEditorView,
+        "preview",
+      )
       assert.deepEqual((await get(outsider)).body.snapshot.preferences, defaultPersonalAppearance)
 
       const slug = "editor-preferences-share"
@@ -296,6 +304,37 @@ test(
       assert.deepEqual((await openShared(outsider))?.editorPreferences, defaultPersonalAppearance)
       assert.equal((await openShared())?.editorPreferences, undefined)
       await notes.deleteOne({ _id: sharedNote._id })
+    })
+
+    await t.test("visual editor Markdown saves respect the share view and revision", async () => {
+      const slug = "visual-editor-test"
+      const note = page(slug, null, {
+        publication: null, shareSlug: slug, shareView: "edit", readPermission: "link", writePermission: "link",
+      })
+      await notes.insertOne(note)
+      const noteId = note._id.toString()
+      const context = { params: Promise.resolve({ noteId }) }
+      const save = async (content: string, revision: number, person?: UserDoc, share = slug) => {
+        const req = request(`/api/notes/${noteId}`, person, {
+          method: "PATCH",
+          headers: { "content-type": "application/json", "x-whackmd-share": share },
+          body: JSON.stringify({ content, revision }),
+        })
+        return requestScope(req, () => PATCH(req, context))
+      }
+
+      const content = "---\nlayout: note\n---\n# Visual edit\n\n- [x] A task\n\n**Bold**"
+      assert.equal((await save(content, note.revision)).status, 401)
+      assert.equal((await save(content, note.revision, outsider, "old-share")).status, 403)
+      const saved = await save(content, note.revision, outsider)
+      assert.equal(saved.status, 200)
+      const { revision } = await saved.json()
+      assert.equal(revision, note.revision + 1)
+      assert.equal((await save("Stale edit", note.revision, outsider)).status, 409)
+
+      await notes.updateOne({ _id: note._id }, { $set: { shareView: "view" } })
+      assert.equal((await save("View-only edit", revision, outsider)).status, 403)
+      assert.equal((await notes.findOne({ _id: note._id }))?.content, content)
     })
 
     await t.test("address probes use PATCH rules and require note management", async () => {

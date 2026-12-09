@@ -43,7 +43,6 @@ import { isApplePlatform, shortcutLabel } from "@/lib/actions/shortcuts"
 import type { ActionContext } from "@/lib/actions/types"
 import { getNoteActionsVersion, subscribeNoteActions } from "@/lib/editor-bridge"
 import { searchWorkspace } from "@/lib/server/mutations"
-import { getViewMode, subscribeViewMode } from "@/lib/view-mode"
 
 const icons = {
   File: File01Icon,
@@ -124,7 +123,6 @@ export const CommandPalette = ({
   const inputRef = React.useRef<HTMLInputElement>(null)
   // The CodeMirror bridge and note view can change independently of the shell.
   React.useSyncExternalStore(subscribeNoteActions, getNoteActionsVersion, () => 0)
-  React.useSyncExternalStore(subscribeViewMode, getViewMode, () => "split" as const)
 
   const { workspaceSlug } = context
   const search = query.trim()

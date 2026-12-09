@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs"
 import { extname } from "node:path"
 
 let output
@@ -25,7 +26,10 @@ export const resolve = (specifier, context, nextResolve) => {
     (specifier.startsWith(".") || specifier.startsWith(output)) &&
     !extname(specifier)
   ) {
-    specifier += ".js"
+    const file = new URL(`${specifier}.js`, context.parentURL)
+    specifier = existsSync(file)
+      ? file.href
+      : new URL(`${specifier}/index.js`, context.parentURL).href
   }
   if (/^next\/(?:cache|headers|link|navigation|server)$/.test(specifier)) {
     specifier += ".js"

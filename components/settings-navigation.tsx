@@ -31,6 +31,7 @@ import { cn } from "@/lib/utils"
 const personal = [
   { href: "/settings", label: "Appearance", icon: PaintBoardIcon },
   { href: "/settings/editor", label: "Editor", icon: SourceCodeIcon },
+  { href: "/settings/behaviour", label: "Behaviour", icon: Setting07Icon },
   { href: "/settings/account", label: "Account", icon: UserCircleIcon },
 ]
 

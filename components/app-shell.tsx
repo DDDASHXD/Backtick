@@ -12,12 +12,13 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import { ActionHost, type ActionHostValue } from "@/components/action-host"
+import { usePersonalAppearance } from "@/components/app-appearance"
 import { CommandPaletteButton } from "@/components/command-palette"
 import { NewWorkspaceDialog } from "@/components/new-workspace-dialog"
 import { NotificationsLink } from "@/components/notifications-link"
 import { useNotificationCount } from "@/hooks/use-notification-count"
 import { canManageNote } from "@/lib/permissions"
-import { rememberSidebar } from "@/lib/sidebar-preference"
+import { getSidebarAutoCollapseScope, rememberSidebar } from "@/lib/sidebar-preference"
 import type { ShellData } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { rememberWorkspace } from "@/lib/workspace-preference"
@@ -64,6 +65,7 @@ export const AppShell = ({
 }) => {
   const pathname = usePathname()
   const router = useRouter()
+  const { preferences: { autoCollapseSidebar } } = usePersonalAppearance()
   const standalone = React.useSyncExternalStore(subscribeStandaloneMode, getStandaloneMode, () => false)
   const desktop = React.useSyncExternalStore(subscribeDesktop, getDesktop, () => false)
   const refreshInbox = React.useCallback(() => router.refresh(), [router])
@@ -95,13 +97,16 @@ export const AppShell = ({
   const [mobileOpen, setMobileOpen] = React.useState(false)
   const [preferredSidebarCollapsed, setPreferredSidebarCollapsed] =
     React.useState(initialSidebarCollapsed)
-  const [sidebarExpandedForNote, setSidebarExpandedForNote] = React.useState<string | null>(null)
+  const [sidebarExpandedFor, setSidebarExpandedFor] = React.useState<string | null>(null)
+  const autoCollapseScope = autoCollapseSidebar ? getSidebarAutoCollapseScope(pathname) : null
 
-  // An expansion while reading a note only applies until leaving that note.
-  if (sidebarExpandedForNote !== null && sidebarExpandedForNote !== pathname) {
-    setSidebarExpandedForNote(null)
+  // An expansion applies until leaving the note or settings area, without changing the saved width.
+  if (sidebarExpandedFor !== null && sidebarExpandedFor !== autoCollapseScope) {
+    setSidebarExpandedFor(null)
   }
-  const sidebarCollapsed = noteId ? sidebarExpandedForNote !== pathname : preferredSidebarCollapsed
+  const sidebarCollapsed = autoCollapseScope
+    ? sidebarExpandedFor !== autoCollapseScope
+    : preferredSidebarCollapsed
   const sidebarToggleLabel = sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"
   const navigationId = React.useId()
   const navigationButton = React.useRef<HTMLButtonElement>(null)
@@ -272,8 +277,8 @@ export const AppShell = ({
                 aria-controls={navigationId}
                 onClick={() => {
                   const collapsed = !sidebarCollapsed
-                  if (noteId) {
-                    setSidebarExpandedForNote(collapsed ? null : pathname)
+                  if (autoCollapseScope) {
+                    setSidebarExpandedFor(collapsed ? null : autoCollapseScope)
                     return
                   }
                   setPreferredSidebarCollapsed(collapsed)
@@ -303,6 +308,7 @@ export const AppShell = ({
             data-slot="workspace-content"
             className={cn(
               "min-h-0 min-w-0 flex-1 overflow-hidden rounded-xl bg-workspace-paper shadow-[0_8px_24px_#0004] ring-1 ring-white/8 max-md:relative md:rounded-2xl",
+              "has-[[data-slot=workspace-note-editor]]:rounded-none has-[[data-slot=workspace-note-editor]]:bg-sidebar has-[[data-slot=workspace-note-editor]]:shadow-none has-[[data-slot=workspace-note-editor]]:ring-0",
               standalone ? "max-md:row-start-1" : "max-md:row-start-2"
             )}
           >

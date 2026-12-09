@@ -28,6 +28,8 @@
     "@hugeicons/core-free-icons": "^4.4.0",
     "@hugeicons/react": "^1.1.10",
     "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.3",
+    "@markdoc/markdoc": "^0.7.0",
     "@tailwindcss/typography": "^0.5.20",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",

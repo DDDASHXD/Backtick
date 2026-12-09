@@ -43,8 +43,7 @@ const editorToggles = [
   {
     key: "editorLineWrap",
     title: "Wrap long lines",
-    description:
-      "Keep long lines in view without scrolling sideways or changing the Markdown.",
+    description: "Wrap long lines in the Markdown source without changing the note.",
   },
   {
     key: "editorHighlightActiveLine",
@@ -127,7 +126,7 @@ export const EditorSettings = () => (
         <>
           <SettingsGroup
             title="Editor theme"
-            description="Choose a theme for the Markdown source without changing the app or the rendered preview."
+            description="Choose a theme for both the source and visual editors without changing the rest of the app."
           >
             <PreferenceOptions
               label="Editor theme"
@@ -143,7 +142,7 @@ export const EditorSettings = () => (
           </SettingsGroup>
           <SettingsGroup
             title="Editor font size"
-            description="Choose a fixed size for the Markdown source, or use Match app to follow the text size in Appearance."
+            description="Choose a fixed size for both editors, or use Match app to follow the text size in Appearance."
           >
             <PreferenceOptions
               label="Editor font size"

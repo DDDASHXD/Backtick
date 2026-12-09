@@ -1,8 +1,7 @@
-import type { EditorView } from "@codemirror/view"
+import type { ViewMode } from "@/lib/view-mode"
 
 type EditorBridge = {
   noteId: string
-  view: EditorView
   wrap: (before: string, after?: string) => void
   prefixLines: (prefix: string) => void
   insert: (text: string) => void
@@ -40,6 +39,8 @@ export const getEditorBridge = (noteId: string | null) =>
 
 type NoteUi = {
   noteId: string
+  viewMode: ViewMode
+  setViewMode: (mode: ViewMode) => void
   overlayOpen: boolean
   sharePath?: string
   openShare?: () => void

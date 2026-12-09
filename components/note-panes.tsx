@@ -95,12 +95,16 @@ const SplitHandle = ({
 export const NotePanes = ({
   split,
   showEditor,
+  showRichEditor,
   editor,
+  richEditor,
   children,
 }: {
   split: boolean
   showEditor: boolean
+  showRichEditor: boolean
   editor: React.ReactNode
+  richEditor: React.ReactNode
   children: React.ReactNode
 }) => {
   const [size, setSize] = React.useState(defaultSize)
@@ -131,6 +135,9 @@ export const NotePanes = ({
           <SplitHandle editorId={editorId} size={size} onResize={setSize} sideBySide />
         </>
       ) : null}
+      <div className={cn("min-h-0 min-w-0 overflow-hidden", !showRichEditor && "hidden")}>
+        {richEditor}
+      </div>
       {children}
     </div>
   )

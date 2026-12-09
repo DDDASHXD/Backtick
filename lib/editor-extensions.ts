@@ -95,3 +95,9 @@ export const sourceEditorExtensions = (
     dark ? darkSyntax : lightSyntax,
   ]
 }
+
+export const richEditorExtensions = (options: SourceEditorOptions) => [
+  EditorView.lineWrapping,
+  options.editorHighlightActiveLine ? highlightActiveLine() : [],
+  EditorView.contentAttributes.of({ spellcheck: String(options.editorSpellcheck) }),
+]

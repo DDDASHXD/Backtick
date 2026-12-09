@@ -4,6 +4,7 @@ import {
   type ThemeMode,
   type ThemePreference,
 } from "@/lib/appearance"
+import { editorViewModes, type ViewMode } from "@/lib/view-mode"
 
 export const textSizes = ["small", "default", "large", "extra-large"] as const
 export const mobileNavigationPositions = ["left", "right"] as const
@@ -14,6 +15,7 @@ export type InterfacePreferences = {
   theme: ThemePreference
   textSize: (typeof textSizes)[number]
   mobileNavigation: (typeof mobileNavigationPositions)[number]
+  autoCollapseSidebar: boolean
 }
 
 export type EditorPreferences = {
@@ -25,7 +27,13 @@ export type EditorPreferences = {
   editorSpellcheck: boolean
 }
 
-export type PersonalAppearance = InterfacePreferences & EditorPreferences
+type BehaviourPreferences = {
+  defaultEditorView: ViewMode
+}
+
+export type PersonalAppearance = InterfacePreferences &
+  EditorPreferences &
+  BehaviourPreferences
 
 export type AppearanceSnapshot = {
   revision: number
@@ -36,6 +44,7 @@ export const interfaceDefaults: InterfacePreferences = {
   theme: "inherit",
   textSize: "default",
   mobileNavigation: "right",
+  autoCollapseSidebar: true,
 }
 
 export const editorDefaults: EditorPreferences = {
@@ -47,9 +56,14 @@ export const editorDefaults: EditorPreferences = {
   editorSpellcheck: false,
 }
 
+export const behaviourDefaults: BehaviourPreferences = {
+  defaultEditorView: "split",
+}
+
 export const defaultPersonalAppearance: PersonalAppearance = {
   ...interfaceDefaults,
   ...editorDefaults,
+  ...behaviourDefaults,
 }
 
 export const appearanceStorageKey = (userId: string) =>
@@ -74,6 +88,7 @@ const validators: {
     isChoice(textSizes, value),
   mobileNavigation: (value): value is PersonalAppearance["mobileNavigation"] =>
     isChoice(mobileNavigationPositions, value),
+  autoCollapseSidebar: isBoolean,
   editorTheme: (value): value is EditorPreferences["editorTheme"] =>
     isChoice(editorThemes, value),
   editorFontSize: (value): value is EditorPreferences["editorFontSize"] =>
@@ -82,6 +97,8 @@ const validators: {
   editorLineWrap: isBoolean,
   editorHighlightActiveLine: isBoolean,
   editorSpellcheck: isBoolean,
+  defaultEditorView: (value): value is ViewMode =>
+    isChoice(editorViewModes, value),
 }
 
 const setValidated = <K extends keyof PersonalAppearance>(

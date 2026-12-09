@@ -1,0 +1,186 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime.js"
+import type * as React from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+
+import { AppAppearance } from "../components/app-appearance"
+import { BehaviourSettings } from "../components/behaviour-settings"
+import { NoteEditor } from "../components/note-editor"
+import { resolvePersonalAppearance } from "../lib/personal-appearance"
+import type { ViewMode } from "../lib/view-mode"
+
+const noop = () => {}
+const router = {
+  back: noop,
+  forward: noop,
+  refresh: noop,
+  push: noop,
+  replace: noop,
+  prefetch: noop,
+  bfcacheId: "test",
+}
+
+const renderForAccount = (
+  children: React.ReactNode,
+  defaultEditorView?: ViewMode,
+) =>
+  renderToStaticMarkup(
+    <AppAppearance
+      userId="test"
+      initialSnapshot={resolvePersonalAppearance({
+        appearance: { defaultEditorView },
+      })}
+      defaultMode="light"
+      brandColor={null}
+    >
+      {children}
+    </AppAppearance>,
+  )
+
+const note = {
+  noteId: "note",
+  initialTitle: "Note",
+  initialAutoTitle: false,
+  initialContent: "# Note",
+  initialTags: [],
+  initialRevision: 1,
+  shareSlug: null,
+  shareView: "edit",
+  readPermission: "owner",
+  writePermission: "owner",
+  commentsEnabled: false,
+  published: false,
+  publicationSlug: null,
+  publicationDescription: "",
+  publicationCover: null,
+  publicationTopics: [],
+  imageUploadLimitMb: 5,
+  folders: [],
+  folderId: null,
+  canManage: false,
+} satisfies React.ComponentProps<typeof NoteEditor>
+
+const renderNote = (
+  defaultEditorView?: ViewMode,
+  sharedView?: ViewMode,
+  overrides?: Partial<React.ComponentProps<typeof NoteEditor>>,
+) => {
+  const editor = (
+    <AppRouterContext.Provider value={router}>
+      <NoteEditor
+        {...note}
+        {...overrides}
+        sharedEditorPreferences={
+          sharedView
+            ? resolvePersonalAppearance({
+                appearance: { defaultEditorView: sharedView },
+              }).preferences
+            : undefined
+        }
+      />
+    </AppRouterContext.Provider>
+  )
+  return sharedView
+    ? renderToStaticMarkup(editor)
+    : renderForAccount(editor, defaultEditorView)
+}
+
+test("Behaviour shows the saved view and all five editor choices", () => {
+  const html = renderForAccount(<BehaviourSettings />, "preview")
+  assert.match(html, />Default editor view</)
+  assert.equal((html.match(/type="radio"/g) ?? []).length, 5)
+  assert.match(
+    html.match(/<input[^>]* checked=""[^>]*>/)?.[0] ?? "",
+    /value="preview"/,
+  )
+})
+
+test("notes render their account's opening view before hydration", () => {
+  const pressed = (label: string) =>
+    new RegExp(
+      `<button(?=[^>]*aria-label="${label}")(?=[^>]*aria-pressed="true")`,
+    )
+  assert.match(renderNote(), pressed("Split"))
+  assert.match(renderNote("editor"), pressed("Edit"))
+  assert.match(renderNote("preview"), pressed("Preview"))
+  assert.match(renderNote("book"), /aria-label="Markdown preview"/)
+  assert.match(renderNote("slide"), /aria-label="Slide presentation"/)
+  assert.match(renderNote(undefined, "preview"), pressed("Preview"))
+  assert.match(renderNote(), pressed("Split"))
+})
+
+test("the workspace header renders linked breadcrumbs, an editable title, and note actions in order", () => {
+  const html = renderNote("split", undefined, {
+    workspace: { slug: "my-space", name: "My space" },
+    folderId: "ideas",
+    folders: [{
+      id: "ideas",
+      workspaceId: "my-space",
+      parentId: null,
+      name: "Ideas",
+      slug: "ideas",
+      siteSlug: null,
+      siteIndexNoteId: null,
+      publishedAt: null,
+      createdAt: "",
+      updatedAt: "",
+      deletedAt: null,
+    }],
+    initialTags: ["project"],
+    canManage: true,
+  })
+
+  assert.match(html, /data-slot="workspace-note-editor"/)
+  const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? ""
+  assert.match(header, /class="[^"]*\bworkspace-note-header\b/)
+  let position = -1
+  for (const attribute of [
+    'aria-label="Breadcrumb"',
+    'href="/w/my-space"',
+    'href="/w/my-space/folder/ideas"',
+    'aria-label="Title"',
+    'aria-label="View mode"',
+    'aria-label="Tags (1)"',
+    'aria-label="Share"',
+    'aria-label="More note actions"',
+  ]) {
+    const next = header.indexOf(attribute)
+    assert.ok(next > position, `Expected ${attribute} in order`)
+    position = next
+  }
+  assert.match(header, /<input(?=[^>]*aria-label="Title")(?=[^>]*value="Note")/)
+  assert.doesNotMatch(header, /aria-current="page"/)
+})
+
+test("workspace roots stay linked and Share still requires a saved, manageable note", () => {
+  const workspace = { slug: "my-space", name: "My space" }
+  const unmanageable = renderNote("split", undefined, { workspace })
+  const draft = renderNote("split", undefined, {
+    workspace,
+    initialRevision: 0,
+    quickNote: true,
+    canManage: true,
+  })
+
+  assert.match(unmanageable, /aria-label="Breadcrumb"[\s\S]*?href="\/w\/my-space"/)
+  assert.match(draft, /href="\/w\/my-space\?view=quick-notes"/)
+  assert.doesNotMatch(unmanageable, /aria-label="Share"/)
+  assert.doesNotMatch(draft, /aria-label="Share"/)
+})
+
+test("workspace and shared editing remove the formatting toolbar but retain the image input", () => {
+  const shared = renderNote(undefined, "editor")
+  const workspace = renderNote("split", undefined, {
+    workspace: { slug: "my-space", name: "My space" },
+  })
+
+  assert.match(shared, /data-slot="shared-note-editor"/)
+  assert.match(shared, /class="[^"]*\bworkspace-title\b/)
+  assert.doesNotMatch(shared, /workspace-note-header|aria-label="Breadcrumb"/)
+  for (const html of [workspace, shared]) {
+    assert.doesNotMatch(html, /aria-label="(?:Markdown formatting|More formatting)"/)
+    assert.match(html, /<input[^>]*data-image-input/)
+  }
+})

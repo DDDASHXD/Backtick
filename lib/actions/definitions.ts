@@ -1,14 +1,11 @@
 "use client"
 
-import { redo, undo } from "@codemirror/commands"
-
 import { defineAction } from "@/lib/actions/registry"
 import type { ActionContext, ShortcutBinding } from "@/lib/actions/types"
 import { copyText } from "@/lib/clipboard"
 import { getEditorBridge, getNoteUi } from "@/lib/editor-bridge"
 import { quickNotesView } from "@/lib/paths"
-import { getViewMode, setViewMode } from "@/lib/view-mode"
-import type { ViewMode } from "@/lib/types"
+import { isEditingView, type ViewMode } from "@/lib/view-mode"
 import {
   createFolder,
   createNote,
@@ -24,7 +21,7 @@ import {
 } from "@/lib/server/mutations"
 
 const editorReady = (ctx: ActionContext) =>
-  Boolean(getEditorBridge(ctx.noteId)) && ["editor", "split"].includes(getViewMode())
+  Boolean(getEditorBridge(ctx.noteId)) && isEditingView(getNoteUi(ctx.noteId)?.viewMode)
 
 const withEditor =
   (run: (bridge: NonNullable<ReturnType<typeof getEditorBridge>>) => void) =>
@@ -254,13 +251,13 @@ export const undoAction = format(
   "edit.undo",
   "Undo",
   { key: "z", primary: true },
-  withEditor((bridge) => undo(bridge.view))
+  withEditor((bridge) => bridge.undo())
 )
 export const redoAction = format(
   "edit.redo",
   "Redo",
   { key: "z", primary: true, shift: true },
-  withEditor((bridge) => redo(bridge.view))
+  withEditor((bridge) => bridge.redo())
 )
 export const bold = format(
   "edit.bold",
@@ -357,7 +354,7 @@ const modeAction = (id: string, name: string, mode: ViewMode, key?: string) =>
     category: "View",
     shortcut: key ? [{ key, primary: true, alt: true }] : undefined,
     enabled: (ctx) => Boolean(getNoteUi(ctx.noteId)),
-    run: () => setViewMode(mode),
+    run: (ctx) => getNoteUi(ctx.noteId)?.setViewMode(mode),
   })
 
 export const splitView = modeAction("view.split", "Split view", "split", "1")

@@ -164,6 +164,113 @@
   background-color: var(--editor-paper, var(--editor-surface));
 }
 
+.editor-rich {
+  --rich-ink: var(--editor-ink, var(--foreground));
+  --rich-muted: var(--editor-muted, var(--muted-foreground));
+  --rich-accent: var(--editor-accent, var(--workspace-accent));
+  --rich-rule: color-mix(in oklch, var(--rich-ink) 18%, transparent);
+  --rich-tint: color-mix(in oklch, var(--rich-ink) 6%, transparent);
+  background-color: var(--editor-paper, var(--workspace-paper));
+}
+
+.editor-rich .cm-editor .cm-scroller {
+  font-family: var(--font-sans, system-ui), sans-serif;
+  line-height: 1.75;
+}
+
+.editor-rich .cm-editor .cm-content {
+  width: 100%;
+  min-width: 0;
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: 1.5rem clamp(1.25rem, 3cqw, 2rem) 2rem;
+}
+
+.editor-rich .cm-markdoc-hidden {
+  display: none;
+}
+
+.editor-rich .cm-markdoc-h1,
+.editor-rich .cm-markdoc-h2,
+.editor-rich .cm-markdoc-h3,
+.editor-rich .cm-markdoc-heading {
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+}
+
+.editor-rich .cm-markdoc-h1 { font-size: 1.8em; }
+.editor-rich .cm-markdoc-h2 { font-size: 1.5em; }
+.editor-rich .cm-markdoc-h3 { font-size: 1.25em; }
+.editor-rich .cm-markdoc-heading { font-size: 1.1em; }
+.editor-rich .cm-markdoc-meta { color: var(--rich-muted); }
+.editor-rich .cm-markdoc-link { color: var(--rich-accent); text-decoration: underline; }
+
+.editor-rich .cm-markdoc-bullet {
+  position: relative;
+  color: transparent;
+}
+
+.editor-rich .cm-markdoc-bullet > * {
+  visibility: hidden;
+}
+
+.editor-rich .cm-markdoc-bullet::after {
+  position: absolute;
+  inset-inline-start: 0;
+  color: var(--rich-muted);
+  content: "\2022";
+}
+
+.editor-rich .cm-markdoc-monospace,
+.editor-rich .cm-line:has(.cm-markdoc-code) {
+  font-family: var(--font-mono, ui-monospace), monospace;
+  background-color: var(--rich-tint);
+}
+
+.editor-rich .cm-markdoc-task {
+  margin-inline-end: 0.15em;
+  vertical-align: middle;
+  accent-color: var(--rich-accent);
+  cursor: pointer;
+}
+
+.editor-rich .cm-markdoc-image {
+  display: inline-block;
+  max-width: 100%;
+  max-height: 26rem;
+  border-radius: 0.375rem;
+  object-fit: contain;
+  vertical-align: middle;
+}
+
+.editor-rich .cm-markdoc-renderBlock {
+  overflow: auto;
+  cursor: text;
+}
+
+.editor-rich .cm-markdoc-renderBlock table {
+  border-collapse: collapse;
+}
+
+.editor-rich .cm-markdoc-renderBlock :is(th, td) {
+  padding: 0.25em 0.65em;
+  border: 1px solid var(--rich-rule);
+}
+
+.editor-rich .cm-markdoc-renderBlock blockquote {
+  border-inline-start: 3px solid var(--rich-rule);
+  padding-inline-start: 0.9em;
+  color: var(--rich-muted);
+}
+
+.editor-rich .cm-markdoc-renderBlock :is(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+
+.editor-rich .cm-markdoc-renderBlock ul { list-style-type: disc; }
+.editor-rich .cm-markdoc-renderBlock ol { list-style-type: decimal; }
+
 :root[data-app-appearance="dark"] {
   --background: #161616;
   --foreground: #efefed;
@@ -201,20 +308,23 @@
 }
 
 @layer base {
-  .workspace-navigation {
+  .workspace-navigation,
+  .workspace-note-header {
     --background: var(--sidebar);
     --foreground: var(--sidebar-foreground);
     --popover: var(--sidebar);
     --popover-foreground: var(--sidebar-foreground);
     --muted: var(--sidebar-accent);
     --muted-foreground: var(--sidebar-muted);
-    --primary: var(--sidebar-primary);
-    --primary-foreground: var(--sidebar-primary-foreground);
     --border: var(--sidebar-border);
     --input: var(--sidebar-border);
     --ring: var(--sidebar-ring);
     color: var(--sidebar-foreground);
     color-scheme: dark;
+  }
+  .workspace-navigation {
+    --primary: var(--sidebar-primary);
+    --primary-foreground: var(--sidebar-primary-foreground);
   }
   * {
     @apply border-border outline-ring/50;
@@ -233,6 +343,19 @@
   }
   .markdown input[type="checkbox"] {
     margin-right: 0.4rem;
+  }
+}
+
+@keyframes workspace-note-header-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-0.75rem);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-note-header {
+    animation: workspace-note-header-enter 220ms ease-out;
   }
 }
 

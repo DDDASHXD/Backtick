@@ -1,34 +1,20 @@
-import type { ViewMode } from "@/lib/types"
+export const editorViewModes = [
+  "split",
+  "editor",
+  "preview",
+  "book",
+  "slide",
+] as const
 
-type Listener = () => void
+export type ViewMode = (typeof editorViewModes)[number]
 
-let selectedMode: ViewMode | undefined
-let desktopMedia: MediaQueryList | undefined
-const listeners = new Set<Listener>()
-
-const desktop = () =>
-  typeof window === "undefined"
-    ? undefined
-    : (desktopMedia ??= window.matchMedia("(min-width: 48rem)"))
-
-const notify = () => {
-  for (const listener of listeners) listener()
+export const editorViewLabels: Record<ViewMode, string> = {
+  split: "Split",
+  editor: "Edit",
+  preview: "Preview",
+  book: "Book",
+  slide: "Slides",
 }
 
-export const getViewMode = (): ViewMode =>
-  selectedMode ?? (desktop()?.matches === false ? "editor" : "split")
-
-export const setViewMode = (next: ViewMode) => {
-  selectedMode = next
-  notify()
-}
-
-export const subscribeViewMode = (listener: Listener) => {
-  const media = desktop()
-  if (!listeners.size) media?.addEventListener("change", notify)
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-    if (!listeners.size) media?.removeEventListener("change", notify)
-  }
-}
+export const isEditingView = (mode: ViewMode | undefined) =>
+  mode === "split" || mode === "editor" || mode === "preview"

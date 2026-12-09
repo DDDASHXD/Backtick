@@ -1,7 +1,6 @@
 import type { EditorView } from "@codemirror/view"
+import type { EditorPane } from "@/lib/linked-editors"
 
-type Pane = "editor" | "preview"
-type Anchor = Record<Pane, number>
 type ScrollBox = {
   height: number
   viewport: number
@@ -28,62 +27,36 @@ const scrollTopFor = (position: number, { height, viewport, max }: ScrollBox) =>
   return position <= edge ? position : edge + (position - edge) * ((max - edge) / (height - edge))
 }
 
-const readAnchors = (
-  view: EditorView,
-  preview: HTMLElement,
-  editorHeight: number,
-  previewHeight: number
-): Anchor[] => {
-  const doc = view.state.doc
-  const previewTop = preview.getBoundingClientRect().top + preview.clientTop - preview.scrollTop
-  const sourcePadding = view.documentPadding.top
-  let last: Anchor = { editor: 0, preview: 0 }
-  const anchors = [last]
-
-  for (const element of preview.querySelectorAll<HTMLElement>("[data-source-line]")) {
-    const line = Number(element.dataset.sourceLine)
-    if (!Number.isInteger(line) || line < 1 || line > doc.lines) continue
-    const sourceTop = view.lineBlockAt(doc.line(line).from).top + sourcePadding
-    const renderedTop = element.getBoundingClientRect().top - previewTop
-    // Nested blocks can share a source line or a rendered position.
-    if (
-      sourceTop <= last.editor || renderedTop <= last.preview ||
-      sourceTop >= editorHeight || renderedTop >= previewHeight
-    ) continue
-    last = { editor: sourceTop, preview: renderedTop }
-    anchors.push(last)
-  }
-  anchors.push({ editor: editorHeight, preview: previewHeight })
-  return anchors
+export const correspondingEditorPosition = (position: number, from: EditorView, to: EditorView) => {
+  const fromPadding = from.documentPadding.top
+  const toPadding = to.documentPadding.top
+  if (position <= fromPadding) return fromPadding ? position * toPadding / fromPadding : toPadding
+  const block = from.lineBlockAtHeight(position - fromPadding)
+  const counterpart = to.lineBlockAt(block.from)
+  // A rendered table or quote can represent several lines in the source.
+  // Interpolate across that whole shared span in either scroll direction.
+  const start = Math.min(block.from, counterpart.from)
+  const end = Math.max(block.to, counterpart.to)
+  const fromTop = from.lineBlockAt(start).top + fromPadding
+  const fromBottom = from.lineBlockAt(end).bottom + fromPadding
+  const toTop = to.lineBlockAt(start).top + toPadding
+  const toBottom = to.lineBlockAt(end).bottom + toPadding
+  const progress = fromBottom > fromTop ? clamp((position - fromTop) / (fromBottom - fromTop), 1) : 0
+  return toTop + progress * (toBottom - toTop)
 }
 
-const correspond = (position: number, from: Pane, to: Pane, anchors: Anchor[]) => {
-  let lo = 0
-  let hi = anchors.length - 1
-  while (hi - lo > 1) {
-    const mid = Math.floor((lo + hi) / 2)
-    if (anchors[mid][from] <= position) lo = mid
-    else hi = mid
-  }
-  const start = anchors[lo]
-  const end = anchors[hi]
-  const progress = (position - start[from]) / (end[from] - start[from])
-  return start[to] + progress * (end[to] - start[to])
-}
-
-export const connectSplitScroll = (view: EditorView, preview: HTMLElement, initial: Pane) => {
-  const panes = { editor: view.scrollDOM, preview }
-  const expected: Partial<Record<Pane, number>> = {}
+export const connectSplitScroll = (sourceView: EditorView, richView: EditorView, initial: EditorPane) => {
+  const views = { source: sourceView, rich: richView }
+  const panes = { source: sourceView.scrollDOM, rich: richView.scrollDOM }
+  const expected: Partial<Record<EditorPane, number>> = {}
   let leader = initial
   let frame: number | null = null
-  let anchors: Anchor[] | null = null
 
   const sync = () => {
     frame = null
-    const follower = leader === "editor" ? "preview" : "editor"
-    const boxes = { editor: scrollBox(panes.editor), preview: scrollBox(preview) }
-    const source = boxes[leader]
-    const target = boxes[follower]
+    const follower = leader === "source" ? "rich" : "source"
+    const source = scrollBox(panes[leader])
+    const target = scrollBox(panes[follower])
     if (!source.viewport || !target.viewport || source.max <= 1 || target.max <= 1) return
 
     const top = clamp(panes[leader].scrollTop, source.max)
@@ -92,9 +65,8 @@ export const connectSplitScroll = (view: EditorView, preview: HTMLElement, initi
     if (top < 1) next = 0
     else if (source.max - top < 1) next = target.max
     else {
-      anchors ??= readAnchors(view, preview, boxes.editor.height, boxes.preview.height)
       const position = readingPosition(top, source)
-      const mapped = correspond(position, leader, follower, anchors)
+      const mapped = correspondingEditorPosition(position, views[leader], views[follower])
       next = clamp(scrollTopFor(mapped, target), target.max)
     }
 
@@ -106,11 +78,7 @@ export const connectSplitScroll = (view: EditorView, preview: HTMLElement, initi
   const schedule = () => {
     if (frame === null) frame = requestAnimationFrame(sync)
   }
-  const invalidate = () => {
-    anchors = null
-    schedule()
-  }
-  const onScroll = (pane: Pane) => {
+  const onScroll = (pane: EditorPane) => {
     const previous = expected[pane]
     delete expected[pane]
     // Ignore the event generated by our own write, not a new user scroll.
@@ -118,25 +86,25 @@ export const connectSplitScroll = (view: EditorView, preview: HTMLElement, initi
     leader = pane
     schedule()
   }
-  const onEditorScroll = () => onScroll("editor")
-  const onPreviewScroll = () => onScroll("preview")
+  const onSourceScroll = () => onScroll("source")
+  const onRichScroll = () => onScroll("rich")
 
-  const resize = new ResizeObserver(invalidate)
-  resize.observe(panes.editor)
-  resize.observe(preview)
-  if (preview.firstElementChild) resize.observe(preview.firstElementChild)
-  preview.addEventListener("load", invalidate, true)
-  panes.editor.addEventListener("scroll", onEditorScroll, { passive: true })
-  preview.addEventListener("scroll", onPreviewScroll, { passive: true })
+  const resize = new ResizeObserver(schedule)
+  resize.observe(panes.source)
+  resize.observe(panes.rich)
+  resize.observe(richView.contentDOM)
+  panes.rich.addEventListener("load", schedule, true)
+  panes.source.addEventListener("scroll", onSourceScroll, { passive: true })
+  panes.rich.addEventListener("scroll", onRichScroll, { passive: true })
   schedule()
 
   return {
-    invalidate,
+    invalidate: schedule,
     disconnect: () => {
       resize.disconnect()
-      preview.removeEventListener("load", invalidate, true)
-      panes.editor.removeEventListener("scroll", onEditorScroll)
-      preview.removeEventListener("scroll", onPreviewScroll)
+      panes.rich.removeEventListener("load", schedule, true)
+      panes.source.removeEventListener("scroll", onSourceScroll)
+      panes.rich.removeEventListener("scroll", onRichScroll)
       if (frame !== null) cancelAnimationFrame(frame)
     },
   }

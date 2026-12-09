@@ -8,12 +8,13 @@ import {
   PreferenceOptions,
   type PreferenceFeedback,
 } from "@/components/preference-controls"
-import { SettingsGroup, SettingsPage } from "@/components/settings-layout"
+import { SettingsGroup, SettingsPage, SettingsRow } from "@/components/settings-layout"
 import { ThemeOptions } from "@/components/theme-options"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import {
   brandPresets,
   brandVariables,
@@ -35,6 +36,37 @@ const textPreviews = {
   default: { label: "Default", className: "text-xl" },
   large: { label: "Large", className: "text-2xl" },
   "extra-large": { label: "Extra large", className: "text-3xl" },
+}
+
+const SidebarSettings = ({
+  checked,
+  disabled,
+  onChange,
+}: {
+  checked: boolean
+  disabled: boolean
+  onChange: (checked: boolean) => void
+}) => {
+  const id = React.useId()
+
+  return (
+    <SettingsGroup title="Sidebar">
+      <SettingsRow
+        title="Automatically collapse sidebar"
+        description="Collapse the desktop sidebar when you open a note, Settings, or Workspace settings."
+        descriptionId={`${id}-description`}
+        htmlFor={id}
+      >
+        <Switch
+          id={id}
+          aria-describedby={`${id}-description`}
+          checked={checked}
+          disabled={disabled}
+          onCheckedChange={onChange}
+        />
+      </SettingsRow>
+    </SettingsGroup>
+  )
 }
 
 export const PersonalAppearanceSettings = () => (
@@ -110,6 +142,11 @@ export const PersonalAppearanceSettings = () => (
               })}
             />
           </SettingsGroup>
+          <SidebarSettings
+            checked={value.autoCollapseSidebar}
+            disabled={pending}
+            onChange={(next) => change("autoCollapseSidebar", next)}
+          />
         </>
       )}
     </AccountPreferenceForm>

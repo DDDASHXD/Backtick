@@ -7,6 +7,8 @@ import {
   historyKeymap,
   indentWithTab,
   isolateHistory,
+  redo,
+  undo,
 } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
 import {
@@ -16,7 +18,7 @@ import {
 import { languages } from "@codemirror/language-data"
 import { yamlFrontmatter } from "@codemirror/lang-yaml"
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search"
-import { Compartment, EditorSelection, EditorState } from "@codemirror/state"
+import { Compartment, EditorSelection, EditorState, Transaction } from "@codemirror/state"
 import {
   drawSelection,
   EditorView,
@@ -25,27 +27,12 @@ import {
 } from "@codemirror/view"
 import {
   Cancel01Icon,
-  CheckListIcon,
-  CodeIcon,
-  Comment01Icon,
   Copy01Icon,
   Edit02Icon,
-  HeadingIcon,
-  Image01Icon,
   Layout2ColumnIcon,
-  LeftToRightListBulletIcon,
-  LeftToRightListNumberIcon,
-  Link01Icon,
-  MinusSignIcon,
   MoreHorizontalIcon,
-  Redo02Icon,
   Share01Icon,
-  SourceCodeIcon,
-  TableIcon,
   Tag01Icon,
-  TextBoldIcon,
-  TextItalicIcon,
-  TextStrikethroughIcon,
   ViewIcon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -60,16 +47,18 @@ import { localCollabProvider } from "@/lib/collab/provider"
 import { editorSourceStyle } from "@/lib/editor-appearance"
 import { registerNoteUi, setEditorBridge } from "@/lib/editor-bridge"
 import { beginImageDrop, finishImageDrop, imageDropHandlers, imageDropPositions } from "@/lib/editor-image-drop"
-import { editorWritingTheme, sourceEditorExtensions } from "@/lib/editor-extensions"
+import { editorWritingTheme, richEditorExtensions, sourceEditorExtensions } from "@/lib/editor-extensions"
+import { linkedEditors, type EditorPane } from "@/lib/linked-editors"
 import { noteTitleFromMarkdown, untitledNoteTitle } from "@/lib/note-title"
 import { canonicalNotePublicPath, publicationSite, publicFolderPath } from "@/lib/paths"
 import { defaultPersonalAppearance, type PersonalAppearance } from "@/lib/personal-appearance"
 import { hasQuickNoteText } from "@/lib/quick-note"
+import { richMarkdown } from "@/lib/rich-markdown"
 import { safeNextPath } from "@/lib/slug"
 import { connectSplitScroll } from "@/lib/split-scroll"
 import type { Access, FolderRecord, PublicationCommentAudience, ShareView } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { getViewMode, subscribeViewMode } from "@/lib/view-mode"
+import { editorViewLabels, isEditingView, type ViewMode } from "@/lib/view-mode"
 import { useOptionalPersonalAppearance } from "@/components/app-appearance"
 import { FolderTrail } from "@/components/folder-trail"
 import { MarkdownView } from "@/components/markdown-view"
@@ -97,6 +86,8 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/compone
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
 const settingsCompartment = new Compartment()
+const richSettingsCompartment = new Compartment()
+const richLanguageCompartment = new Compartment()
 
 const actionKeymap = [actions.file.save, ...Object.values(actions.edit)].flatMap((action) =>
   (action.shortcut ?? []).flatMap((binding) => {
@@ -114,44 +105,20 @@ const actionKeymap = [actions.file.save, ...Object.values(actions.edit)].flatMap
   })
 )
 
-const primaryTools = [
-  [
-    { action: actions.edit.undo, icon: Redo02Icon, flip: true },
-    { action: actions.edit.redo, icon: Redo02Icon },
-  ],
-  [
-    { action: actions.edit.heading, icon: HeadingIcon },
-    { action: actions.edit.bold, icon: TextBoldIcon },
-    { action: actions.edit.italic, icon: TextItalicIcon },
-    { action: actions.edit.bulletList, icon: LeftToRightListBulletIcon },
-    { action: actions.edit.link, icon: Link01Icon },
-  ],
-] as const
-
-const moreTools = [
-  { action: actions.edit.strike, icon: TextStrikethroughIcon },
-  { action: actions.edit.code, icon: CodeIcon },
-  { action: actions.edit.codeBlock, icon: SourceCodeIcon },
-  { action: actions.edit.orderedList, icon: LeftToRightListNumberIcon },
-  { action: actions.edit.taskList, icon: CheckListIcon },
-  { action: actions.edit.image, icon: Image01Icon },
-  { action: actions.edit.table, icon: TableIcon },
-  { action: actions.edit.separator, icon: MinusSignIcon },
-  { action: actions.edit.comment, icon: Comment01Icon },
-]
-
 const NoteTags = ({
   tags,
   draft,
   onDraft,
   onAdd,
   onRemove,
+  inWorkspaceHeader,
 }: {
   tags: string[]
   draft: string
   onDraft: (value: string) => void
   onAdd: () => void
   onRemove: (tag: string) => void
+  inWorkspaceHeader: boolean
 }) => (
   <Popover>
     <PopoverTrigger
@@ -161,7 +128,9 @@ const NoteTags = ({
           size="sm"
           className={cn(
             "min-w-0 gap-1.5 rounded-full px-2.5",
-            tags.length ? "bg-workspace-chip text-foreground" : "bg-workspace-tile text-muted-foreground"
+            inWorkspaceHeader
+              ? cn("bg-sidebar-accent px-2", tags.length ? "text-foreground" : "text-muted-foreground")
+              : tags.length ? "bg-workspace-chip text-foreground" : "bg-workspace-tile text-muted-foreground"
           )}
         />
       }
@@ -169,7 +138,9 @@ const NoteTags = ({
       title="Tags"
     >
       <HugeiconsIcon icon={Tag01Icon} />
-      {tags.length > 0 ? (
+      {tags.length > 0 && inWorkspaceHeader ? (
+        <span className="text-xs tabular-nums">{tags.length}</span>
+      ) : tags.length > 0 ? (
         <>
           <span className="text-xs tabular-nums @sm:hidden">{tags.length}</span>
           <span className="hidden max-w-24 truncate text-xs @sm:inline">{tags[0]}</span>
@@ -220,14 +191,14 @@ const NoteTags = ({
 )
 
 const primaryViews = [
-  { action: actions.view.editor, mode: "editor", label: "Edit", icon: Edit02Icon },
-  { action: actions.view.split, mode: "split", label: "Split", icon: Layout2ColumnIcon },
-  { action: actions.view.preview, mode: "preview", label: "Preview", icon: ViewIcon },
+  { action: actions.view.editor, mode: "editor", icon: Edit02Icon },
+  { action: actions.view.split, mode: "split", icon: Layout2ColumnIcon },
+  { action: actions.view.preview, mode: "preview", icon: ViewIcon },
 ] as const
 
 const overflowViews = [
-  { action: actions.view.book, mode: "book", label: "Book" },
-  { action: actions.view.slide, mode: "slide", label: "Slides" },
+  { action: actions.view.book, mode: "book" },
+  { action: actions.view.slide, mode: "slide" },
 ] as const
 
 type NoteEdits = { content: string; title: string | undefined; tags: string[] }
@@ -325,15 +296,18 @@ export const NoteEditor = ({
   canManage: boolean
   workspace?: { slug: string; name: string }
 }) => {
-  const host = React.useRef<HTMLDivElement>(null)
-  const previewRef = React.useRef<HTMLElement>(null)
-  const viewRef = React.useRef<EditorView | null>(null)
+  const sourceHost = React.useRef<HTMLDivElement>(null)
+  const richHost = React.useRef<HTMLDivElement>(null)
+  const sourceView = React.useRef<EditorView | null>(null)
+  const richView = React.useRef<EditorView | null>(null)
+  const lastActivePane = React.useRef<EditorPane>("source")
   const splitScroll = React.useRef<ReturnType<typeof connectSplitScroll> | null>(null)
   const imageInput = React.useRef<HTMLInputElement>(null)
-  const formattingApplied = React.useRef(false)
+  const imagePickerView = React.useRef<EditorView | null>(null)
   const resolvedTheme = useDocumentTheme()
   const accountPreferences = useOptionalPersonalAppearance()?.preferences
   const {
+    defaultEditorView,
     textSize,
     editorTheme,
     editorFontSize,
@@ -342,6 +316,14 @@ export const NoteEditor = ({
     editorHighlightActiveLine,
     editorSpellcheck,
   } = accountPreferences ?? sharedEditorPreferences ?? defaultPersonalAppearance
+  // Both note routes key the editor by note ID, so a manual view change only lasts until the note closes.
+  const [selectedMode, setViewMode] = React.useState<ViewMode>()
+  const mode = selectedMode ?? defaultEditorView
+  const modeRef = React.useRef(mode)
+  React.useLayoutEffect(() => {
+    modeRef.current = mode
+  }, [mode])
+
   const appEditorTheme = editorTheme === "app" ? resolvedTheme : undefined
   const matchedTextSize = editorFontSize === "app" ? textSize : undefined
   const editorOptions = React.useMemo(
@@ -350,6 +332,19 @@ export const NoteEditor = ({
   )
   const currentEditorExtensions = React.useEffectEvent(() =>
     sourceEditorExtensions(editorOptions, appEditorTheme ?? getDocumentTheme())
+  )
+  const currentRichSettings = React.useEffectEvent(() => richEditorExtensions(editorOptions))
+  const activePane = React.useCallback((): EditorPane => {
+    const mode = modeRef.current
+    return mode === "preview" ? "rich" : mode === "editor" ? "source" : lastActivePane.current
+  }, [])
+  const activeEditor = React.useCallback(
+    () => activePane() === "rich" ? richView.current : sourceView.current,
+    [activePane]
+  )
+  const isEditorMounted = React.useCallback(
+    (view: EditorView) => view === richView.current || view === sourceView.current,
+    []
   )
   const { refresh, replace } = useRouter()
   const workspaceSlug = workspace?.slug
@@ -366,7 +361,6 @@ export const NoteEditor = ({
   const [status, setStatus] = React.useState(initialRevision > 0 ? "Saved" : "Draft")
   const [authorDialog, setAuthorDialog] = React.useState<NoteAuthorTab | null>(initialAuthorTab ?? null)
   const [savedSettings, setSavedSettings] = React.useState<NoteSettings | null>(null)
-  const mode = React.useSyncExternalStore(subscribeViewMode, getViewMode, () => "split" as const)
   const previousMode = React.useRef(mode)
   const revisionRef = React.useRef(initialRevision)
   const shareContextRef = React.useRef(shareContext)
@@ -409,6 +403,7 @@ export const NoteEditor = ({
   const assetQuery = assetContext
     ? `share=${encodeURIComponent(assetContext)}`
     : persisted ? `note=${encodeURIComponent(noteId)}` : undefined
+  const currentRichLanguage = React.useEffectEvent(() => richMarkdown({ assetQuery, uploadOrigin }))
   const site = authorDialog ? publicationSite(folders, folderId) : undefined
   const publicationPrefix = `${(site && folderId && publicFolderPath(folders, site, folderId)) || "/p"}/`
 
@@ -581,6 +576,8 @@ export const NoteEditor = ({
   React.useEffect(() => {
     registerNoteUi({
       noteId,
+      viewMode: mode,
+      setViewMode,
       overlayOpen: authorDialog !== null,
       sharePath: canManage ? sharePath : undefined,
       openShare: canManage ? () => setAuthorDialog("share") : undefined,
@@ -588,7 +585,7 @@ export const NoteEditor = ({
       flush,
     })
     return () => registerNoteUi(null)
-  }, [authorDialog, canManage, flush, noteId, sharePath])
+  }, [authorDialog, canManage, flush, mode, noteId, sharePath])
 
   React.useEffect(() => {
     localCollabProvider.connect(noteId)
@@ -605,9 +602,9 @@ export const NoteEditor = ({
   }, [flush, noteId])
 
   React.useEffect(() => {
-    if (!host.current) return
+    if (!sourceHost.current || !richHost.current) return
     const wrap = (before: string, after = before) => {
-      const view = viewRef.current
+      const view = activeEditor()
       if (!view) return
       view.dispatch(
         view.state.changeByRange((range) => {
@@ -623,7 +620,7 @@ export const NoteEditor = ({
       )
     }
     const prefixLines = (prefix: string) => {
-      const view = viewRef.current
+      const view = activeEditor()
       if (!view) return
       const state = view.state
       const start = state.doc.lineAt(state.selection.main.from).number
@@ -647,88 +644,137 @@ export const NoteEditor = ({
       view.dispatch({ changes })
     }
     const insert = (text: string) => {
-      viewRef.current?.dispatch(viewRef.current.state.replaceSelection(text))
+      const view = activeEditor()
+      if (view) view.dispatch(view.state.replaceSelection(text))
     }
-    const updateListener = EditorView.updateListener.of((update) => {
-      if (update.geometryChanged) splitScroll.current?.invalidate()
-      if (!update.docChanged) return
-      contentRef.current = update.state.doc.toString()
-      setContent(contentRef.current)
+    const linked = linkedEditors((markdown) => {
+      contentRef.current = markdown
+      setContent(markdown)
+      splitScroll.current?.invalidate()
       schedule()
     })
-    const state = EditorState.create({
-      doc: contentRef.current,
-      extensions: [
-        drawSelection(),
-        history(),
-        indentOnInput(),
-        bracketMatching(),
-        placeholder("Start writing in Markdown..."),
-        autocompletion(),
-        highlightSelectionMatches(),
-        yamlFrontmatter({ content: markdown({ codeLanguages: languages }) }),
-        keymap.of([
-          indentWithTab,
-          ...completionKeymap,
-          ...actionKeymap,
-          ...defaultKeymap,
-          ...historyKeymap,
-          ...searchKeymap,
-        ]),
-        imageDropPositions,
-        imageDropHandlers((target, position, files) => {
-          const drop = Symbol()
-          target.dispatch(beginImageDrop(drop, position))
-          trackImageUpload((async () => {
-            const urls: string[] = []
-            for (const file of files) {
-              if (viewRef.current !== target) return
-              try {
-                const url = await uploadImage(file)
-                urls.push(uploadOrigin ? new URL(url, uploadOrigin).href : url)
-              } catch (error) {
-                if (viewRef.current === target) {
-                  toast(error instanceof Error ? error.message : "The image was not uploaded.")
-                }
+    const common = [
+      drawSelection(),
+      indentOnInput(),
+      bracketMatching(),
+      autocompletion(),
+      highlightSelectionMatches(),
+      editorWritingTheme,
+      imageDropPositions,
+      imageDropHandlers((target, position, files) => {
+        const drop = Symbol()
+        target.dispatch(beginImageDrop(drop, position))
+        trackImageUpload((async () => {
+          const urls: string[] = []
+          for (const file of files) {
+            if (!isEditorMounted(target)) return
+            try {
+              const url = await uploadImage(file)
+              urls.push(uploadOrigin ? new URL(url, uploadOrigin).href : url)
+            } catch (error) {
+              if (isEditorMounted(target)) {
+                toast(error instanceof Error ? error.message : "The image was not uploaded.")
               }
             }
-            if (viewRef.current === target) target.dispatch(finishImageDrop(target.state, drop, urls))
-          })())
-        }),
+          }
+          if (isEditorMounted(target)) target.dispatch(finishImageDrop(target.state, drop, urls))
+        })())
+      }),
+      EditorView.updateListener.of((update) => {
+        if (update.geometryChanged) splitScroll.current?.invalidate()
+      }),
+    ]
+    const sharedKeys = [indentWithTab, ...completionKeymap, ...actionKeymap, ...defaultKeymap]
+    const source = EditorState.create({
+      doc: contentRef.current,
+      extensions: [
+        common,
+        history(),
+        yamlFrontmatter({ content: markdown({ codeLanguages: languages }) }),
+        placeholder("Start writing in Markdown..."),
+        keymap.of([...sharedKeys, ...historyKeymap, ...searchKeymap]),
         EditorView.contentAttributes.of({ "aria-label": "Markdown editor" }),
-        editorWritingTheme,
         settingsCompartment.of(currentEditorExtensions()),
-        updateListener,
       ],
     })
-    const view = new EditorView({ state, parent: host.current })
-    viewRef.current = view
+    const rich = EditorState.create({
+      doc: source.doc,
+      extensions: [
+        common,
+        richSettingsCompartment.of(currentRichSettings()),
+        richLanguageCompartment.of(currentRichLanguage()),
+        placeholder("Start writing..."),
+        EditorView.contentAttributes.of({ "aria-label": "Visual Markdown editor" }),
+        keymap.of([
+          ...sharedKeys,
+          ...historyKeymap.flatMap((binding) => {
+            const command = binding.run === undo ? undo : binding.run === redo ? redo : undefined
+            return command ? [{ ...binding, run: () => { linked.history(command, "rich"); return true } }] : []
+          }),
+          ...searchKeymap,
+        ]),
+        EditorView.domEventHandlers({
+          beforeinput(event) {
+            const command = event.inputType === "historyUndo" ? undo : event.inputType === "historyRedo" ? redo : null
+            if (!command) return false
+            linked.history(command, "rich")
+            return true
+          },
+        }),
+      ],
+    })
+    const sourceEditor = new EditorView({
+      state: source, parent: sourceHost.current,
+      dispatchTransactions: (transactions) => linked.dispatch("source", transactions),
+    })
+    const richEditor = new EditorView({
+      state: rich, parent: richHost.current,
+      dispatchTransactions: (transactions) => linked.dispatch("rich", transactions),
+    })
+    linked.attach(sourceEditor, richEditor)
+    sourceView.current = sourceEditor
+    richView.current = richEditor
     setEditorBridge({
       noteId,
-      view,
       wrap,
       prefixLines,
       insert,
-      undo: () => actions.edit.undo(),
-      redo: () => actions.edit.redo(),
-      focus: () => view.focus(),
-      openImage: () => imageInput.current?.click(),
+      undo: () => { linked.history(undo, activePane()) },
+      redo: () => { linked.history(redo, activePane()) },
+      focus: () => activeEditor()?.focus(),
+      openImage: () => {
+        imagePickerView.current = activeEditor()
+        imageInput.current?.click()
+      },
     })
     return () => {
       setEditorBridge(null)
-      view.destroy()
-      viewRef.current = null
+      sourceEditor.destroy()
+      richEditor.destroy()
+      sourceView.current = null
+      richView.current = null
+      imagePickerView.current = null
     }
-  }, [noteId, schedule, trackImageUpload, uploadImage, uploadOrigin])
+  }, [activeEditor, activePane, isEditorMounted, noteId, schedule, trackImageUpload, uploadImage, uploadOrigin])
 
   React.useEffect(() => {
-    viewRef.current?.dispatch({
+    sourceView.current?.dispatch({
       effects: settingsCompartment.reconfigure(currentEditorExtensions()),
+    })
+    richView.current?.dispatch({
+      effects: richSettingsCompartment.reconfigure(currentRichSettings()),
     })
   }, [editorOptions, appEditorTheme])
 
   React.useEffect(() => {
-    viewRef.current?.requestMeasure()
+    richView.current?.dispatch({
+      effects: richLanguageCompartment.reconfigure(currentRichLanguage()),
+    })
+  }, [assetQuery, uploadOrigin])
+
+  React.useEffect(() => {
+    sourceView.current?.requestMeasure()
+    richView.current?.requestMeasure()
   }, [editorFontSize, matchedTextSize])
 
   const onTitle = (value: string) => {
@@ -758,24 +804,31 @@ export const NoteEditor = ({
   }
 
   const onImage = (file: File | undefined) => {
-    const view = viewRef.current
+    const view = imagePickerView.current ?? activeEditor()
+    imagePickerView.current = null
     if (!file || !view) return
     trackImageUpload(uploadImage(file)
       .then((url) => {
-        if (viewRef.current !== view) return
+        if (!isEditorMounted(view)) return
         view.dispatch(view.state.replaceSelection(`![image](${url})`))
-        if (!document.activeElement?.closest('[data-slot="dialog-content"]')) view.focus()
+        if (activeEditor() === view && isEditingView(modeRef.current) &&
+          !document.activeElement?.closest('[data-slot="dialog-content"]')) view.focus()
       }))
   }
 
   const split = mode === "split"
   const showEditor = split || mode === "editor"
-  const showPreview = split || mode === "preview" || mode === "book"
-  // Match CodeMirror's line endings so preview ranges also work on imported notes.
-  const previewContent = content.replace(/\r\n?/g, "\n")
+  const showRichEditor = split || mode === "preview"
+  // Match CodeMirror's line endings so Book mode can toggle tasks in imported notes.
+  const bookContent = content.replace(/\r\n?/g, "\n")
+  const editorStyle = editorSourceStyle(
+    editorTheme,
+    editorFontSize,
+    accountPreferences ? undefined : sharedEditorPreferences?.textSize
+  ) as React.CSSProperties
 
   const toggleTask = ({ from, to }: { from: number; to: number }, checked: boolean) => {
-    const view = viewRef.current
+    const view = sourceView.current
     // A render can lag behind a more recent edit. Don't apply old offsets.
     if (!view || contentRef.current !== content) return
     view.dispatch({
@@ -787,16 +840,26 @@ export const NoteEditor = ({
   React.useEffect(() => {
     const previous = previousMode.current
     previousMode.current = mode
-    const view = viewRef.current
-    const preview = previewRef.current
-    view?.requestMeasure()
-    if (mode !== "split" || !view || !preview) return
+    const source = sourceView.current
+    const rich = richView.current
+    if (!source || !rich) return
+    source.requestMeasure()
+    rich.requestMeasure()
+    const pane = previous === "preview" ? "rich" : previous === "editor" ? "source" : lastActivePane.current
+    const nextPane = mode === "preview" ? "rich" : mode === "editor" ? "source" : pane
+    if ((mode === "split" && previous !== "split") || nextPane !== pane) {
+      const from = pane === "source" ? source : rich
+      const to = from === source ? rich : source
+      to.dispatch({
+        selection: from.state.selection,
+        scrollIntoView: mode !== "split",
+        annotations: Transaction.addToHistory.of(false),
+      })
+      if (mode !== "split" && from.hasFocus) to.focus()
+    }
+    if (mode !== "split") return
 
-    const sync = connectSplitScroll(
-      view,
-      preview,
-      previous === "preview" || previous === "book" ? "preview" : "editor"
-    )
+    const sync = connectSplitScroll(source, rich, pane)
     splitScroll.current = sync
     return () => {
       splitScroll.current = null
@@ -804,40 +867,67 @@ export const NoteEditor = ({
     }
   }, [mode, noteId])
 
-  React.useEffect(() => {
-    splitScroll.current?.invalidate()
-  }, [content])
-
   const saveError = status === "Out of date" || status === "Not saved"
+  const inWorkspaceHeader = Boolean(workspace)
 
   return (
-    <div className="@container flex h-full min-h-0 flex-col bg-workspace-paper">
-      <header className="grid shrink-0 gap-1.5 px-4 pt-3 pb-2 @md:px-7 @md:pt-5 @md:pb-3">
+    <div
+      data-slot={inWorkspaceHeader ? "workspace-note-editor" : "shared-note-editor"}
+      className={cn(
+        "@container flex h-full min-h-0 flex-col",
+        inWorkspaceHeader ? "bg-sidebar" : "bg-workspace-paper"
+      )}
+    >
+      <header
+        data-slot="note-editor-header"
+        className={cn(
+          "grid shrink-0",
+          inWorkspaceHeader
+            ? "workspace-note-header grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-2 py-1.5 @2xl:min-h-11 @2xl:grid-cols-[minmax(14rem,1fr)_minmax(0,1fr)_minmax(14rem,1fr)]"
+            : "gap-1.5 px-4 pt-3 pb-2 @md:px-7 @md:pt-5 @md:pb-3"
+        )}
+      >
         {workspace ? (
-          <FolderTrail
-            workspace={workspace}
-            folders={folders}
-            folderId={folderId}
-            quickNote={quickNote}
-            leaf={title || "Untitled"}
-          />
+          <div className="col-span-full min-w-0 @2xl:col-span-1">
+            <FolderTrail
+              workspace={workspace}
+              folders={folders}
+              folderId={folderId}
+              quickNote={quickNote}
+              ancestorsOnly
+            />
+          </div>
         ) : null}
-        <div className="flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-1.5">
-          <h1 aria-label={title || "Untitled"} className="min-w-0 flex-[1_1_16rem]">
+        <div className={inWorkspaceHeader ? "contents" : "flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-1.5"}>
+          <h1
+            aria-label={title || "Untitled"}
+            className={cn("min-w-0", inWorkspaceHeader ? "col-span-full @min-[21rem]:col-span-1" : "flex-[1_1_16rem]")}
+          >
             <input
               value={!persisted && manualTitle === undefined && title === untitledNoteTitle ? "" : title}
               onChange={(event) => onTitle(event.target.value)}
-              className="workspace-title h-11 w-full min-w-0 rounded-lg bg-transparent outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 @xl:h-14"
+              className={cn(
+                "w-full min-w-0 rounded-lg bg-transparent outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+                inWorkspaceHeader
+                  ? "h-8 px-2 text-center text-sm font-medium not-focus:truncate hover:bg-sidebar-accent/70 focus:bg-sidebar-accent"
+                  : "workspace-title h-11 @xl:h-14"
+              )}
               placeholder="Untitled"
               aria-label="Title"
+              title={inWorkspaceHeader ? title || "Untitled" : undefined}
             />
           </h1>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 @md:pb-1">
+          <div className={cn(
+            "flex min-w-0 flex-wrap items-center gap-1.5",
+            inWorkspaceHeader ? "col-span-full justify-end @min-[21rem]:col-span-1" : "@md:pb-1"
+          )}>
             <span
               role="status"
               className={cn(
                 "sr-only",
-                status === "Saving" && "text-xs text-muted-foreground @xl:not-sr-only @xl:mr-2"
+                status === "Saving" && (inWorkspaceHeader
+                  ? "text-xs text-muted-foreground @5xl:not-sr-only"
+                  : "text-xs text-muted-foreground @xl:not-sr-only @xl:mr-2")
               )}
             >
               {saveError ? "" : status}
@@ -846,7 +936,7 @@ export const NoteEditor = ({
               aria-label="View mode"
               size="sm"
               spacing={0.5}
-              className="max-w-full flex-wrap bg-workspace-tile p-0.5"
+              className={cn("max-w-full flex-wrap p-0.5", inWorkspaceHeader ? "bg-sidebar-accent" : "bg-workspace-tile")}
               value={[mode]}
               onValueChange={([next]) => void primaryViews.find((item) => item.mode === next)?.action()}
             >
@@ -854,9 +944,12 @@ export const NoteEditor = ({
                 <ToggleGroupItem
                   key={item.mode}
                   value={item.mode}
-                  aria-label={item.label}
-                  title={item.label}
-                  className="w-7 px-0 text-muted-foreground data-pressed:bg-card data-pressed:text-foreground data-pressed:shadow-sm"
+                  aria-label={editorViewLabels[item.mode]}
+                  title={editorViewLabels[item.mode]}
+                  className={cn(
+                    "w-7 px-0 text-muted-foreground data-pressed:text-foreground data-pressed:shadow-sm",
+                    inWorkspaceHeader ? "data-pressed:bg-sidebar-border" : "data-pressed:bg-card"
+                  )}
                 >
                   <HugeiconsIcon icon={item.icon} className="size-4" aria-hidden="true" />
                 </ToggleGroupItem>
@@ -868,22 +961,32 @@ export const NoteEditor = ({
               onDraft={setTagDraft}
               onAdd={addTag}
               onRemove={removeTag}
+              inWorkspaceHeader={inWorkspaceHeader}
             />
             {canManage ? (
               <Button
                 size="sm"
                 aria-label="Share"
                 title="Share"
-                className="rounded-full px-2.5"
+                className={cn("rounded-full", inWorkspaceHeader ? "px-2 @3xl:px-2.5" : "px-2.5")}
                 onClick={() => void actions.share.open()}
               >
                 <HugeiconsIcon icon={Share01Icon} />
-                <span className="hidden @sm:inline">Share</span>
+                <span className={inWorkspaceHeader ? "hidden @3xl:inline" : "hidden @sm:inline"}>Share</span>
               </Button>
             ) : null}
             <DropdownMenu>
               <DropdownMenuTrigger
-                render={<Button variant="ghost" size="icon-sm" className="rounded-full bg-workspace-tile text-muted-foreground" />}
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className={cn(
+                      "rounded-full text-muted-foreground",
+                      inWorkspaceHeader ? "bg-sidebar-accent" : "bg-workspace-tile"
+                    )}
+                  />
+                }
                 aria-label="More note actions"
                 title="More note actions"
               >
@@ -897,7 +1000,7 @@ export const NoteEditor = ({
                 >
                   {overflowViews.map((item) => (
                     <DropdownMenuRadioItem key={item.mode} value={item.mode} closeOnClick>
-                      {item.label}
+                      {editorViewLabels[item.mode]}
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
@@ -920,123 +1023,73 @@ export const NoteEditor = ({
           </div>
         </div>
       </header>
-      {saveError ? (
-        <p role="alert" className="mx-4 mb-2 shrink-0 rounded-lg bg-destructive/10 px-3 py-1.5 text-xs text-destructive @md:mx-7">
-          {status}
-        </p>
-      ) : null}
-      {showEditor ? (
-        <div
-          role="group"
-          aria-label="Markdown formatting"
-          className="flex shrink-0 flex-wrap items-center gap-1.5 px-3 pb-2 @md:px-6 @md:pb-3"
-        >
-          {primaryTools.map((group) => (
-            <div
-              key={group[0].action.id}
-              className="flex items-center rounded-full bg-workspace-tile p-0.5"
-            >
-              {group.map((tool) => (
-                <Button
-                  key={tool.action.id}
-                  variant="ghost"
-                  size="icon-sm"
-                  className="rounded-full text-muted-foreground"
-                  aria-label={tool.action.name}
-                  title={tool.action.name}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => void tool.action()}
-                >
-                  <HugeiconsIcon
-                    icon={tool.icon}
-                    className={"flip" in tool ? "-scale-x-100" : undefined}
-                  />
-                </Button>
-              ))}
-            </div>
-          ))}
-          <DropdownMenu onOpenChange={(open) => {
-            if (open) formattingApplied.current = false
-          }}>
-            <DropdownMenuTrigger
-              render={<Button variant="ghost" size="sm" className="rounded-full bg-workspace-tile px-2.5 text-muted-foreground" />}
-              aria-label="More formatting"
-              title="More formatting"
-            >
-              <HugeiconsIcon icon={MoreHorizontalIcon} />
-              <span className="text-xs">More</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              className="w-40"
-              finalFocus={() => formattingApplied.current ? viewRef.current?.contentDOM ?? true : true}
-            >
-              {moreTools.map(({ action, icon }) => (
-                <DropdownMenuItem
-                  key={action.id}
-                  onClick={() => {
-                    formattingApplied.current = action !== actions.edit.image
-                    void action()
-                  }}
-                >
-                  <HugeiconsIcon icon={icon} />
-                  {action.name}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      ) : null}
-      <NotePanes
-        split={split}
-        showEditor={showEditor}
-        editor={
-          <div
-            ref={host}
-            className="editor-source size-full"
-            style={editorSourceStyle(
-              editorTheme,
-              editorFontSize,
-              accountPreferences ? undefined : sharedEditorPreferences?.textSize
-            ) as React.CSSProperties}
-          />
-        }
+      <div
+        className={inWorkspaceHeader
+          ? "flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-workspace-paper md:rounded-2xl"
+          : "contents"}
       >
-        {mode === "slide" ? (
-          <div className="col-span-full mx-3 mb-3 min-h-0 overflow-hidden rounded-2xl @md:mx-6 @md:mb-5">
-            <SlideView content={content} assetQuery={assetQuery} uploadOrigin={uploadOrigin} />
-          </div>
-        ) : null}
-        {showPreview ? (
-          <section
-            ref={previewRef}
-            tabIndex={0}
-            aria-label="Markdown preview"
-            className="min-h-0 min-w-0 overflow-auto bg-workspace-paper focus-visible:-outline-offset-2 focus-visible:outline-2"
+        {saveError ? (
+          <p
+            role="alert"
+            className={cn(
+              "mx-4 mb-2 shrink-0 rounded-lg bg-destructive/10 px-3 py-1.5 text-xs text-destructive @md:mx-7",
+              inWorkspaceHeader && "mt-2"
+            )}
           >
-            <div>
-              {content.trim() ? (
-                <MarkdownView
-                  content={previewContent}
-                  assetQuery={assetQuery}
-                  uploadOrigin={uploadOrigin}
-                  sourceLines={split}
-                  onTaskToggle={toggleTask}
-                  className={cn(
-                    "markdown prose prose-neutral dark:prose-invert mx-auto px-6 prose-headings:tracking-tight prose-h1:font-semibold prose-h2:font-semibold prose-hr:my-8 @md:px-8",
-                    mode === "book"
-                      ? "max-w-2xl py-8 @md:py-10"
-                      : split ? "prose-sm max-w-[74ch] py-6" : "max-w-3xl py-8 @md:py-10"
-                  )}
-                />
-              ) : (
-                <p className="mx-auto max-w-[74ch] px-6 py-6 text-sm text-muted-foreground @md:px-8">
-                  Your preview will appear here as you write.
-                </p>
-              )}
-            </div>
-          </section>
+            {status}
+          </p>
         ) : null}
-      </NotePanes>
+        <NotePanes
+          split={split}
+          showEditor={showEditor}
+          showRichEditor={showRichEditor}
+          editor={
+            <div
+              ref={sourceHost}
+              className="editor-source size-full"
+              style={editorStyle}
+              onFocusCapture={() => { lastActivePane.current = "source" }}
+            />
+          }
+          richEditor={
+            <div
+              ref={richHost}
+              className="editor-source editor-rich size-full"
+              style={editorStyle}
+              onFocusCapture={() => { lastActivePane.current = "rich" }}
+            />
+          }
+        >
+          {mode === "slide" ? (
+            <div className="col-span-full mx-3 mb-3 min-h-0 overflow-hidden rounded-2xl @md:mx-6 @md:mb-5">
+              <SlideView content={content} assetQuery={assetQuery} uploadOrigin={uploadOrigin} />
+            </div>
+          ) : null}
+          {mode === "book" ? (
+            <section
+              tabIndex={0}
+              aria-label="Markdown preview"
+              className="min-h-0 min-w-0 overflow-auto bg-workspace-paper focus-visible:-outline-offset-2 focus-visible:outline-2"
+            >
+              <div>
+                {content.trim() ? (
+                  <MarkdownView
+                    content={bookContent}
+                    assetQuery={assetQuery}
+                    uploadOrigin={uploadOrigin}
+                    onTaskToggle={toggleTask}
+                    className="markdown prose prose-neutral dark:prose-invert mx-auto max-w-2xl px-6 py-8 prose-headings:tracking-tight prose-h1:font-semibold prose-h2:font-semibold prose-hr:my-8 @md:px-8 @md:py-10"
+                  />
+                ) : (
+                  <p className="mx-auto max-w-[74ch] px-6 py-6 text-sm text-muted-foreground @md:px-8">
+                    Your preview will appear here as you write.
+                  </p>
+                )}
+              </div>
+            </section>
+          ) : null}
+        </NotePanes>
+      </div>
       <input
         ref={imageInput}
         data-image-input

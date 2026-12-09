@@ -26,18 +26,20 @@ export const FolderTrail = ({
   folderId,
   quickNote = false,
   leaf,
+  ancestorsOnly = false,
 }: {
   workspace: { slug: string; name: string }
   folders: FolderRecord[]
   folderId: string | null
   quickNote?: boolean
   leaf?: string
+  ancestorsOnly?: boolean
 }) => {
   const chain = folderChain(
     folders.filter((folder) => !folder.deletedAt),
     folderId
   )
-  if (chain.length === 0 && !quickNote && !leaf) return null
+  if (chain.length === 0 && !quickNote && !leaf && !ancestorsOnly) return null
 
   const root = `/w/${workspace.slug}`
   const ancestors = [
@@ -53,7 +55,7 @@ export const FolderTrail = ({
       label: folder.name,
     })),
   ]
-  const currentLabel = leaf || ancestors.pop()?.label || workspace.name
+  const currentLabel = ancestorsOnly ? undefined : leaf || ancestors.pop()?.label || workspace.name
   const hidden = ancestors.length > 3 ? ancestors.slice(1, -1) : []
   const visible = hidden.length
     ? [ancestors[0], null, ancestors[ancestors.length - 1]]
@@ -61,11 +63,11 @@ export const FolderTrail = ({
 
   return (
     <Breadcrumb aria-label="Breadcrumb" className="min-w-0 max-w-full">
-      <BreadcrumbList className="flex-nowrap gap-1.5 sm:gap-2.5">
-        {visible.map((part) => (
+      <BreadcrumbList className={ancestorsOnly ? "flex-nowrap gap-1 text-xs" : "flex-nowrap gap-1.5 sm:gap-2.5"}>
+        {visible.map((part, index) => (
           <React.Fragment key={part?.href ?? "overflow"}>
             {part ? (
-              <BreadcrumbItem className="min-w-0 max-w-[25%] sm:max-w-56">
+              <BreadcrumbItem className={ancestorsOnly ? "min-w-0 max-w-56" : "min-w-0 max-w-[25%] sm:max-w-56"}>
                 <BreadcrumbLink
                   render={<Link href={part.href} />}
                   title={part.label}
@@ -108,17 +110,18 @@ export const FolderTrail = ({
                 </DropdownMenu>
               </BreadcrumbItem>
             )}
-            <BreadcrumbSeparator className="shrink-0" />
+            {currentLabel || index < visible.length - 1 ? (
+              <BreadcrumbSeparator className="shrink-0" />
+            ) : null}
           </React.Fragment>
         ))}
-        <BreadcrumbItem className="min-w-0">
-          <BreadcrumbPage
-            title={currentLabel}
-            className="min-w-0 truncate font-medium"
-          >
-            {currentLabel}
-          </BreadcrumbPage>
-        </BreadcrumbItem>
+        {currentLabel ? (
+          <BreadcrumbItem className="min-w-0">
+            <BreadcrumbPage title={currentLabel} className="min-w-0 truncate font-medium">
+              {currentLabel}
+            </BreadcrumbPage>
+          </BreadcrumbItem>
+        ) : null}
       </BreadcrumbList>
     </Breadcrumb>
   )

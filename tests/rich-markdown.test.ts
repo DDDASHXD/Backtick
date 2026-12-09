@@ -1,0 +1,221 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+
+import {
+  history,
+  isolateHistory,
+  redo,
+  undo,
+  undoDepth,
+} from "@codemirror/commands"
+import { ensureSyntaxTree } from "@codemirror/language"
+import { Compartment, EditorState, Transaction } from "@codemirror/state"
+
+import {
+  beginImageDrop,
+  finishImageDrop,
+  imageDropPositions,
+} from "../lib/editor-image-drop"
+import { linkedEditors } from "../lib/linked-editors"
+import { richImageAttributes, richMarkdown } from "../lib/rich-markdown"
+
+const peer = (initialState: EditorState) => ({
+  state: initialState,
+  update(transactions: readonly Transaction[]) {
+    for (const transaction of transactions) {
+      assert.equal(transaction.startState, this.state)
+      this.state = transaction.state
+    }
+  },
+})
+
+test("both editor panes save the same Markdown through a single undo history", () => {
+  const saved: string[] = []
+  const linked = linkedEditors((markdown) => saved.push(markdown))
+  const source = peer(
+    EditorState.create({ doc: "# Note\n\n- [ ] Task", extensions: history() }),
+  )
+  const rich = peer(
+    EditorState.create({ doc: source.state.doc, extensions: richMarkdown({}) }),
+  )
+  linked.attach(source, rich)
+
+  linked.dispatch("source", [source.state.update({ selection: { anchor: 2 } })])
+  linked.dispatch("rich", [rich.state.update({ selection: { anchor: 10 } })])
+  assert.deepEqual(saved, [])
+  assert.equal(source.state.selection.main.head, 2)
+
+  linked.dispatch("rich", [
+    rich.state.update({
+      changes: { from: 11, to: 12, insert: "x" },
+      annotations: isolateHistory.of("full"),
+    }),
+  ])
+  assert.equal(source.state.doc.toString(), "# Note\n\n- [x] Task")
+  assert.equal(rich.state.doc.toString(), source.state.doc.toString())
+  assert.equal(undoDepth(source.state), 1)
+  assert.equal(undoDepth(rich.state), 0)
+  assert.equal(saved.length, 1)
+
+  linked.dispatch("source", [
+    source.state.update({ changes: { from: 6, insert: "!" } }),
+  ])
+  assert.equal(rich.state.doc.toString(), "# Note!\n\n- [x] Task")
+  assert.equal(saved.length, 2)
+  assert.ok(linked.history(undo, "rich"))
+  assert.equal(rich.state.doc.toString(), "# Note\n\n- [x] Task")
+  assert.ok(linked.history(undo, "rich"))
+  assert.equal(rich.state.selection.main.head, 10)
+  assert.equal(source.state.doc.toString(), "# Note\n\n- [ ] Task")
+  assert.ok(linked.history(redo, "source"))
+  assert.equal(rich.state.doc.toString(), "# Note\n\n- [x] Task")
+  assert.equal(saved.length, 5)
+})
+
+test("switching selection and reconfiguring rich Preview neither changes the document nor saves", () => {
+  const edits: string[] = []
+  const linked = linkedEditors((markdown) => edits.push(markdown))
+  const settings = new Compartment()
+  const source = peer(
+    EditorState.create({ doc: "**bold**\n\n> Quote", extensions: history() }),
+  )
+  const rich = peer(
+    EditorState.create({
+      doc: source.state.doc,
+      extensions: settings.of(richMarkdown({})),
+    }),
+  )
+  linked.attach(source, rich)
+
+  linked.dispatch("rich", [
+    rich.state.update({
+      changes: { from: 2, to: 6, insert: "strong" },
+      selection: { anchor: 8 },
+      userEvent: "input.type",
+    }),
+  ])
+  linked.dispatch("rich", [
+    rich.state.update({
+      effects: settings.reconfigure(richMarkdown({ assetQuery: "note=one" })),
+    }),
+  ])
+  linked.dispatch("source", [
+    source.state.update({
+      selection: rich.state.selection,
+      annotations: Transaction.addToHistory.of(false),
+    }),
+  ])
+  assert.equal(source.state.doc.toString(), "**strong**\n\n> Quote")
+  assert.equal(source.state.selection.main.head, 8)
+  assert.equal(undoDepth(source.state), 1)
+  assert.deepEqual(edits, ["**strong**\n\n> Quote"])
+})
+
+test("an image drop in Preview stays anchored through source edits and undoes once", () => {
+  const edits: string[] = []
+  const linked = linkedEditors((markdown) => edits.push(markdown))
+  const source = peer(
+    EditorState.create({
+      doc: "first\nsecond",
+      extensions: [history(), imageDropPositions],
+    }),
+  )
+  const rich = peer(
+    EditorState.create({
+      doc: source.state.doc,
+      extensions: imageDropPositions,
+    }),
+  )
+  linked.attach(source, rich)
+
+  const drop = Symbol()
+  linked.dispatch("rich", [rich.state.update(beginImageDrop(drop, 6))])
+  linked.dispatch("source", [
+    source.state.update({ changes: { from: 0, insert: "typed " } }),
+  ])
+  const img = "/api/uploads/aaaaaaaaaaaaaaaaaaaaaaaa"
+  linked.dispatch("rich", [
+    rich.state.update(finishImageDrop(rich.state, drop, [img])),
+  ])
+  assert.equal(
+    source.state.doc.toString(),
+    `typed first\n![image](${img})second`,
+  )
+  assert.equal(edits.length, 2)
+  assert.ok(linked.history(undo, "source"))
+  assert.equal(rich.state.doc.toString(), "typed first\nsecond")
+})
+
+test("rich parsing supports YAML, GFM, code and images without rewriting Markdown", () => {
+  const markdown = [
+    "---",
+    "title: Test",
+    "---",
+    "#   Heading",
+    "",
+    "- [ ] Task",
+    "  - [x] Nested",
+    "",
+    "| A | B |",
+    "| - | - |",
+    "| x | y |",
+    "",
+    "```js",
+    "const n = 1",
+    "```",
+    "",
+    "![alt](/api/uploads/aaaaaaaaaaaaaaaaaaaaaaaa)",
+    "",
+    "~~struck~~ and [brackets]",
+  ].join("\r\n")
+  const state = EditorState.create({
+    doc: markdown,
+    extensions: richMarkdown({}),
+  })
+  const tree = ensureSyntaxTree(state, state.doc.length, 1000)
+  assert.ok(tree)
+  const names: string[] = []
+  tree.iterate({
+    enter: ({ name }) => {
+      names.push(name)
+    },
+  })
+  for (const node of [
+    "Frontmatter",
+    "ATXHeading1",
+    "TaskMarker",
+    "Table",
+    "FencedCode",
+    "Image",
+    "Strikethrough",
+  ])
+    assert.ok(names.includes(node), `expected ${node}`)
+  assert.equal(names.filter((name) => name === "TaskMarker").length, 2)
+  assert.equal(state.doc.toString(), markdown.replaceAll("\r\n", "\n"))
+})
+
+test("rich images keep note/share context out of the stored URL", () => {
+  const path = "/api/uploads/aaaaaaaaaaaaaaaaaaaaaaaa"
+  assert.deepEqual(
+    richImageAttributes(
+      { src: `https://whackmd.test${path}`, alt: "Test" },
+      {
+        uploadOrigin: "https://whackmd.test",
+        assetQuery: "share=test",
+      },
+    ),
+    { src: `${path}?share=test`, alt: "Test", title: "" },
+  )
+  assert.equal(
+    richImageAttributes({ src: path }, { assetQuery: "note=123" })?.src,
+    `${path}?note=123`,
+  )
+  assert.equal(
+    richImageAttributes({ src: "https://example.test/a.png" }, {})?.src,
+    "https://example.test/a.png",
+  )
+  assert.equal(
+    richImageAttributes({ src: "data:image/png;base64,abc" }, {}),
+    undefined,
+  )
+})
