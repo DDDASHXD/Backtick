@@ -135,7 +135,8 @@ test("the workspace header renders mobile back, desktop breadcrumbs, title, and 
 
   assert.match(html, /data-slot="workspace-note-editor"/)
   const header = html.match(/<header\b[^>]*>[\s\S]*?<\/header>/)?.[0] ?? ""
-  assert.match(header, /class="[^"]*\bworkspace-note-header\b/)
+  assert.match(header, /^<header[^>]*class="workspace-note-header-frame">/)
+  assert.match(header, /<div class="workspace-note-header grid\b/)
   assert.match(header, /<a(?=[^>]*aria-label="Back to Drafts")(?=[^>]*href="\/w\/my-space\/folder\/ideas\/drafts")(?=[^>]*\bmd:hidden\b)/)
   assert.match(header, /<ol[^>]*class="(?=[^"]*\bhidden\b)(?=[^"]*\bmd:flex\b)/)
   let position = -1

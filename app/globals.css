@@ -346,6 +346,24 @@
   }
 }
 
+.workspace-note-header-frame {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: start;
+}
+
+@keyframes workspace-note-header-expand {
+  from {
+    grid-template-rows: minmax(0, 0fr);
+    overflow: clip;
+  }
+  to {
+    grid-template-rows: minmax(0, 1fr);
+    overflow: clip;
+  }
+}
+
 @keyframes workspace-note-header-enter {
   from {
     opacity: 0;
@@ -354,6 +372,9 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .workspace-note-header-frame {
+    animation: workspace-note-header-expand 220ms ease-out;
+  }
   .workspace-note-header {
     animation: workspace-note-header-enter 220ms ease-out;
   }
