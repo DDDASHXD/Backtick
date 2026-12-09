@@ -4,7 +4,10 @@ import {
   type ThemeMode,
   type ThemePreference,
 } from "@/lib/appearance"
-import { editorViewModes, type ViewMode } from "@/lib/view-mode"
+import {
+  isDefaultEditorView,
+  type DefaultEditorView,
+} from "@/lib/view-mode"
 
 export const textSizes = ["small", "default", "large", "extra-large"] as const
 export const mobileNavigationPositions = ["left", "right"] as const
@@ -16,6 +19,8 @@ export type InterfacePreferences = {
   textSize: (typeof textSizes)[number]
   mobileNavigation: (typeof mobileNavigationPositions)[number]
   autoCollapseSidebar: boolean
+  defaultDesktopEditorView: DefaultEditorView
+  defaultMobileEditorView: DefaultEditorView
 }
 
 export type EditorPreferences = {
@@ -27,13 +32,7 @@ export type EditorPreferences = {
   editorSpellcheck: boolean
 }
 
-type BehaviourPreferences = {
-  defaultEditorView: ViewMode
-}
-
-export type PersonalAppearance = InterfacePreferences &
-  EditorPreferences &
-  BehaviourPreferences
+export type PersonalAppearance = InterfacePreferences & EditorPreferences
 
 export type AppearanceSnapshot = {
   revision: number
@@ -45,6 +44,8 @@ export const interfaceDefaults: InterfacePreferences = {
   textSize: "default",
   mobileNavigation: "right",
   autoCollapseSidebar: true,
+  defaultDesktopEditorView: "split",
+  defaultMobileEditorView: "preview",
 }
 
 export const editorDefaults: EditorPreferences = {
@@ -56,14 +57,9 @@ export const editorDefaults: EditorPreferences = {
   editorSpellcheck: false,
 }
 
-export const behaviourDefaults: BehaviourPreferences = {
-  defaultEditorView: "split",
-}
-
 export const defaultPersonalAppearance: PersonalAppearance = {
   ...interfaceDefaults,
   ...editorDefaults,
-  ...behaviourDefaults,
 }
 
 export const appearanceStorageKey = (userId: string) =>
@@ -89,6 +85,8 @@ const validators: {
   mobileNavigation: (value): value is PersonalAppearance["mobileNavigation"] =>
     isChoice(mobileNavigationPositions, value),
   autoCollapseSidebar: isBoolean,
+  defaultDesktopEditorView: isDefaultEditorView,
+  defaultMobileEditorView: isDefaultEditorView,
   editorTheme: (value): value is EditorPreferences["editorTheme"] =>
     isChoice(editorThemes, value),
   editorFontSize: (value): value is EditorPreferences["editorFontSize"] =>
@@ -97,8 +95,6 @@ const validators: {
   editorLineWrap: isBoolean,
   editorHighlightActiveLine: isBoolean,
   editorSpellcheck: isBoolean,
-  defaultEditorView: (value): value is ViewMode =>
-    isChoice(editorViewModes, value),
 }
 
 const setValidated = <K extends keyof PersonalAppearance>(
@@ -114,10 +110,24 @@ const setValidated = <K extends keyof PersonalAppearance>(
 const isRevision = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 
+const applyLegacyDefaultEditorView = (
+  preferences: PersonalAppearance,
+  appearance: Record<string, unknown> | undefined
+) => {
+  const legacy = appearance?.defaultEditorView
+  if (!isDefaultEditorView(legacy)) return
+  if (appearance?.defaultDesktopEditorView === undefined) {
+    preferences.defaultDesktopEditorView = legacy
+  }
+  if (appearance?.defaultMobileEditorView === undefined) {
+    preferences.defaultMobileEditorView = legacy
+  }
+}
+
 export const resolvePersonalAppearance = (user: {
   themeMode?: ThemeMode
   appearance?: Partial<
-    Record<Exclude<keyof PersonalAppearance, "theme">, unknown>
+    Record<Exclude<keyof PersonalAppearance, "theme"> | "defaultEditorView", unknown>
   >
   appearanceRevision?: number
 }): AppearanceSnapshot => {
@@ -127,6 +137,7 @@ export const resolvePersonalAppearance = (user: {
   ) as (keyof PersonalAppearance)[]) {
     if (key !== "theme") setValidated(preferences, key, user.appearance?.[key])
   }
+  applyLegacyDefaultEditorView(preferences, user.appearance)
   if (isThemeMode(user.themeMode)) preferences.theme = user.themeMode
   return {
     revision: isRevision(user.appearanceRevision) ? user.appearanceRevision : 0,
@@ -144,6 +155,21 @@ export const parseAppearancePatch = (
     if (key === "mobileNavigation" && value === "auto") {
       patch.mobileNavigation = defaultPersonalAppearance.mobileNavigation
       continue
+    }
+    // Migrate the former single default-view setting.
+    if (key === "defaultEditorView") {
+      if (isDefaultEditorView(value)) {
+        if (!Object.hasOwn(input, "defaultDesktopEditorView")) {
+          patch.defaultDesktopEditorView = value
+        }
+        if (!Object.hasOwn(input, "defaultMobileEditorView")) {
+          patch.defaultMobileEditorView = value
+        }
+        continue
+      }
+      // Book/Slides were briefly allowed as the single default; drop them.
+      if (value === "book" || value === "slide" || value === undefined) continue
+      return null
     }
     if (
       !Object.hasOwn(validators, key) ||

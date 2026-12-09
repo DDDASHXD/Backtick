@@ -85,6 +85,14 @@ import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 
+const desktopQuery = "(min-width: 48rem)"
+const subscribeDesktop = (onChange: () => void) => {
+  const media = window.matchMedia(desktopQuery)
+  media.addEventListener("change", onChange)
+  return () => media.removeEventListener("change", onChange)
+}
+const getDesktop = () => window.matchMedia(desktopQuery).matches
+
 const settingsCompartment = new Compartment()
 const richSettingsCompartment = new Compartment()
 const richLanguageCompartment = new Compartment()
@@ -305,9 +313,11 @@ export const NoteEditor = ({
   const imageInput = React.useRef<HTMLInputElement>(null)
   const imagePickerView = React.useRef<EditorView | null>(null)
   const resolvedTheme = useDocumentTheme()
+  const desktop = React.useSyncExternalStore(subscribeDesktop, getDesktop, () => true)
   const accountPreferences = useOptionalPersonalAppearance()?.preferences
   const {
-    defaultEditorView,
+    defaultDesktopEditorView,
+    defaultMobileEditorView,
     textSize,
     editorTheme,
     editorFontSize,
@@ -316,6 +326,7 @@ export const NoteEditor = ({
     editorHighlightActiveLine,
     editorSpellcheck,
   } = accountPreferences ?? sharedEditorPreferences ?? defaultPersonalAppearance
+  const defaultEditorView = desktop ? defaultDesktopEditorView : defaultMobileEditorView
   // Both note routes key the editor by note ID, so a manual view change only lasts until the note closes.
   const [selectedMode, setViewMode] = React.useState<ViewMode>()
   const mode = selectedMode ?? defaultEditorView

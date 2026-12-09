@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { DefaultEditorViewSettings } from "@/components/default-editor-view-settings"
 import {
   AccountPreferenceForm,
   PreferenceFooter,
@@ -146,6 +147,11 @@ export const PersonalAppearanceSettings = () => (
             checked={value.autoCollapseSidebar}
             disabled={pending}
             onChange={(next) => change("autoCollapseSidebar", next)}
+          />
+          <DefaultEditorViewSettings
+            value={value}
+            pending={pending}
+            change={change}
           />
         </>
       )}

@@ -14,7 +14,6 @@ import {
 import { getAppearanceBootScript } from "../lib/appearance-bootstrap"
 import {
   appearanceStorageKey,
-  behaviourDefaults,
   defaultPersonalAppearance,
   editorDefaults,
   getAppearanceChanges,
@@ -23,7 +22,7 @@ import {
   readCachedAppearance,
   resolvePersonalAppearance,
 } from "../lib/personal-appearance"
-import { editorViewModes } from "../lib/view-mode"
+import { defaultEditorViewModes } from "../lib/view-mode"
 
 test("legacy users and instances keep the built-in palette and follow the system", () => {
   assert.deepEqual(resolveInstanceAppearance(), {
@@ -190,39 +189,83 @@ test("editor settings survive the cache round trip and reset independently of in
   })
 })
 
-test("the default editor view is Split for existing accounts and cached preferences", () => {
-  const { defaultEditorView, ...legacyPreferences } = defaultPersonalAppearance
-  assert.equal(defaultEditorView, "split")
-  assert.equal(resolvePersonalAppearance({}).preferences.defaultEditorView, "split")
+test("desktop defaults to Split and mobile defaults to Preview", () => {
+  const {
+    defaultDesktopEditorView,
+    defaultMobileEditorView,
+    ...legacyPreferences
+  } = defaultPersonalAppearance
+  assert.equal(defaultDesktopEditorView, "split")
+  assert.equal(defaultMobileEditorView, "preview")
+  assert.equal(
+    resolvePersonalAppearance({}).preferences.defaultDesktopEditorView,
+    "split",
+  )
+  assert.equal(
+    resolvePersonalAppearance({}).preferences.defaultMobileEditorView,
+    "preview",
+  )
   assert.equal(
     readCachedAppearance(JSON.stringify({ revision: 3, preferences: legacyPreferences }))
-      ?.preferences.defaultEditorView,
-    "split"
+      ?.preferences.defaultDesktopEditorView,
+    "split",
+  )
+  assert.equal(
+    readCachedAppearance(JSON.stringify({ revision: 3, preferences: legacyPreferences }))
+      ?.preferences.defaultMobileEditorView,
+    "preview",
   )
   assert.equal(
     resolvePersonalAppearance({ appearance: { defaultEditorView: "view" } })
-      .preferences.defaultEditorView,
-    "split"
+      .preferences.defaultDesktopEditorView,
+    "split",
+  )
+  assert.deepEqual(
+    resolvePersonalAppearance({ appearance: { defaultEditorView: "preview" } })
+      .preferences,
+    {
+      ...defaultPersonalAppearance,
+      defaultDesktopEditorView: "preview",
+      defaultMobileEditorView: "preview",
+    },
   )
 })
 
-test("the default editor view accepts only views available in the note editor", () => {
-  for (const mode of editorViewModes) {
-    const patch = { defaultEditorView: mode }
+test("default editor views accept only Split, Edit, and Preview", () => {
+  for (const mode of defaultEditorViewModes) {
+    const patch = {
+      defaultDesktopEditorView: mode,
+      defaultMobileEditorView: mode,
+    }
     assert.deepEqual(parseAppearancePatch(patch), patch)
     const snapshot = resolvePersonalAppearance({ appearance: patch })
-    assert.equal(snapshot.preferences.defaultEditorView, mode)
+    assert.equal(snapshot.preferences.defaultDesktopEditorView, mode)
+    assert.equal(snapshot.preferences.defaultMobileEditorView, mode)
     assert.deepEqual(readCachedAppearance(JSON.stringify(snapshot)), snapshot)
   }
-  for (const invalid of ["view", "edit", "slides", "auto", null, true]) {
-    assert.equal(parseAppearancePatch({ defaultEditorView: invalid }), null)
+  assert.deepEqual(parseAppearancePatch({ defaultEditorView: "editor" }), {
+    defaultDesktopEditorView: "editor",
+    defaultMobileEditorView: "editor",
+  })
+  assert.equal(parseAppearancePatch({ defaultEditorView: "book" }), null)
+  for (const invalid of ["view", "edit", "slides", "auto", "book", "slide", null, true]) {
+    assert.equal(parseAppearancePatch({ defaultDesktopEditorView: invalid }), null)
+    assert.equal(parseAppearancePatch({ defaultMobileEditorView: invalid }), null)
   }
   assert.deepEqual(
     getAppearanceChanges(
-      { ...defaultPersonalAppearance, defaultEditorView: "preview", editorLineNumbers: false },
-      behaviourDefaults
+      {
+        ...defaultPersonalAppearance,
+        defaultDesktopEditorView: "preview",
+        defaultMobileEditorView: "editor",
+        editorLineNumbers: false,
+      },
+      interfaceDefaults,
     ),
-    { defaultEditorView: "split" }
+    {
+      defaultDesktopEditorView: "split",
+      defaultMobileEditorView: "preview",
+    },
   )
 })
 

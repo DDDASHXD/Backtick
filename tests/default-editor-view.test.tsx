@@ -6,10 +6,10 @@ import type * as React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 
 import { AppAppearance } from "../components/app-appearance"
-import { BehaviourSettings } from "../components/behaviour-settings"
+import { DefaultEditorViewSettings } from "../components/default-editor-view-settings"
 import { NoteEditor } from "../components/note-editor"
 import { resolvePersonalAppearance } from "../lib/personal-appearance"
-import type { ViewMode } from "../lib/view-mode"
+import type { DefaultEditorView, ViewMode } from "../lib/view-mode"
 
 const noop = () => {}
 const router = {
@@ -24,14 +24,15 @@ const router = {
 
 const renderForAccount = (
   children: React.ReactNode,
-  defaultEditorView?: ViewMode,
+  appearance?: {
+    defaultDesktopEditorView?: DefaultEditorView
+    defaultMobileEditorView?: DefaultEditorView
+  },
 ) =>
   renderToStaticMarkup(
     <AppAppearance
       userId="test"
-      initialSnapshot={resolvePersonalAppearance({
-        appearance: { defaultEditorView },
-      })}
+      initialSnapshot={resolvePersonalAppearance({ appearance })}
       defaultMode="light"
       brandColor={null}
     >
@@ -63,7 +64,7 @@ const note = {
 } satisfies React.ComponentProps<typeof NoteEditor>
 
 const renderNote = (
-  defaultEditorView?: ViewMode,
+  defaultDesktopEditorView?: DefaultEditorView,
   sharedView?: ViewMode,
   overrides?: Partial<React.ComponentProps<typeof NoteEditor>>,
 ) => {
@@ -75,7 +76,10 @@ const renderNote = (
         sharedEditorPreferences={
           sharedView
             ? resolvePersonalAppearance({
-                appearance: { defaultEditorView: sharedView },
+                appearance: {
+                  defaultDesktopEditorView: sharedView as DefaultEditorView,
+                  defaultMobileEditorView: sharedView as DefaultEditorView,
+                },
               }).preferences
             : undefined
         }
@@ -84,17 +88,37 @@ const renderNote = (
   )
   return sharedView
     ? renderToStaticMarkup(editor)
-    : renderForAccount(editor, defaultEditorView)
+    : renderForAccount(editor, defaultDesktopEditorView
+      ? { defaultDesktopEditorView }
+      : undefined)
 }
 
-test("Behaviour shows the saved view and all five editor choices", () => {
-  const html = renderForAccount(<BehaviourSettings />, "preview")
-  assert.match(html, />Default editor view</)
-  assert.equal((html.match(/type="radio"/g) ?? []).length, 5)
-  assert.match(
-    html.match(/<input[^>]* checked=""[^>]*>/)?.[0] ?? "",
-    /value="preview"/,
+test("Appearance shows separate desktop and mobile default views", () => {
+  const html = renderForAccount(
+    <DefaultEditorViewSettings
+      value={{
+        defaultDesktopEditorView: "editor",
+        defaultMobileEditorView: "preview",
+      }}
+      pending={false}
+      change={() => {}}
+    />,
+    {
+      defaultDesktopEditorView: "editor",
+      defaultMobileEditorView: "preview",
+    },
   )
+  assert.match(html, />Default editor view</)
+  assert.match(html, />Desktop</)
+  assert.match(html, />Mobile</)
+  assert.equal((html.match(/type="radio"/g) ?? []).length, 6)
+  assert.doesNotMatch(html, /value="book"|value="slide"/)
+  const checked = [...html.matchAll(/<input[^>]* checked=""[^>]*>/g)].map(
+    (match) => match[0],
+  )
+  assert.equal(checked.length, 2)
+  assert.match(checked[0] ?? "", /value="editor"/)
+  assert.match(checked[1] ?? "", /value="preview"/)
 })
 
 test("notes render their account's opening view before hydration", () => {
@@ -105,8 +129,6 @@ test("notes render their account's opening view before hydration", () => {
   assert.match(renderNote(), pressed("Split"))
   assert.match(renderNote("editor"), pressed("Edit"))
   assert.match(renderNote("preview"), pressed("Preview"))
-  assert.match(renderNote("book"), /aria-label="Markdown preview"/)
-  assert.match(renderNote("slide"), /aria-label="Slide presentation"/)
   assert.match(renderNote(undefined, "preview"), pressed("Preview"))
   assert.match(renderNote(), pressed("Split"))
 })

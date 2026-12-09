@@ -1,5 +1,5 @@
-import { BehaviourSettings } from "@/components/behaviour-settings"
+import { redirect } from "next/navigation"
 
-const BehaviourPage = () => <BehaviourSettings />
+const BehaviourPage = () => redirect("/settings")
 
 export default BehaviourPage

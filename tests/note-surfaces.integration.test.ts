@@ -250,6 +250,7 @@ test(
       assert.equal((await save({ theme: "dark" }, outsider)).status, 409)
       assert.equal((await save({ textSize: "bogus" }, author)).status, 400)
       assert.equal((await save({ autoCollapseSidebar: "false" }, author)).status, 400)
+      assert.equal((await save({ defaultDesktopEditorView: "view" }, author)).status, 400)
       assert.equal((await save({ defaultEditorView: "view" }, author)).status, 400)
       assert.deepEqual((await get(author)).body, {
         userId,
@@ -257,7 +258,13 @@ test(
       })
 
       const writes = await Promise.all([
-        save({ theme: "inherit", textSize: "large", autoCollapseSidebar: false, defaultEditorView: "preview" }, author),
+        save({
+          theme: "inherit",
+          textSize: "large",
+          autoCollapseSidebar: false,
+          defaultDesktopEditorView: "preview",
+          defaultMobileEditorView: "editor",
+        }, author),
         save({
           mobileNavigation: "left",
           editorLineNumbers: false,
@@ -274,7 +281,8 @@ test(
         ...defaultPersonalAppearance,
         textSize: "large",
         autoCollapseSidebar: false,
-        defaultEditorView: "preview",
+        defaultDesktopEditorView: "preview",
+        defaultMobileEditorView: "editor",
         mobileNavigation: "left",
         editorLineNumbers: false,
         editorTheme: "sepia",
@@ -288,8 +296,14 @@ test(
         snapshot: { revision: 2, preferences: expected },
       })
       assert.equal(
-        (await db.collection<UserDoc>("users").findOne({ _id: author._id }))?.appearance?.defaultEditorView,
+        (await db.collection<UserDoc>("users").findOne({ _id: author._id }))?.appearance
+          ?.defaultDesktopEditorView,
         "preview",
+      )
+      assert.equal(
+        (await db.collection<UserDoc>("users").findOne({ _id: author._id }))?.appearance
+          ?.defaultMobileEditorView,
+        "editor",
       )
       assert.deepEqual((await get(outsider)).body.snapshot.preferences, defaultPersonalAppearance)
 

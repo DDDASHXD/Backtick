@@ -8,6 +8,11 @@ export const editorViewModes = [
 
 export type ViewMode = (typeof editorViewModes)[number]
 
+/** Views that can open a note by default. Book and Slides stay available from the note menu. */
+export const defaultEditorViewModes = ["split", "editor", "preview"] as const
+
+export type DefaultEditorView = (typeof defaultEditorViewModes)[number]
+
 export const editorViewLabels: Record<ViewMode, string> = {
   split: "Split",
   editor: "Edit",
@@ -18,3 +23,6 @@ export const editorViewLabels: Record<ViewMode, string> = {
 
 export const isEditingView = (mode: ViewMode | undefined) =>
   mode === "split" || mode === "editor" || mode === "preview"
+
+export const isDefaultEditorView = (value: unknown): value is DefaultEditorView =>
+  defaultEditorViewModes.some((mode) => mode === value)
