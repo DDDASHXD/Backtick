@@ -88,7 +88,7 @@ export const PersonalAppearanceSettings = () => (
           </SettingsGroup>
           <SettingsGroup
             title="Mobile navigation button"
-            description="Choose which side the Navigation button sits on. Search and notifications move to the opposite side."
+            description="Choose which side the Navigation button sits on. Search and New quick note move to the opposite side."
           >
             <PreferenceOptions
               label="Mobile navigation button"

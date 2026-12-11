@@ -15,7 +15,7 @@ import { ActionHost, type ActionHostValue } from "@/components/action-host"
 import { usePersonalAppearance } from "@/components/app-appearance"
 import { CommandPaletteButton } from "@/components/command-palette"
 import { NewWorkspaceDialog } from "@/components/new-workspace-dialog"
-import { NotificationsLink } from "@/components/notifications-link"
+import { QuickNoteButton } from "@/components/quick-note-button"
 import { useNotificationCount } from "@/hooks/use-notification-count"
 import { canManageNote } from "@/lib/permissions"
 import { getSidebarAutoCollapseScope, rememberSidebar } from "@/lib/sidebar-preference"
@@ -248,12 +248,9 @@ export const AppShell = ({
             Navigation
             <HugeiconsIcon icon={mobileOpen ? Cancel01Icon : Menu01Icon} aria-hidden="true" />
           </Button>
-          <NotificationsLink
-            unread={unreadNotifications}
-            active={pathname === "/notifications"}
+          <QuickNoteButton
             compact
-            className="min-h-[44px] min-w-[44px]"
-            onNavigate={closeNavigation}
+            className="size-11 min-h-[44px] min-w-[44px] rounded-full"
           />
           <CommandPaletteButton compact className="size-11 min-h-[44px] min-w-[44px] rounded-full" />
         </nav>
