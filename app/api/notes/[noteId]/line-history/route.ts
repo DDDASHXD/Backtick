@@ -61,7 +61,7 @@ export const GET = async (
     ...new Set(entries.map((entry) => entry.createdBy).filter(Boolean) as string[]),
   ]
     .map((value) => oid(value))
-    .filter(Boolean)
+    .filter((id): id is NonNullable<typeof id> => id != null)
   const authors = authorIds.length
     ? await (await users())
         .find({ _id: { $in: authorIds } })
