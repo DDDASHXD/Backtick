@@ -111,14 +111,16 @@ test("Appearance shows separate desktop and mobile default views", () => {
   assert.match(html, />Default editor view</)
   assert.match(html, />Desktop</)
   assert.match(html, />Mobile</)
-  assert.equal((html.match(/type="radio"/g) ?? []).length, 6)
-  assert.doesNotMatch(html, /value="book"|value="slide"/)
-  const checked = [...html.matchAll(/<input[^>]* checked=""[^>]*>/g)].map(
-    (match) => match[0],
-  )
-  assert.equal(checked.length, 2)
-  assert.match(checked[0] ?? "", /value="editor"/)
-  assert.match(checked[1] ?? "", /value="preview"/)
+  assert.match(html, /aria-label="Desktop default editor view"/)
+  assert.match(html, /aria-label="Mobile default editor view"/)
+  assert.doesNotMatch(html, /aria-label="Book"|aria-label="Slides"/)
+  const pressed = (label: string) =>
+    new RegExp(
+      `<button(?=[^>]*aria-label="${label}")(?=[^>]*aria-pressed="true")`,
+    )
+  assert.match(html, pressed("Edit"))
+  assert.match(html, pressed("Preview"))
+  assert.doesNotMatch(html, pressed("Split"))
 })
 
 test("notes render their account's opening view before hydration", () => {
@@ -197,7 +199,7 @@ test("workspace roots stay linked and Share still requires a saved, manageable n
   assert.doesNotMatch(draft, /aria-label="Share"/)
 })
 
-test("workspace and shared editing remove the formatting toolbar but retain the image input", () => {
+test("workspace and shared editing keep the status bar and image upload without the toolbar by default", () => {
   const shared = renderNote(undefined, "editor")
   const workspace = renderNote("split", undefined, {
     workspace: { slug: "my-space", name: "My space" },
@@ -207,7 +209,9 @@ test("workspace and shared editing remove the formatting toolbar but retain the 
   assert.match(shared, /class="[^"]*\bworkspace-title\b/)
   assert.doesNotMatch(shared, /workspace-note-header|aria-label="Breadcrumb"/)
   for (const html of [workspace, shared]) {
-    assert.doesNotMatch(html, /aria-label="(?:Markdown formatting|More formatting)"/)
-    assert.match(html, /<input[^>]*data-image-input/)
+    assert.doesNotMatch(html, /aria-label="Markdown formatting"/)
+    assert.match(html, /data-slot="editor-status-chrome"/)
+    assert.match(html, /data-slot="editor-status-bar"/)
+    assert.match(html, /data-image-dialog/)
   }
 })

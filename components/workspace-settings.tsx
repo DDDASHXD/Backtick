@@ -58,26 +58,44 @@ export const WorkspaceSettings = ({
 
   return (
     <SettingsPage title="General" description={`Manage settings for ${name}.`}>
-      <SettingsGroup
-        title="Workspace details"
-        description="Name, address, and access."
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (!canRename) return
+          setPending(true)
+          setError(null)
+          void renameWorkspace(slug, workspaceName).then((result) => {
+            setPending(false)
+            if (!result.ok) {
+              setError(result.error)
+              return
+            }
+            toast("Workspace renamed.")
+            router.refresh()
+          })
+        }}
       >
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!canRename) return
-            setPending(true)
-            setError(null)
-            void renameWorkspace(slug, workspaceName).then((result) => {
-              setPending(false)
-              if (!result.ok) {
-                setError(result.error)
-                return
-              }
-              toast("Workspace renamed.")
-              router.refresh()
-            })
-          }}
+        <SettingsGroup
+          title="Workspace details"
+          description="Name, address, and access."
+          footer={
+            canRename ? (
+              <div className="flex flex-wrap items-center justify-end gap-3">
+                {error ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                ) : null}
+                <Button
+                  type="submit"
+                  disabled={pending || workspaceName.trim() === name}
+                >
+                  {pending ? "Saving..." : "Save changes"}
+                </Button>
+              </div>
+            ) : undefined
+          }
+          footerClassName="justify-end"
         >
           <SettingsRow
             title="Name"
@@ -88,52 +106,41 @@ export const WorkspaceSettings = ({
                 : "Only owners and admins can rename this workspace."
             }
           >
-            <div className="grid gap-3 justify-items-start">
-              <Input
-                id="workspace-name"
-                value={workspaceName}
-                disabled={!canRename}
-                onChange={(event) => setWorkspaceName(event.target.value)}
-              />
-              {error ? (
-                <p role="alert" className="text-sm text-destructive">
-                  {error}
-                </p>
-              ) : null}
-              {canRename ? (
-                <Button
-                  type="submit"
-                  size="lg"
-                  disabled={pending || workspaceName.trim() === name}
-                >
-                  {pending ? "Saving..." : "Save"}
-                </Button>
-              ) : null}
-            </div>
+            <Input
+              id="workspace-name"
+              value={workspaceName}
+              disabled={!canRename}
+              onChange={(event) => setWorkspaceName(event.target.value)}
+            />
+            {!canRename && error ? (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                {error}
+              </p>
+            ) : null}
           </SettingsRow>
-        </form>
-        <SettingsRow
-          title="Workspace address"
-          description="The path used to open this workspace."
-        >
-          <p className="text-sm wrap-anywhere">/w/{slug}</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {kind === "personal" ? "Personal workspace" : "Team workspace"} ·
-            Your role: {role}
-          </p>
-        </SettingsRow>
-        <SettingsRow
-          title="People"
-          description={`${memberCount} ${memberCount === 1 ? "member" : "members"} in this workspace.`}
-        >
-          <Link
-            href={`/w/${slug}/settings/members`}
-            className={buttonVariants({ variant: "outline", size: "lg" })}
+          <SettingsRow
+            title="Workspace address"
+            description="The path used to open this workspace."
           >
-            Manage members
-          </Link>
-        </SettingsRow>
-      </SettingsGroup>
+            <p className="text-sm wrap-anywhere">/w/{slug}</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {kind === "personal" ? "Personal workspace" : "Team workspace"} ·
+              Your role: {role}
+            </p>
+          </SettingsRow>
+          <SettingsRow
+            title="People"
+            description={`${memberCount} ${memberCount === 1 ? "member" : "members"} in this workspace.`}
+          >
+            <Link
+              href={`/w/${slug}/settings/members`}
+              className={buttonVariants({ variant: "outline", size: "lg" })}
+            >
+              Manage members
+            </Link>
+          </SettingsRow>
+        </SettingsGroup>
+      </form>
       <IdentityImageSettings name={name} kind="workspace" ownerId={id} imageUrl={logoUrl}
         uploadsEnabled={uploadsEnabled} imageUploadLimitMb={imageUploadLimitMb} canEdit={canRename} />
       <SettingsGroup

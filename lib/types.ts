@@ -75,6 +75,7 @@ export type NoteRecord = {
   publicationShowTopics?: boolean
   publicationCommentAudience?: PublicationCommentAudience
   publishedAt: string | null
+  customCss?: string
 }
 
 export type NoteDocument = NoteRecord & {

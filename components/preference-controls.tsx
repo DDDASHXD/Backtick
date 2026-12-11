@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
 
 import { usePersonalAppearance } from "@/components/app-appearance"
 import { Button } from "@/components/ui/button"
@@ -17,10 +18,12 @@ export const PreferenceFooter = ({
   pending,
   dirty,
   feedback,
+  label = "Save changes",
 }: {
   pending: boolean
   dirty: boolean
   feedback?: PreferenceFeedback
+  label?: string
 }) => (
   <div className="flex flex-wrap items-center justify-end gap-3">
     {feedback ? (
@@ -34,13 +37,13 @@ export const PreferenceFooter = ({
         {feedback.message}
       </p>
     ) : null}
-    <Button size="lg" type="submit" disabled={pending || !dirty}>
-      {pending ? "Saving..." : "Save changes"}
+    <Button type="submit" disabled={pending || !dirty}>
+      {pending ? "Saving..." : label}
     </Button>
   </div>
 )
 
-export const PreferenceOptions = <T extends string>({
+export const PreferenceOptions = <T extends string | number>({
   label,
   options,
   value,
@@ -57,10 +60,10 @@ export const PreferenceOptions = <T extends string>({
 }) => {
   const name = React.useId()
   return (
-    <fieldset disabled={disabled} className="flex flex-wrap gap-2">
+    <fieldset disabled={disabled} className="flex flex-wrap gap-1.5">
       <legend className="sr-only">{label}</legend>
       {options.map((option) => {
-        const { label, preview } = renderPreview(option)
+        const { label: optionLabel, preview } = renderPreview(option)
         return (
           <label
             key={option}
@@ -74,14 +77,14 @@ export const PreferenceOptions = <T extends string>({
               onChange={() => onChange(option)}
               className="peer sr-only"
             />
-            <span className="flex h-full w-[5.5rem] flex-col items-center gap-1 rounded-lg border p-1.5 text-center text-xs peer-checked:border-brand-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
+            <span className="flex h-full w-[5rem] flex-col items-center gap-1 rounded-lg border p-1 text-center text-xs peer-checked:border-brand-accent peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring">
               <span
                 aria-hidden="true"
-                className="grid h-11 w-full place-items-center overflow-hidden rounded-sm bg-background"
+                className="grid h-9 w-full place-items-center overflow-hidden rounded-sm bg-background"
               >
                 {preview}
               </span>
-              <span>{label}</span>
+              <span>{optionLabel}</span>
             </span>
           </label>
         )
@@ -98,6 +101,8 @@ type PreferenceFormState = {
     key: K,
     value: PersonalAppearance[K]
   ) => void
+  reset: () => void
+  canReset: boolean
 }
 
 export const AccountPreferenceForm = ({
@@ -108,60 +113,62 @@ export const AccountPreferenceForm = ({
   children: (state: PreferenceFormState) => React.ReactNode
 }) => {
   const { preferences, defaultMode, save } = usePersonalAppearance()
-  const [draft, setDraft] = React.useState<Partial<PersonalAppearance>>({})
-  const [feedback, setFeedback] = React.useState<PreferenceFeedback>()
   const [pending, startTransition] = React.useTransition()
-  const value = { ...preferences, ...draft }
-  const changes = getAppearanceChanges(preferences, draft)
-  const dirty = Object.keys(changes).length > 0
-  const canReset = Object.keys(getAppearanceChanges(value, defaults)).length > 0
+  const canReset =
+    Object.keys(getAppearanceChanges(preferences, defaults)).length > 0
+
   const change: PreferenceFormState["change"] = (key, next) => {
-    setDraft((current) => {
-      const updated = { ...current, [key]: next }
-      if (next === preferences[key]) delete updated[key]
-      return updated
+    if (next === preferences[key] || pending) return
+    startTransition(async () => {
+      try {
+        await save({ [key]: next } as Partial<PersonalAppearance>)
+      } catch (error) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Could not save your settings. Try again."
+        )
+      }
     })
-    setFeedback(undefined)
+  }
+
+  const reset = () => {
+    const changes = getAppearanceChanges(preferences, defaults)
+    if (Object.keys(changes).length === 0 || pending) return
+    startTransition(async () => {
+      try {
+        await save(changes)
+        toast.success("Settings reset to defaults.")
+      } catch (error) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : "Could not reset your settings. Try again."
+        )
+      }
+    })
   }
 
   return (
-    <form
-      className="space-y-5"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (!dirty || pending) return
-        startTransition(async () => {
-          try {
-            await save(changes)
-            setDraft({})
-            setFeedback({ message: "Settings saved." })
-          } catch (error) {
-            setFeedback({
-              message:
-                error instanceof Error
-                  ? error.message
-                  : "Could not save your settings. Try again.",
-              error: true,
-            })
-          }
-        })
-      }}
-    >
-      {children({ value, defaultMode, pending, change })}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      {children({
+        value: preferences,
+        defaultMode,
+        pending,
+        change,
+        reset,
+        canReset,
+      })}
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
           variant="ghost"
           disabled={pending || !canReset}
-          onClick={() => {
-            setDraft(getAppearanceChanges(preferences, defaults))
-            setFeedback(undefined)
-          }}
+          onClick={reset}
         >
           Reset to defaults
         </Button>
-        <PreferenceFooter pending={pending} dirty={dirty} feedback={feedback} />
       </div>
-    </form>
+    </div>
   )
 }

@@ -153,6 +153,7 @@ const SharePage = async ({
               initialTitle={note.title}
               initialAutoTitle={note.autoTitle}
               initialContent={note.content}
+              initialCustomCss={note.customCss ?? ""}
               initialTags={note.tags}
               initialRevision={note.revision}
               shareSlug={note.shareSlug}

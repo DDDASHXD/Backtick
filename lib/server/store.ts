@@ -33,6 +33,7 @@ import {
 import { folderSiteDescriptionLimit, folderSiteTitleLimit, type FolderSiteSettings } from "@/lib/folder-site"
 import { inviteLink, sendInviteEmail } from "@/lib/mail"
 import { markdownAttachmentIds, uploadIdFromPath } from "@/lib/markdown-attachments"
+import { normalizeCustomCss } from "@/lib/note-custom-css"
 import { cleanEditedNoteTags, normalizeNoteTag } from "@/lib/note-tags"
 import { normalizeNoteTitle, noteTitleFromMarkdown } from "@/lib/note-title"
 import { hashPassword, verifyPassword } from "@/lib/password"
@@ -1232,6 +1233,7 @@ export type NotePatch = {
   content?: string
   title?: string
   tags?: string[]
+  customCss?: string
   share?: {
     slug: string | null
     view: ShareView
@@ -1372,7 +1374,10 @@ const patchNoteWithAddress = async (
   const record = toNote(note, false)
   const viewer = { id: user._id.toString() }
   const writing =
-    patch.content !== undefined || patch.title !== undefined || patch.tags !== undefined
+    patch.content !== undefined ||
+    patch.title !== undefined ||
+    patch.tags !== undefined ||
+    patch.customCss !== undefined
   const managing = patch.share !== undefined || patch.publication !== undefined
   if (writing && !canWriteFromContext(user, note, membership, shareSlug)) {
     return { ok: false as const, status: 403, error: "You cannot edit this note." }
@@ -1387,6 +1392,7 @@ const patchNoteWithAddress = async (
     return { ok: false as const, status: 409, error: "This note changed somewhere else.", revision: note.revision }
   }
   const $set: Partial<NoteDoc> = { updatedAt: new Date() }
+  const $unset: Record<string, ""> = {}
   if (patch.title !== undefined) {
     if (typeof patch.title !== "string") {
       return { ok: false as const, status: 400, error: "Invalid title." }
@@ -1402,9 +1408,19 @@ const patchNoteWithAddress = async (
       return { ok: false as const, status: 400, error: "This note is too long." }
     }
     $set.content = patch.content
+    // Non-collab Markdown writes must invalidate CRDT state or reconnects revive the old doc.
+    $unset.yjsState = ""
     if (patch.title === undefined && note.autoTitle === true) {
       $set.title = noteTitleFromMarkdown(patch.content)
     }
+  }
+  if (patch.customCss !== undefined) {
+    const css = normalizeCustomCss(patch.customCss)
+    if (css === null) {
+      return { ok: false as const, status: 400, error: "Invalid custom CSS." }
+    }
+    if (css) $set.customCss = css
+    else $unset.customCss = ""
   }
   if (patch.tags !== undefined) {
     if (!Array.isArray(patch.tags) || patch.tags.some((tag) => typeof tag !== "string")) {
@@ -1524,7 +1540,11 @@ const patchNoteWithAddress = async (
   try {
     updated = await (await notes()).findOneAndUpdate(
       { _id: note._id, revision: patch.revision, deletedAt: null },
-      { $set, $inc: { revision: 1 } },
+      {
+        $set,
+        ...(Object.keys($unset).length ? { $unset } : {}),
+        $inc: { revision: 1 },
+      },
       { returnDocument: "after" },
     )
   } catch (error) {
@@ -1548,6 +1568,7 @@ const patchNoteWithAddress = async (
     updatedAt: updated.updatedAt.toISOString(),
     title: updated.title,
     autoTitle: updated.autoTitle === true,
+    customCss: updated.customCss ?? "",
     settings,
   }
 }

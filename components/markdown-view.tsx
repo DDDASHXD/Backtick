@@ -6,45 +6,49 @@ import ReactMarkdown, {
   type Options,
 } from "react-markdown"
 import rehypeHighlight from "rehype-highlight"
-import rehypeSanitize, { defaultSchema } from "rehype-sanitize"
+import rehypeRaw from "rehype-raw"
+import rehypeSanitize from "rehype-sanitize"
 import remarkDirective from "remark-directive"
 import remarkGfm from "remark-gfm"
 
+import { remarkAlphabeticalLists } from "@/lib/markdown-alpha-lists"
+import { remarkQuoteAlerts } from "@/lib/markdown-alerts"
+import { remarkCodeFenceOptions, rehypeCodeFence } from "@/lib/markdown-code-fence"
 import { remarkColorBlocks } from "@/lib/markdown-color-blocks"
 import { remarkEmoji } from "@/lib/markdown-emoji"
 import { maskMarkdownFrontmatter } from "@/lib/markdown-frontmatter"
+import {
+  markdownHtmlSchema,
+  NOTE_MD_SURFACE,
+} from "@/lib/markdown-html"
+import { remarkInlineMarkup } from "@/lib/markdown-inline"
+import { remarkTimeQuotes } from "@/lib/markdown-time"
+import {
+  rehypeTableOfContents,
+  remarkTableOfContents,
+} from "@/lib/markdown-toc"
 import { withReaderAssetQuery } from "@/lib/reader-assets"
 import {
   rehypeFootnoteLinks,
   rehypeReaderHeadings,
   type ReaderOutline,
 } from "@/lib/reader-markdown"
+import { cn } from "@/lib/utils"
 
 import "highlight.js/styles/github-dark.css"
 
-const schema = {
-  ...defaultSchema,
-  tagNames: [...(defaultSchema.tagNames ?? []), "aside", "input"],
-  attributes: {
-    ...defaultSchema.attributes,
-    aside: [...(defaultSchema.attributes?.aside ?? []), "className"],
-    code: [...(defaultSchema.attributes?.code ?? []), "className"],
-    span: [...(defaultSchema.attributes?.span ?? []), "className"],
-    pre: [...(defaultSchema.attributes?.pre ?? []), "className"],
-    input: [
-      ...(defaultSchema.attributes?.input ?? []),
-      ["type", "checkbox"],
-      "checked",
-      "disabled",
-    ],
-  },
-}
-
 const remarkPlugins: Options["remarkPlugins"] = [
-  remarkGfm,
+  // Keep ~~strike~~ but leave single ~ for HackMD subscripts.
+  [remarkGfm, { singleTilde: false }],
+  remarkAlphabeticalLists,
   remarkDirective,
   remarkEmoji,
+  remarkInlineMarkup,
   remarkColorBlocks,
+  remarkQuoteAlerts,
+  remarkTimeQuotes,
+  remarkCodeFenceOptions,
+  remarkTableOfContents,
 ]
 
 const sourceBlocks = new Set([
@@ -142,7 +146,10 @@ const rehypeTaskMarkers =
         children.map(taskText).join("").trim() ||
         `Task on line ${position.start.line}`
       const taskMarker: TaskMarker = { from: open + 1, to: close, label }
-      checkbox.data = { ...checkbox.data, taskMarker }
+      checkbox.data = {
+        ...(checkbox.data ?? {}),
+        taskMarker,
+      } as typeof checkbox.data
     }
 
     const walk = (parent: Pick<MarkdownTree, "children">) => {
@@ -156,8 +163,10 @@ const rehypeTaskMarkers =
   }
 
 const markdownPlugins: Options["rehypePlugins"] = [
-  [rehypeSanitize, schema],
+  rehypeRaw,
+  [rehypeSanitize, markdownHtmlSchema],
   rehypeHighlight,
+  rehypeCodeFence,
   rehypeFootnoteLinks,
 ]
 // Add positions from the parsed document after sanitizing, not from user HTML.
@@ -243,9 +252,11 @@ export const MarkdownView = ({
   ]
   if (headingAnchors || outline)
     plugins.push([rehypeReaderHeadings, { outline }])
+  // Expand [toc] after reader headings so permalink IDs stay aligned.
+  plugins.push(rehypeTableOfContents)
   return (
     <TaskToggleContext.Provider value={onTaskToggle}>
-      <div className={className}>
+      <div className={cn(NOTE_MD_SURFACE, className)}>
         <ReactMarkdown
           remarkPlugins={remarkPlugins}
           remarkRehypeOptions={footnoteOptions}

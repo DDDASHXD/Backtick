@@ -13,9 +13,16 @@ import {
 import { syntaxTree } from "@codemirror/language"
 import markdoc, { type RenderableTreeNode } from "@markdoc/markdoc"
 
+import { parseAlertBlockquote } from "@/lib/markdown-alerts"
+import { parseTimeBlockquote } from "@/lib/markdown-time"
+
 export type BlockOptions = {
   render: (node: RenderableTreeNode, parent: HTMLElement) => void
 }
+
+/** HackMD quote forms that have their own rich-editor widgets. */
+export const isSpecialBlockquote = (source: string) =>
+  Boolean(parseAlertBlockquote(source) || parseTimeBlockquote(source))
 
 export const touchesSelection = (
   state: EditorState,
@@ -66,6 +73,12 @@ function replaceBlocks(state: EditorState, options: BlockOptions) {
       const { from, to } = node
       // Replacing a block inside a list or quote can hide that container's markup.
       if (node.node.parent?.name !== "Document") return
+      // Alerts and timed quotes are rendered by the HackMD block widgets.
+      if (
+        node.name === "Blockquote" &&
+        isSpecialBlockquote(state.sliceDoc(from, to))
+      )
+        return
       if (touchesSelection(state, from, to)) return false
       decorations.push(
         Decoration.replace({

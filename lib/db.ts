@@ -1,4 +1,4 @@
-import { MongoClient, ObjectId, type Collection, type Db } from "mongodb"
+import { Binary, MongoClient, ObjectId, type Collection, type Db } from "mongodb"
 import type { InstanceAppearance, ThemeMode } from "@/lib/appearance"
 import type { PersonalAppearance } from "@/lib/personal-appearance"
 import type { HackmdFolder } from "@/lib/hackmd-import"
@@ -117,6 +117,10 @@ export type NoteDoc = {
   title: string
   autoTitle?: boolean
   content: string
+  /** Per-note CSS scoped to preview and rich editor surfaces. */
+  customCss?: string
+  /** Yjs document update; required for collab reconnect without duplicating Markdown. */
+  yjsState?: Binary
   tags: string[]
   createdBy: ObjectId
   createdAt: Date
@@ -494,6 +498,7 @@ export function toNote(note: NoteDoc, withContent: boolean): StoredNoteRecord | 
     publicationTopics: note.publication?.topics ?? [],
     ...publicationPreferences(note.publication),
     publishedAt: iso(note.publication?.publishedAt ?? null),
+    customCss: note.customCss ?? "",
   }
   if (!withContent) return record
   return { ...record, content: note.content, autoTitle: note.autoTitle === true }

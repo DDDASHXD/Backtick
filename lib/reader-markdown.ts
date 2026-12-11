@@ -18,7 +18,7 @@ const headingText = (node: ElementContent): string => {
   return node.children.map(headingText).join("")
 }
 
-const headingSlug = (label: string) =>
+export const headingSlug = (label: string) =>
   label
     .toLowerCase()
     .trim()
@@ -139,7 +139,8 @@ export const rehypeReaderHeadings =
         if (
           child.type !== "element" ||
           child.tagName === "pre" ||
-          child.properties.dataFootnotes
+          // rehype-raw may coerce the boolean data attribute to "".
+          child.properties.dataFootnotes !== undefined
         )
           continue
         walk(child)

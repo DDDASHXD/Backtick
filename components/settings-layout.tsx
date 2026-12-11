@@ -1,13 +1,18 @@
-import type * as React from "react"
+"use client"
+
+import * as React from "react"
 
 import {
   Frame,
   FrameDescription,
+  FrameFooter,
   FrameHeader,
   FramePanel,
   FrameTitle,
 } from "@/components/ui/frame"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import { cn } from "@/lib/utils"
 
 export const SettingsPage = ({
   title,
@@ -35,11 +40,15 @@ export const SettingsGroup = ({
   title,
   description,
   descriptionId,
+  footer,
+  footerClassName,
   children,
 }: {
   title: string
   description?: React.ReactNode
   descriptionId?: string
+  footer?: React.ReactNode
+  footerClassName?: string
   children: React.ReactNode
 }) => (
   <Frame className="bg-settings-navigation">
@@ -51,7 +60,12 @@ export const SettingsGroup = ({
         <FrameDescription id={descriptionId}>{description}</FrameDescription>
       ) : null}
     </FrameHeader>
-    <FramePanel className="min-w-0 bg-card p-4 sm:p-5">{children}</FramePanel>
+    <FramePanel className="min-w-0 bg-card p-3 sm:p-4">{children}</FramePanel>
+    {footer ? (
+      <FrameFooter className={cn("flex flex-wrap items-center gap-3", footerClassName)}>
+        {footer}
+      </FrameFooter>
+    ) : null}
   </Frame>
 )
 
@@ -68,7 +82,7 @@ export const SettingsRow = ({
   htmlFor?: string
   children: React.ReactNode
 }) => (
-  <div className="grid gap-3 border-b border-border/75 py-4 first:pt-0 last:border-b-0 last:pb-0 @xl/settings:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] @xl/settings:gap-6">
+  <div className="grid gap-2 border-b border-border/75 py-3 first:pt-0 last:border-b-0 last:pb-0 @xl/settings:grid-cols-[minmax(0,11rem)_minmax(0,1fr)] @xl/settings:gap-5">
     <div className="min-w-0 text-sm">
       {htmlFor ? (
         <Label htmlFor={htmlFor} className="font-semibold">
@@ -89,3 +103,49 @@ export const SettingsRow = ({
     <div className="min-w-0">{children}</div>
   </div>
 )
+
+export const SettingsSwitch = ({
+  title,
+  description,
+  checked,
+  disabled,
+  onCheckedChange,
+  id: idProp,
+}: {
+  title: string
+  description?: React.ReactNode
+  checked: boolean
+  disabled?: boolean
+  onCheckedChange: (checked: boolean) => void
+  id?: string
+}) => {
+  const generatedId = React.useId()
+  const id = idProp ?? generatedId
+  const descriptionId = description ? `${id}-description` : undefined
+
+  return (
+    <div className="flex items-start justify-between gap-4 border-t border-border/75 py-3 first:border-t-0 first:pt-0 last:pb-0">
+      <div className="min-w-0 text-sm">
+        <Label htmlFor={id} className="font-semibold">
+          {title}
+        </Label>
+        {description ? (
+          <p
+            id={descriptionId}
+            className="mt-1 wrap-anywhere text-muted-foreground"
+          >
+            {description}
+          </p>
+        ) : null}
+      </div>
+      <Switch
+        id={id}
+        aria-describedby={descriptionId}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onCheckedChange}
+        className="mt-0.5 shrink-0"
+      />
+    </div>
+  )
+}

@@ -226,6 +226,10 @@
 .editor-rich .cm-markdoc-heading { font-size: 1.1em; }
 .editor-rich .cm-markdoc-meta { color: var(--rich-muted); }
 .editor-rich .cm-markdoc-link { color: var(--rich-accent); text-decoration: underline; }
+.editor-rich .cm-md-special-token {
+  color: inherit !important;
+  text-decoration: none !important;
+}
 
 .editor-rich .cm-markdoc-bullet {
   position: relative;
@@ -294,6 +298,192 @@
 
 .editor-rich .cm-markdoc-emoji {
   font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+
+.editor-rich .cm-md-highlight {
+  background: color-mix(in oklab, #f0ad4e 45%, transparent);
+  border-radius: 0.15em;
+}
+
+.editor-rich .cm-md-sup {
+  vertical-align: super;
+  font-size: 0.75em;
+}
+
+.editor-rich .cm-md-sub {
+  vertical-align: sub;
+  font-size: 0.75em;
+}
+
+.markdown mark.md-highlight,
+.editor-rich mark.md-highlight {
+  background: color-mix(in oklab, #f0ad4e 45%, transparent);
+  color: inherit;
+  padding: 0.05em 0.15em;
+  border-radius: 0.15em;
+}
+
+.markdown :is(sup, sub) {
+  line-height: 0;
+}
+
+.markdown .md-alert,
+.editor-rich .md-alert {
+  margin: 0.85em 0;
+  padding: 0.75em 1em;
+  border-inline-start: 4px solid var(--md-alert-accent);
+  border-radius: 0.25rem;
+  background: var(--md-alert-bg);
+}
+
+.markdown .md-alert > :first-child,
+.editor-rich .md-alert > :first-child {
+  margin-block-start: 0;
+}
+
+.markdown .md-alert > :last-child,
+.editor-rich .md-alert > :last-child {
+  margin-block-end: 0;
+}
+
+.markdown .md-alert::before,
+.editor-rich .md-alert::before {
+  content: attr(data-alert);
+  display: block;
+  margin-block-end: 0.35em;
+  font-size: 0.85em;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--md-alert-accent);
+}
+
+.markdown .md-alert-note,
+.editor-rich .md-alert-note {
+  --md-alert-accent: #448aff;
+  --md-alert-bg: color-mix(in oklab, #448aff 12%, transparent);
+}
+
+.markdown .md-alert-tip,
+.editor-rich .md-alert-tip {
+  --md-alert-accent: #00c853;
+  --md-alert-bg: color-mix(in oklab, #00c853 12%, transparent);
+}
+
+.markdown .md-alert-important,
+.editor-rich .md-alert-important {
+  --md-alert-accent: #9b59b6;
+  --md-alert-bg: color-mix(in oklab, #9b59b6 14%, transparent);
+}
+
+.markdown .md-alert-warning,
+.editor-rich .md-alert-warning {
+  --md-alert-accent: #b58105;
+  --md-alert-bg: color-mix(in oklab, #f0ad4e 16%, transparent);
+}
+
+.markdown .md-alert-caution,
+.editor-rich .md-alert-caution {
+  --md-alert-accent: #d9534f;
+  --md-alert-bg: color-mix(in oklab, #d9534f 14%, transparent);
+}
+
+.markdown .md-time,
+.editor-rich .md-time {
+  margin: 0.85em 0;
+  border-inline-start: 3px solid color-mix(in oklch, var(--foreground) 18%, transparent);
+  padding-inline-start: 0.9em;
+  color: var(--muted-foreground);
+}
+
+.markdown .md-time-stamp,
+.editor-rich .md-time-stamp {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+.markdown .md-toc,
+.editor-rich .md-toc {
+  margin: 1em 0;
+  padding: 0.75em 1em;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: color-mix(in oklab, var(--muted) 55%, transparent);
+}
+
+.markdown .md-toc-list,
+.editor-rich .md-toc-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.markdown .md-toc-link,
+.editor-rich .md-toc-link {
+  display: block;
+  padding: 0.2em 0;
+  color: var(--foreground);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.markdown .md-toc-link:hover,
+.editor-rich .md-toc-link:hover {
+  color: var(--workspace-accent);
+}
+
+.editor-rich .md-toc-empty {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 0.9em;
+}
+
+.markdown pre.md-code-numbered {
+  counter-reset: md-code-line calc(var(--md-code-start, 1) - 1);
+}
+
+.markdown pre.md-code-numbered code {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.markdown pre.md-code-numbered .md-code-line {
+  display: block;
+  padding-inline-start: 3.25rem;
+  position: relative;
+  min-height: 1.45em;
+}
+
+.markdown pre.md-code-numbered .md-code-line::before {
+  counter-increment: md-code-line;
+  content: counter(md-code-line);
+  position: absolute;
+  inset-inline-start: 0;
+  width: 2.5rem;
+  text-align: end;
+  color: color-mix(in oklch, var(--muted-foreground) 85%, transparent);
+  user-select: none;
+}
+
+.markdown pre.md-code-wrap,
+.markdown pre.md-code-wrap code,
+.markdown pre.md-code-wrap .md-code-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-md-surface kbd,
+.markdown kbd,
+.editor-rich kbd,
+.cm-markdoc-html kbd {
+  display: inline-block;
+  padding: 0.1em 0.4em;
+  border: 1px solid color-mix(in oklch, var(--foreground) 18%, transparent);
+  border-radius: 0.3rem;
+  background: color-mix(in oklch, var(--foreground) 6%, transparent);
+  font-family: var(--font-mono, ui-monospace), monospace;
+  font-size: 0.85em;
+  line-height: 1.4;
 }
 
 .md-color-block,
@@ -444,6 +634,76 @@
   flex-shrink: 0;
   grid-template-rows: minmax(0, 1fr);
   align-items: start;
+}
+
+/*
+ * Status chrome morphs out of the outer sidebar frame: a thin bottom ledge
+ * with a taller island on the end, joined by concave corner masks on both
+ * inner corners (ledge junction + top end).
+ */
+.editor-status-chrome {
+  --editor-status-bg: var(--sidebar);
+  --editor-status-radius: 0.75rem;
+  --editor-status-ledge: 0.55rem;
+  pointer-events: none;
+}
+
+.editor-status-chrome::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: var(--editor-status-ledge);
+  background: var(--editor-status-bg);
+}
+
+.editor-status-bar {
+  --editor-status-bg: var(--sidebar);
+  --editor-status-radius: 0.75rem;
+  --editor-status-ledge: 0.55rem;
+  position: relative;
+  z-index: 1;
+  background: var(--editor-status-bg);
+  border-start-start-radius: var(--editor-status-radius);
+}
+
+.editor-status-bar::before,
+.editor-status-bar::after {
+  content: "";
+  position: absolute;
+  width: var(--editor-status-radius);
+  height: var(--editor-status-radius);
+  pointer-events: none;
+  background: radial-gradient(
+    circle at var(--editor-status-mask-at),
+    transparent 70%,
+    var(--editor-status-bg) 0
+  );
+}
+
+/* Island rising from the ledge (inline-start). */
+.editor-status-bar::before {
+  --editor-status-mask-at: 0 0;
+  inset-inline-start: calc(-1 * var(--editor-status-radius));
+  bottom: var(--editor-status-ledge);
+}
+
+/*
+ * Top end ear. Gradient center stays on the inner corner (0 0) so the
+ * transparent scoop opens into the paper and the outer end edge stays solid.
+ */
+.editor-status-bar::after {
+  --editor-status-mask-at: 0 0;
+  inset-inline-end: 0;
+  top: calc(-1 * var(--editor-status-radius));
+}
+
+:where([dir="rtl"], [dir="rtl"] *) .editor-status-bar::before {
+  --editor-status-mask-at: 100% 0;
+}
+
+:where([dir="rtl"], [dir="rtl"] *) .editor-status-bar::after {
+  --editor-status-mask-at: 100% 0;
 }
 
 @keyframes workspace-note-header-expand {

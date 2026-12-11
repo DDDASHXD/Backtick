@@ -8,6 +8,20 @@ export const initialize = (outputUrl) => {
 }
 
 export const resolve = (specifier, context, nextResolve) => {
+  // codemirror-kakoune ships ESM without .js extensions; Node cannot load it otherwise.
+  if (
+    context.parentURL?.includes("/node_modules/codemirror-kakoune/") ||
+    context.parentURL?.includes("/node_modules/kakoune-core-js/")
+  ) {
+    if (
+      (specifier.startsWith("./") || specifier.startsWith("../")) &&
+      !extname(specifier)
+    ) {
+      const file = new URL(`${specifier}.js`, context.parentURL)
+      if (existsSync(file)) return nextResolve(file.href, context)
+    }
+  }
+
   // Only adapt app/test imports, not imports made by installed dependencies.
   if (!context.parentURL?.startsWith(output))
     return nextResolve(specifier, context)

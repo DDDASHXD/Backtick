@@ -1,14 +1,13 @@
 "use client"
 
 import * as React from "react"
+import { toast } from "sonner"
 
 import {
   SettingsGroup,
   SettingsPage,
-  SettingsRow,
+  SettingsSwitch,
 } from "@/components/settings-layout"
-import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
 import { setRegistrationAllowed } from "@/lib/server/mutations"
 
 export type AdminCounts = {
@@ -27,12 +26,11 @@ export const AdminOverview = ({
   counts: AdminCounts
   registrationAllowed: boolean
 }) => {
-  const [draft, setDraft] = React.useState(registrationAllowed)
-  const [feedback, setFeedback] = React.useState<{
-    message: string
-    error?: boolean
-  }>()
+  const [allowed, setAllowed] = React.useState(registrationAllowed)
   const [pending, startTransition] = React.useTransition()
+  React.useEffect(() => {
+    setAllowed(registrationAllowed)
+  }, [registrationAllowed])
   const cards = [
     ["Users", counts.users],
     ["Workspaces", counts.workspaces],
@@ -51,7 +49,7 @@ export const AdminOverview = ({
         title="Activity"
         description="Usage across your WhackMD instance."
       >
-        <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {cards.map(([label, count]) => (
             <div key={label}>
               <dt className="text-sm text-muted-foreground">{label}</dt>
@@ -61,64 +59,32 @@ export const AdminOverview = ({
         </dl>
       </SettingsGroup>
       <SettingsGroup title="Registration">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (pending) return
+        <SettingsSwitch
+          title="Allow public registration"
+          description="Let people create accounts without an invitation."
+          id="registration-allowed"
+          checked={allowed}
+          disabled={pending}
+          onCheckedChange={(checked) => {
+            const previous = allowed
+            setAllowed(checked)
             startTransition(async () => {
               try {
-                const result = await setRegistrationAllowed(draft)
-                setFeedback(
-                  result.ok
-                    ? { message: "Registration setting saved." }
-                    : { message: result.error, error: true }
-                )
+                const result = await setRegistrationAllowed(checked)
+                if (!result.ok) {
+                  setAllowed(previous)
+                  toast.error(result.error)
+                  return
+                }
               } catch {
-                setFeedback({
-                  message:
-                    "Could not save the registration setting. Try again.",
-                  error: true,
-                })
+                setAllowed(previous)
+                toast.error(
+                  "Could not save the registration setting. Try again."
+                )
               }
             })
           }}
-        >
-          <SettingsRow
-            title="Allow public registration"
-            htmlFor="registration-allowed"
-            description="Let people create accounts without an invitation."
-            descriptionId="registration-description"
-          >
-            <div className="flex flex-wrap items-center gap-3">
-              <Switch
-                id="registration-allowed"
-                aria-describedby="registration-description"
-                checked={draft}
-                disabled={pending}
-                onCheckedChange={(checked) => {
-                  setDraft(checked)
-                  setFeedback(undefined)
-                }}
-              />
-              <Button
-                type="submit"
-                variant="outline"
-                className="ml-auto"
-                disabled={pending}
-              >
-                {pending ? "Saving..." : "Save settings"}
-              </Button>
-            </div>
-            {feedback ? (
-              <p
-                role={feedback.error ? "alert" : "status"}
-                className="mt-2 text-sm"
-              >
-                {feedback.message}
-              </p>
-            ) : null}
-          </SettingsRow>
-        </form>
+        />
       </SettingsGroup>
     </SettingsPage>
   )

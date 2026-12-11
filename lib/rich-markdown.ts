@@ -22,6 +22,10 @@ import Markdoc, { type RenderableTreeNode } from "@markdoc/markdoc"
 import { defaultUrlTransform } from "react-markdown"
 
 import {
+  parseAlertBlockquote,
+  type AlertType,
+} from "@/lib/markdown-alerts"
+import {
   findColorBlockRanges,
   type ColorBlockType,
 } from "@/lib/markdown-color-blocks"
@@ -30,6 +34,17 @@ import {
   emojiFromShortcode,
   expandEmojiShortcodes,
 } from "@/lib/markdown-emoji"
+import { findInlineMarkupRanges } from "@/lib/markdown-inline"
+import { parseTimeBlockquote } from "@/lib/markdown-time"
+import {
+  findPairedInlineHtmlRanges,
+  NOTE_MD_SURFACE,
+  sanitizeHtmlFragment,
+} from "@/lib/markdown-html"
+import {
+  findTocHeadingRanges,
+  findTocMarkerRanges,
+} from "@/lib/markdown-toc"
 import { withReaderAssetQuery } from "@/lib/reader-assets"
 import richMarkdoc from "@/lib/vendor/codemirror-rich-markdoc/index"
 import { touchesSelection } from "@/lib/vendor/codemirror-rich-markdoc/render-block"
@@ -94,6 +109,9 @@ const safeBlockTags = new Set([
   "em",
   "s",
   "del",
+  "mark",
+  "sup",
+  "sub",
   "code",
   "pre",
   "ul",
@@ -107,6 +125,17 @@ const safeBlockTags = new Set([
   "h4",
   "h5",
   "h6",
+  "aside",
+  "time",
+  "kbd",
+  "u",
+  "div",
+  "span",
+  "details",
+  "summary",
+  "figure",
+  "figcaption",
+  "section",
 ])
 
 // Render only the Markdown elements we support; never insert generated HTML
@@ -183,6 +212,35 @@ class EmojiWidget extends WidgetType {
   }
 }
 
+class HtmlWidget extends WidgetType {
+  constructor(
+    private readonly html: string,
+    private readonly block: boolean,
+  ) {
+    super()
+  }
+
+  eq(other: HtmlWidget) {
+    return this.html === other.html && this.block === other.block
+  }
+
+  toDOM(view: EditorView) {
+    const document = view.dom.ownerDocument
+    const safe = sanitizeHtmlFragment(this.html)
+    const wrap = document.createElement(this.block ? "div" : "span")
+    wrap.className = this.block
+      ? `cm-markdoc-html ${NOTE_MD_SURFACE}`
+      : "cm-markdoc-html-inline"
+    if (safe) wrap.innerHTML = safe
+    else wrap.textContent = this.html
+    return wrap
+  }
+
+  ignoreEvent() {
+    return false
+  }
+}
+
 class ColorBlockWidget extends WidgetType {
   constructor(
     private readonly type: ColorBlockType,
@@ -224,6 +282,137 @@ class ColorBlockWidget extends WidgetType {
   }
 }
 
+class AlertWidget extends WidgetType {
+  constructor(
+    private readonly type: AlertType,
+    private readonly inner: string,
+    private readonly options: AssetOptions,
+  ) {
+    super()
+  }
+
+  eq(other: AlertWidget) {
+    return (
+      this.type === other.type &&
+      this.inner === other.inner &&
+      this.options === other.options
+    )
+  }
+
+  toDOM(view: EditorView) {
+    const aside = view.dom.ownerDocument.createElement("aside")
+    aside.className = `cm-markdoc-renderBlock md-alert md-alert-${this.type}`
+    aside.dataset.alert = this.type
+    if (!this.inner.trim()) return aside
+    try {
+      const source = expandEmojiShortcodes(this.inner)
+      renderRichBlock(
+        Markdoc.transform(Markdoc.parse(source || "\n")),
+        aside,
+        this.options,
+      )
+      if (!aside.textContent?.trim() && !aside.querySelector("img, hr")) {
+        aside.textContent = this.inner
+      }
+    } catch {
+      aside.textContent = this.inner
+    }
+    return aside
+  }
+
+  ignoreEvent() {
+    return false
+  }
+}
+
+class TimeQuoteWidget extends WidgetType {
+  constructor(private readonly stamp: string) {
+    super()
+  }
+
+  eq(other: TimeQuoteWidget) {
+    return this.stamp === other.stamp
+  }
+
+  toDOM(view: EditorView) {
+    const quote = view.dom.ownerDocument.createElement("blockquote")
+    quote.className = "cm-markdoc-renderBlock md-time"
+    const time = view.dom.ownerDocument.createElement("time")
+    time.className = "md-time-stamp"
+    time.textContent = this.stamp
+    quote.append(time)
+    return quote
+  }
+
+  ignoreEvent() {
+    return false
+  }
+}
+
+class TocWidget extends WidgetType {
+  constructor(
+    private readonly headings: { from: number; label: string; level: number }[],
+  ) {
+    super()
+  }
+
+  eq(other: TocWidget) {
+    return (
+      this.headings.length === other.headings.length &&
+      this.headings.every(
+        (heading, index) =>
+          heading.from === other.headings[index]?.from &&
+          heading.label === other.headings[index]?.label &&
+          heading.level === other.headings[index]?.level,
+      )
+    )
+  }
+
+  toDOM(view: EditorView) {
+    const nav = view.dom.ownerDocument.createElement("nav")
+    nav.className = "cm-markdoc-renderBlock md-toc"
+    nav.setAttribute("aria-label", "Table of contents")
+    if (!this.headings.length) {
+      const empty = view.dom.ownerDocument.createElement("p")
+      empty.className = "md-toc-empty"
+      empty.textContent = "No headings yet"
+      nav.append(empty)
+      return nav
+    }
+    const list = view.dom.ownerDocument.createElement("ul")
+    list.className = "md-toc-list"
+    const base = this.headings.reduce(
+      (minimum, { level }) => Math.min(minimum, level),
+      6,
+    )
+    for (const heading of this.headings) {
+      const item = view.dom.ownerDocument.createElement("li")
+      item.className = "md-toc-item"
+      item.style.paddingInlineStart = `${(heading.level - base) * 0.75}rem`
+      const link = view.dom.ownerDocument.createElement("a")
+      link.className = "md-toc-link"
+      link.href = "#"
+      link.textContent = heading.label
+      link.addEventListener("mousedown", (event) => {
+        event.preventDefault()
+        view.dispatch({
+          selection: { anchor: heading.from },
+          effects: EditorView.scrollIntoView(heading.from, { y: "center" }),
+        })
+        view.focus()
+      })
+      item.append(link)
+      list.append(item)
+    }
+    nav.append(list)
+    return nav
+  }
+
+  ignoreEvent() {
+    return false
+  }
+}
+
 const codeFenceNames = new Set([
   "FencedCode",
   "CodeBlock",
@@ -235,13 +424,24 @@ const codeFenceNames = new Set([
   "TaskMarker",
 ])
 
-const insideSkippedNode = (state: EditorState, pos: number) => {
+/** Skip emoji/inline markup inside these; HTML blocks place their own widgets. */
+const markupSkipNames = new Set([
+  ...codeFenceNames,
+  "HTMLBlock",
+  "HTMLTag",
+])
+
+const insideSkippedNode = (
+  state: EditorState,
+  pos: number,
+  names: Set<string> = codeFenceNames,
+) => {
   let node = syntaxTree(state).resolveInner(pos, 1) as {
     name: string
     parent: typeof node | null
   } | null
   while (node) {
-    if (codeFenceNames.has(node.name)) return true
+    if (names.has(node.name)) return true
     node = node.parent
   }
   return false
@@ -311,11 +511,24 @@ const inlineWidgets = (options: AssetOptions) =>
 
       build({ state, visibleRanges }: EditorView) {
         const widgets: Range<Decoration>[] = []
+        const htmlInlineSkip = new Set([...codeFenceNames, "HTMLBlock"])
         for (const { from, to } of visibleRanges) {
+          const htmlTags: { from: number; to: number; text: string }[] = []
           syntaxTree(state).iterate({
             from,
             to,
             enter(node) {
+              // HTMLBlock uses a StateField — plugins cannot emit block decorations.
+              if (node.name === "HTMLTag") {
+                if (insideSkippedNode(state, node.from, htmlInlineSkip))
+                  return false
+                htmlTags.push({
+                  from: node.from,
+                  to: node.to,
+                  text: state.sliceDoc(node.from, node.to),
+                })
+                return false
+              }
               if (node.name !== "Image" && node.name !== "TaskMarker") return
               if (touchesSelection(state, node.from, node.to)) return false
               const source = state.sliceDoc(node.from, node.to)
@@ -342,6 +555,18 @@ const inlineWidgets = (options: AssetOptions) =>
             },
           })
 
+          for (const range of findPairedInlineHtmlRanges(htmlTags)) {
+            if (touchesSelection(state, range.from, range.to)) continue
+            widgets.push(
+              Decoration.replace({
+                widget: new HtmlWidget(
+                  state.sliceDoc(range.from, range.to),
+                  false,
+                ),
+              }).range(range.from, range.to),
+            )
+          }
+
           const text = state.sliceDoc(from, to)
           const pattern = new RegExp(EMOJI_SHORTCODE.source, "gi")
           for (const match of text.matchAll(pattern)) {
@@ -352,12 +577,48 @@ const inlineWidgets = (options: AssetOptions) =>
             const start = from + match.index
             const end = start + match[0].length
             if (touchesSelection(state, start, end)) continue
-            if (insideSkippedNode(state, start)) continue
+            if (insideSkippedNode(state, start, markupSkipNames)) continue
             widgets.push(
               Decoration.replace({
                 widget: new EmojiWidget(emoji),
               }).range(start, end),
             )
+          }
+
+          for (const mark of findInlineMarkupRanges(text, 0, text.length)) {
+            const start = from + mark.from
+            const end = from + mark.to
+            if (touchesSelection(state, start, end)) continue
+            if (insideSkippedNode(state, start, markupSkipNames)) continue
+            const className =
+              mark.kind === "mark"
+                ? "cm-md-highlight"
+                : mark.kind === "sup"
+                  ? "cm-md-sup"
+                  : "cm-md-sub"
+            widgets.push(
+              Decoration.mark({ class: className }).range(
+                from + mark.innerFrom,
+                from + mark.innerTo,
+              ),
+            )
+            // Hide delimiter tokens the same way bold/italic marks disappear.
+            if (mark.innerFrom > mark.from) {
+              widgets.push(
+                Decoration.mark({ class: "cm-markdoc-hidden" }).range(
+                  start,
+                  from + mark.innerFrom,
+                ),
+              )
+            }
+            if (mark.innerTo < mark.to) {
+              widgets.push(
+                Decoration.mark({ class: "cm-markdoc-hidden" }).range(
+                  from + mark.innerTo,
+                  end,
+                ),
+              )
+            }
           }
         }
         return Decoration.set(widgets, true)
@@ -366,11 +627,22 @@ const inlineWidgets = (options: AssetOptions) =>
     { decorations: (plugin) => plugin.decorations },
   )
 
-const replaceColorBlocks = (state: EditorState, options: AssetOptions) => {
+const replaceHackmdBlocks = (state: EditorState, options: AssetOptions) => {
   const decorations: Range<Decoration>[] = []
-  for (const block of findColorBlockRanges(state.doc.toString())) {
-    if (insideSkippedNode(state, block.from)) continue
-    if (touchesSelection(state, block.from, block.to)) continue
+  const source = state.doc.toString()
+  const occupied: { from: number; to: number }[] = []
+  const take = (from: number, to: number) => {
+    if (from >= to) return false
+    if (insideSkippedNode(state, from)) return false
+    if (touchesSelection(state, from, to)) return false
+    if (occupied.some((range) => from < range.to && to > range.from))
+      return false
+    occupied.push({ from, to })
+    return true
+  }
+
+  for (const block of findColorBlockRanges(source)) {
+    if (!take(block.from, block.to)) continue
     decorations.push(
       Decoration.replace({
         widget: new ColorBlockWidget(block.type, block.inner, options),
@@ -378,13 +650,74 @@ const replaceColorBlocks = (state: EditorState, options: AssetOptions) => {
       }).range(block.from, block.to),
     )
   }
+
+  // Use the same Blockquote ranges as render-block so carets map cleanly and
+  // we do not fight Markdoc's generic quote widgets.
+  syntaxTree(state).iterate({
+    enter(node) {
+      if (node.name === "HTMLBlock") {
+        const { from, to } = node
+        // Do not use insideSkippedNode here — HTMLBlock is the target, not a skip zone.
+        if (from >= to || touchesSelection(state, from, to)) return false
+        if (occupied.some((range) => from < range.to && to > range.from))
+          return false
+        occupied.push({ from, to })
+        decorations.push(
+          Decoration.replace({
+            widget: new HtmlWidget(state.sliceDoc(from, to), true),
+            block: true,
+          }).range(from, to),
+        )
+        return false
+      }
+      if (node.name !== "Blockquote") return
+      if (node.node.parent?.name !== "Document") return
+      const { from, to } = node
+      if (!take(from, to)) return false
+      const quote = state.sliceDoc(from, to)
+      const alert = parseAlertBlockquote(quote)
+      if (alert) {
+        decorations.push(
+          Decoration.replace({
+            widget: new AlertWidget(alert.type, alert.inner, options),
+            block: true,
+          }).range(from, to),
+        )
+        return false
+      }
+      const stamp = parseTimeBlockquote(quote)
+      if (stamp) {
+        decorations.push(
+          Decoration.replace({
+            widget: new TimeQuoteWidget(stamp),
+            block: true,
+          }).range(from, to),
+        )
+        return false
+      }
+      // Not a special quote — leave room for Markdoc's blockquote widget.
+      occupied.pop()
+    },
+  })
+
+  const headings = findTocHeadingRanges(source)
+  for (const marker of findTocMarkerRanges(source)) {
+    if (!take(marker.from, marker.to)) continue
+    decorations.push(
+      Decoration.replace({
+        widget: new TocWidget(headings),
+        block: true,
+      }).range(marker.from, marker.to),
+    )
+  }
+
   return RangeSet.of(decorations, true)
 }
 
-const colorBlocks = (options: AssetOptions) =>
+const hackmdBlocks = (options: AssetOptions) =>
   StateField.define<DecorationSet>({
     create(state) {
-      return replaceColorBlocks(state, options)
+      return replaceHackmdBlocks(state, options)
     },
     update(decorations, tr) {
       if (
@@ -392,7 +725,7 @@ const colorBlocks = (options: AssetOptions) =>
         !tr.startState.selection.eq(tr.newSelection) ||
         syntaxTree(tr.startState) !== syntaxTree(tr.state)
       )
-        return replaceColorBlocks(tr.state, options)
+        return replaceHackmdBlocks(tr.state, options)
       return decorations
     },
     provide(field) {
@@ -404,6 +737,6 @@ export const richMarkdown = (options: AssetOptions) => [
   richMarkdoc(language, {
     render: (node, parent) => renderRichBlock(node, parent, options),
   }),
-  colorBlocks(options),
+  hackmdBlocks(options),
   inlineWidgets(options),
 ]

@@ -1,7 +1,5 @@
 "use client"
 
-import * as React from "react"
-
 import {
   AccountPreferenceForm,
   PreferenceOptions,
@@ -9,13 +7,16 @@ import {
 import {
   SettingsGroup,
   SettingsPage,
-  SettingsRow,
+  SettingsSwitch,
 } from "@/components/settings-layout"
-import { Switch } from "@/components/ui/switch"
 import { editorFontMetrics, editorPalettes } from "@/lib/editor-appearance"
+import { editorKeymapLabels } from "@/lib/editor-keymaps"
 import {
   editorDefaults,
   editorFontSizes,
+  editorIndentStyles,
+  editorKeymaps,
+  editorTabSizes,
   editorThemes,
   type EditorPreferences,
 } from "@/lib/personal-appearance"
@@ -33,6 +34,10 @@ const fontLabels = {
   large: "Large",
   "extra-large": "Extra large",
 }
+const indentStyleLabels = {
+  spaces: "Spaces",
+  tabs: "Tabs",
+}
 
 const editorToggles = [
   {
@@ -41,9 +46,20 @@ const editorToggles = [
     description: "Show line numbers next to your Markdown source.",
   },
   {
+    key: "editorRelativeLineNumbers",
+    title: "Relative line numbers",
+    description:
+      "Shows line numbers relative to the cursor, useful for Vim-style navigation.",
+  },
+  {
     key: "editorLineWrap",
     title: "Wrap long lines",
     description: "Wrap long lines in the Markdown source without changing the note.",
+  },
+  {
+    key: "editorShowToolbar",
+    title: "Editor toolbar",
+    description: "Show Markdown formatting controls above the editor.",
   },
   {
     key: "editorHighlightActiveLine",
@@ -54,6 +70,12 @@ const editorToggles = [
     key: "editorSpellcheck",
     title: "Spellcheck",
     description: "Use your browser’s spellchecker while writing Markdown.",
+  },
+  {
+    key: "editorSmartPaste",
+    title: "Smart paste",
+    description:
+      "Automatically converts pasted HTML or rich text into Markdown, including spreadsheet tables.",
   },
 ] as const
 
@@ -80,39 +102,6 @@ const EditorThemePreview = ({
       </span>
       <span>**Text**</span>
     </span>
-  )
-}
-
-const EditorToggle = ({
-  title,
-  description,
-  checked,
-  pending,
-  onChange,
-}: {
-  title: string
-  description: string
-  checked: boolean
-  pending: boolean
-  onChange: (value: boolean) => void
-}) => {
-  const id = React.useId()
-  const descriptionId = `${id}-description`
-  return (
-    <SettingsRow
-      title={title}
-      description={description}
-      htmlFor={id}
-      descriptionId={descriptionId}
-    >
-      <Switch
-        id={id}
-        aria-describedby={descriptionId}
-        checked={checked}
-        onCheckedChange={onChange}
-        disabled={pending}
-      />
-    </SettingsRow>
   )
 }
 
@@ -168,15 +157,70 @@ export const EditorSettings = () => (
               })}
             />
           </SettingsGroup>
+          <SettingsGroup
+            title="Keymap"
+            description="Keyboard shortcuts for the Markdown source editor. The visual editor keeps the standard shortcuts."
+          >
+            <PreferenceOptions
+              label="Keymap"
+              options={editorKeymaps}
+              value={value.editorKeymap}
+              onChange={(next) => change("editorKeymap", next)}
+              disabled={pending}
+              renderPreview={(keymap) => ({
+                label: editorKeymapLabels[keymap],
+                preview: (
+                  <span className="font-mono text-[0.65rem]">
+                    {editorKeymapLabels[keymap].slice(0, 3)}
+                  </span>
+                ),
+              })}
+            />
+          </SettingsGroup>
+          <SettingsGroup
+            title="Indentation"
+            description="Used when you press Tab in the editor. You can also cycle this from Spaces/Tabs in the editor status bar."
+          >
+            <div className="space-y-3">
+              <PreferenceOptions
+                label="Indent with"
+                options={editorIndentStyles}
+                value={value.editorIndentStyle}
+                onChange={(next) => change("editorIndentStyle", next)}
+                disabled={pending}
+                renderPreview={(style) => ({
+                  label: indentStyleLabels[style],
+                  preview: (
+                    <span className="font-mono text-sm">
+                      {style === "tabs" ? "\\t" : "····"}
+                    </span>
+                  ),
+                })}
+              />
+              <PreferenceOptions
+                label="Indent size"
+                options={editorTabSizes}
+                value={value.editorTabSize}
+                onChange={(next) => change("editorTabSize", next)}
+                disabled={pending}
+                renderPreview={(size) => ({
+                  label: String(size),
+                  preview: (
+                    <span className="font-mono text-sm tabular-nums">{size}</span>
+                  ),
+                })}
+              />
+            </div>
+          </SettingsGroup>
           <SettingsGroup title="Writing">
             {editorToggles.map(({ key, title, description }) => (
-              <EditorToggle
+              <SettingsSwitch
                 key={key}
                 title={title}
                 description={description}
                 checked={value[key]}
-                pending={pending}
-                onChange={(next) => change(key, next)}
+                disabled={pending}
+                onCheckedChange={(next) => change(key, next)}
               />
             ))}
           </SettingsGroup>

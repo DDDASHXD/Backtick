@@ -40,6 +40,10 @@ test("reconfiguring editor preferences preserves unsaved text, selection, and un
           editorLineWrap: false,
           editorHighlightActiveLine: false,
           editorSpellcheck: true,
+          editorSmartPaste: false,
+          editorRelativeLineNumbers: true,
+          editorIndentStyle: "tabs",
+          editorTabSize: 2,
         },
         "dark"
       )

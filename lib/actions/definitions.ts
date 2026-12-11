@@ -6,6 +6,7 @@ import { copyText } from "@/lib/clipboard"
 import { getEditorBridge, getNoteUi } from "@/lib/editor-bridge"
 import { quickNotesView } from "@/lib/paths"
 import { isEditingView, type ViewMode } from "@/lib/view-mode"
+import { editingTimeMarkdown } from "@/lib/markdown-time"
 import {
   createFolder,
   createNote,
@@ -277,6 +278,20 @@ export const strike = format(
   { key: "x", primary: true, shift: true },
   withEditor((bridge) => bridge.wrap("~~"))
 )
+export const highlight = format(
+  "edit.highlight",
+  "Highlight",
+  undefined,
+  withEditor((bridge) => bridge.wrap("==")),
+  "mark emphasized text"
+)
+export const insertTime = format(
+  "edit.insertTime",
+  "Insert editing time",
+  undefined,
+  withEditor((bridge) => bridge.insert(`${editingTimeMarkdown()}\n`)),
+  "timestamp quote time"
+)
 export const heading = format(
   "edit.heading",
   "Heading",
@@ -307,6 +322,13 @@ export const orderedList = format(
   "Numbered list",
   undefined,
   withEditor((bridge) => bridge.prefixLines("1. "))
+)
+export const alphabeticalList = format(
+  "edit.alphabeticalList",
+  "Alphabetical list",
+  undefined,
+  withEditor((bridge) => bridge.prefixLines("a. ")),
+  "abc letter ordered"
 )
 export const taskList = format(
   "edit.taskList",

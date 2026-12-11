@@ -9,6 +9,11 @@ import {
   noteIdFromRoom,
   noteRoomName,
 } from "@/lib/collab/config"
+import {
+  encodeYjsState,
+  hydrateNoteDocument,
+  readNoteMarkdown,
+} from "@/lib/collab/document-state"
 import { setCollabRuntime } from "@/lib/collab/runtime"
 import { verifyCollabToken, type CollabTokenPayload } from "@/lib/collab/token"
 import { ensureVersionIndexes, insertNoteVersion } from "@/lib/collab/versions"
@@ -33,19 +38,21 @@ const roomMeta = (documentName: string) => {
   return meta
 }
 
-const readContent = (document: Y.Doc) => document.getText(CONTENT_FIELD).toString()
-
 const flushNote = async (documentName: string, document: Y.Doc) => {
   const noteId = noteIdFromRoom(documentName)
   const id = noteId ? oid(noteId) : null
   if (!id) return null
-  const content = readContent(document)
+  const content = readNoteMarkdown(document)
   const existing = await (await notes()).findOne(
     { _id: id, deletedAt: null },
     { projection: { autoTitle: 1 } }
   )
   if (!existing) return null
-  const $set: Record<string, unknown> = { content, updatedAt: new Date() }
+  const $set: Record<string, unknown> = {
+    content,
+    yjsState: encodeYjsState(document),
+    updatedAt: new Date(),
+  }
   if (existing.autoTitle === true) {
     $set.title = noteTitleFromMarkdown(content)
   }
@@ -136,10 +143,20 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
       const noteId = noteIdFromRoom(documentName)
       const id = noteId ? oid(noteId) : null
       if (!id) return document
-      const text = document.getText(CONTENT_FIELD)
-      if (text.length > 0) return document
-      const note = await (await notes()).findOne({ _id: id, deletedAt: null })
-      if (note?.content) text.insert(0, note.content)
+      const note = await (await notes()).findOne(
+        { _id: id, deletedAt: null },
+        { projection: { content: 1, yjsState: 1 } }
+      )
+      if (!note) return document
+      const hydrated = hydrateNoteDocument(document, note)
+      // First Markdown seed must persist CRDT item ids immediately; otherwise a
+      // reconnect before the first edit reseeds plain text and duplicates.
+      if (hydrated.source === "markdown") {
+        await (await notes()).updateOne(
+          { _id: id, deletedAt: null, yjsState: { $exists: false } },
+          { $set: { yjsState: encodeYjsState(document) } }
+        )
+      }
       return document
     },
     async onChange({ documentName, document }) {
@@ -210,18 +227,27 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
 
   replaceLiveContent = async (noteId: string, content: string) => {
     const documentName = noteRoomName(noteId)
+    const id = oid(noteId)
     const connection = await hocuspocus.openDirectConnection(documentName, {
       userId: "system",
       name: "system",
       canWrite: true,
     })
     try {
+      let yjsState: ReturnType<typeof encodeYjsState> | null = null
       await connection.transact((document) => {
         const text = document.getText(CONTENT_FIELD)
         text.delete(0, text.length)
         if (content) text.insert(0, content)
+        yjsState = encodeYjsState(document)
       })
       roomMeta(documentName).dirty = true
+      if (id && yjsState) {
+        await (await notes()).updateOne(
+          { _id: id, deletedAt: null },
+          { $set: { yjsState } }
+        )
+      }
     } finally {
       await connection.disconnect()
     }
@@ -259,9 +285,11 @@ export const applyNoteContent = async (noteId: string, content: string) => {
   if (!existing) return { ok: false as const, error: "Note not found." }
   const $set: Record<string, unknown> = { content, updatedAt: new Date() }
   if (existing.autoTitle === true) $set.title = noteTitleFromMarkdown(content)
+  // Drop CRDT state so the next room load seeds from this Markdown instead of
+  // resurrecting a stale Yjs document that disagrees with `content`.
   const updated = await (await notes()).findOneAndUpdate(
     { _id: id, deletedAt: null },
-    { $set, $inc: { revision: 1 } },
+    { $set, $unset: { yjsState: "" }, $inc: { revision: 1 } },
     { returnDocument: "after" }
   )
   if (!updated) return { ok: false as const, error: "Note not found." }

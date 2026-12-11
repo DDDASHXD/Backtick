@@ -121,6 +121,7 @@ Apple labels join Option, Shift, and Command with the key (`⌥⌘K`). Other pla
 | | `edit.codeBlock` | Code block | |
 | | `edit.bulletList` | Bulleted list | |
 | | `edit.orderedList` | Numbered list | |
+| | `edit.alphabeticalList` | Alphabetical list | Prefixes lines with `a. `. |
 | | `edit.taskList` | Task list | |
 | ⇧⌘K | `edit.link` | Link | CodeMirror keymap. |
 | | `edit.image` | Image | Opens the hidden file input. |

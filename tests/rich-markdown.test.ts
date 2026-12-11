@@ -8,7 +8,7 @@ import {
   undo,
   undoDepth,
 } from "@codemirror/commands"
-import { ensureSyntaxTree } from "@codemirror/language"
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language"
 import { Compartment, EditorState, Transaction } from "@codemirror/state"
 
 import {
@@ -20,6 +20,7 @@ import { linkedEditors } from "../lib/linked-editors"
 import { findColorBlockRanges } from "../lib/markdown-color-blocks"
 import { expandEmojiShortcodes } from "../lib/markdown-emoji"
 import { richImageAttributes, richMarkdown } from "../lib/rich-markdown"
+import { fencedCodeLineDecorations } from "../lib/vendor/codemirror-rich-markdoc/rich-edit"
 
 const peer = (initialState: EditorState) => ({
   state: initialState,
@@ -194,6 +195,37 @@ test("rich parsing supports YAML, GFM, code and images without rewriting Markdow
     assert.ok(names.includes(node), `expected ${node}`)
   assert.equal(names.filter((name) => name === "TaskMarker").length, 2)
   assert.equal(state.doc.toString(), markdown.replaceAll("\r\n", "\n"))
+})
+
+test("fenced code line decorations include blank lines inside the fence", () => {
+  const markdown = [
+    "```js",
+    'const hello = "world";',
+    "",
+    "(async () => {",
+    '  console.log("hello, ", hello);',
+    "})",
+    "```",
+  ].join("\n")
+  const state = EditorState.create({
+    doc: markdown,
+    extensions: richMarkdown({}),
+  })
+  const tree = ensureSyntaxTree(state, state.doc.length, 1000)
+  assert.ok(tree)
+  let fence: { from: number; to: number } | undefined
+  syntaxTree(state).iterate({
+    enter(node) {
+      if (node.name === "FencedCode") fence = { from: node.from, to: node.to }
+    },
+  })
+  assert.ok(fence)
+  const lines = fencedCodeLineDecorations(state, fence.from, fence.to)
+  assert.equal(lines.length, state.doc.lines)
+  assert.ok(
+    lines.some((line) => line.from === state.doc.line(3).from),
+    "blank line inside the fence should keep the code background",
+  )
 })
 
 test("color block ranges and emoji shortcodes match HackMD syntax", () => {

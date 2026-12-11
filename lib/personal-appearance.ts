@@ -13,6 +13,9 @@ export const textSizes = ["small", "default", "large", "extra-large"] as const
 export const mobileNavigationPositions = ["left", "right"] as const
 export const editorThemes = ["app", "light", "dark", "sepia"] as const
 export const editorFontSizes = ["app", ...textSizes] as const
+export const editorIndentStyles = ["spaces", "tabs"] as const
+export const editorTabSizes = [2, 4, 8] as const
+export const editorKeymaps = ["sublime", "emacs", "vim", "kakoune"] as const
 
 export type InterfacePreferences = {
   theme: ThemePreference
@@ -30,6 +33,12 @@ export type EditorPreferences = {
   editorLineWrap: boolean
   editorHighlightActiveLine: boolean
   editorSpellcheck: boolean
+  editorSmartPaste: boolean
+  editorShowToolbar: boolean
+  editorRelativeLineNumbers: boolean
+  editorIndentStyle: (typeof editorIndentStyles)[number]
+  editorTabSize: (typeof editorTabSizes)[number]
+  editorKeymap: (typeof editorKeymaps)[number]
 }
 
 export type PersonalAppearance = InterfacePreferences & EditorPreferences
@@ -55,6 +64,12 @@ export const editorDefaults: EditorPreferences = {
   editorLineWrap: true,
   editorHighlightActiveLine: true,
   editorSpellcheck: false,
+  editorSmartPaste: true,
+  editorShowToolbar: false,
+  editorRelativeLineNumbers: false,
+  editorIndentStyle: "spaces",
+  editorTabSize: 4,
+  editorKeymap: "sublime",
 }
 
 export const defaultPersonalAppearance: PersonalAppearance = {
@@ -95,6 +110,15 @@ const validators: {
   editorLineWrap: isBoolean,
   editorHighlightActiveLine: isBoolean,
   editorSpellcheck: isBoolean,
+  editorSmartPaste: isBoolean,
+  editorShowToolbar: isBoolean,
+  editorRelativeLineNumbers: isBoolean,
+  editorIndentStyle: (value): value is EditorPreferences["editorIndentStyle"] =>
+    isChoice(editorIndentStyles, value),
+  editorTabSize: (value): value is EditorPreferences["editorTabSize"] =>
+    isChoice(editorTabSizes, value),
+  editorKeymap: (value): value is EditorPreferences["editorKeymap"] =>
+    isChoice(editorKeymaps, value),
 }
 
 const setValidated = <K extends keyof PersonalAppearance>(

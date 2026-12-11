@@ -1,18 +1,18 @@
 "use client"
 
 import * as React from "react"
+import { useRouter } from "next/navigation"
 
 import { IdentityImageSettings } from "@/components/identity-image-settings"
-import { saveAccount } from "@/lib/server/mutations"
+import { PreferenceFooter } from "@/components/preference-controls"
 import {
   SettingsGroup,
   SettingsPage,
   SettingsRow,
 } from "@/components/settings-layout"
-import { useRouter } from "next/navigation"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { saveAccount } from "@/lib/server/mutations"
 
 export const AccountForm = ({
   id,
@@ -39,8 +39,14 @@ export const AccountForm = ({
       title="Account"
       description="Manage your profile and password."
     >
-      <IdentityImageSettings name={name} kind="account" ownerId={id} imageUrl={avatarUrl}
-        uploadsEnabled={uploadsEnabled} imageUploadLimitMb={imageUploadLimitMb} />
+      <IdentityImageSettings
+        name={name}
+        kind="account"
+        ownerId={id}
+        imageUrl={avatarUrl}
+        uploadsEnabled={uploadsEnabled}
+        imageUploadLimitMb={imageUploadLimitMb}
+      />
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -98,6 +104,20 @@ export const AccountForm = ({
         <SettingsGroup
           title="Password"
           description="Leave both fields blank to keep your current password."
+          footer={
+            <PreferenceFooter
+              pending={pending}
+              dirty
+              feedback={
+                error
+                  ? { message: error, error: true }
+                  : saved
+                    ? { message: "Saved." }
+                    : undefined
+              }
+            />
+          }
+          footerClassName="justify-end"
         >
           <div className="grid gap-3">
             <div className="grid gap-2">
@@ -120,21 +140,6 @@ export const AccountForm = ({
             </div>
           </div>
         </SettingsGroup>
-        <div className="flex flex-wrap items-center justify-end gap-3 pt-5">
-          {error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
-          {saved ? (
-            <p role="status" className="text-sm text-muted-foreground">
-              Saved.
-            </p>
-          ) : null}
-          <Button type="submit" size="lg" disabled={pending}>
-            {pending ? "Saving..." : "Save changes"}
-          </Button>
-        </div>
       </form>
     </SettingsPage>
   )

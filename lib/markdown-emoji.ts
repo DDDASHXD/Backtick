@@ -3,9 +3,11 @@ import { nameToEmoji } from "gemoji"
 import { visit } from "unist-util-visit"
 
 /** Older cheat-sheet names still used by HackMD / markdown-it-emoji. */
-const aliases: Record<string, string> = {
+export const emojiShortcodeAliases: Record<string, string> = {
   radioactive_sign: "radioactive",
 }
+
+const aliases = emojiShortcodeAliases
 
 const shortcode = /:([+a-z0-9_-]+):/gi
 

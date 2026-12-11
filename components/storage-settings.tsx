@@ -26,38 +26,72 @@ const ImageUploadLimitSettings = ({ limitMb }: { limitMb: number }) => {
   const [pending, startTransition] = React.useTransition()
   const [feedback, setFeedback] = React.useState<{ message: string; error?: boolean }>()
   return (
-    <SettingsGroup title="Upload limits" description="Applies to note images, publication covers, profile icons, and workspace logos.">
-      <form onSubmit={(event) => {
+    <form
+      onSubmit={(event) => {
         event.preventDefault()
         const limit = Number(new FormData(event.currentTarget).get("maxUploadMb"))
         startTransition(async () => {
           setFeedback(undefined)
           try {
             const result = await saveImageUploadLimit(limit)
-            setFeedback(result.ok ? { message: "Upload limit saved." } : { message: result.error, error: true })
+            setFeedback(
+              result.ok
+                ? { message: "Upload limit saved." }
+                : { message: result.error, error: true }
+            )
           } catch {
-            setFeedback({ message: "The upload limit could not be saved. Try again.", error: true })
+            setFeedback({
+              message: "The upload limit could not be saved. Try again.",
+              error: true,
+            })
           }
         })
-      }}>
+      }}
+    >
+      <SettingsGroup
+        title="Upload limits"
+        description="Applies to note images, publication covers, profile icons, and workspace logos."
+        footer={
+          <div className="flex flex-wrap items-center justify-end gap-3">
+            {feedback ? (
+              <p
+                role={feedback.error ? "alert" : "status"}
+                className={
+                  feedback.error
+                    ? "text-sm text-destructive"
+                    : "text-sm text-muted-foreground"
+                }
+              >
+                {feedback.message}
+              </p>
+            ) : null}
+            <Button type="submit" disabled={pending}>
+              {pending ? "Saving..." : "Save limit"}
+            </Button>
+          </div>
+        }
+        footerClassName="justify-end"
+      >
         <SettingsRow
           title="Maximum file size (MB)"
           htmlFor="max-image-upload"
           description={`Choose a whole number from 1 to ${maxImageUploadMb}.`}
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <Input id="max-image-upload" name="maxUploadMb" type="number" defaultValue={limitMb}
-              min={1} max={maxImageUploadMb} step={1} required disabled={pending} className="w-24" />
-            <Button type="submit" disabled={pending}>Save limit</Button>
-          </div>
-          {feedback && (
-            <p role={feedback.error ? "alert" : "status"} className={feedback.error ? "mt-2 text-sm text-destructive" : "mt-2 text-sm text-muted-foreground"}>
-              {feedback.message}
-            </p>
-          )}
+          <Input
+            id="max-image-upload"
+            name="maxUploadMb"
+            type="number"
+            defaultValue={limitMb}
+            min={1}
+            max={maxImageUploadMb}
+            step={1}
+            required
+            disabled={pending}
+            className="w-24"
+          />
         </SettingsRow>
-      </form>
-    </SettingsGroup>
+      </SettingsGroup>
+    </form>
   )
 }
 
@@ -87,7 +121,6 @@ const ConnectionForm = ({
   onCancel?: () => void
 }) => (
   <form
-    className="space-y-4"
     onSubmit={(event) => {
       event.preventDefault()
       onSave(new FormData(event.currentTarget))
@@ -100,6 +133,35 @@ const ConnectionForm = ({
           ? "To change the bucket or endpoint, remove this connection and set up a new one."
           : "Use AWS S3 or a compatible service such as Cloudflare R2 or MinIO."
       }
+      footer={
+        <div className="flex flex-wrap justify-end gap-2">
+          {onCancel ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={onCancel}
+            >
+              Cancel
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            onClick={(event) => {
+              const form = event.currentTarget.form
+              if (form?.reportValidity()) onTest(new FormData(form))
+            }}
+          >
+            Test connection
+          </Button>
+          <Button type="submit" disabled={pending}>
+            {onCancel ? "Save changes" : "Save and enable"}
+          </Button>
+        </div>
+      }
+      footerClassName="justify-end"
     >
       <fieldset disabled={pending}>
         <SettingsRow title="Bucket" htmlFor="s3-bucket">
@@ -188,27 +250,6 @@ const ConnectionForm = ({
         </SettingsRow>
       </fieldset>
     </SettingsGroup>
-    <div className="flex flex-wrap justify-end gap-2">
-      {onCancel && (
-        <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
-          Cancel
-        </Button>
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        disabled={pending}
-        onClick={(event) => {
-          const form = event.currentTarget.form
-          if (form?.reportValidity()) onTest(new FormData(form))
-        }}
-      >
-        Test connection
-      </Button>
-      <Button type="submit" disabled={pending}>
-        {onCancel ? "Save changes" : "Save and enable"}
-      </Button>
-    </div>
   </form>
 )
 
@@ -228,6 +269,28 @@ const ConnectionSummary = ({
   onRemove: () => void
 }) => {
   const managed = settings.source === "environment"
+  const actions =
+    settings.bucket || !managed ? (
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" variant="outline" disabled={pending} onClick={onTest}>
+          Test connection
+        </Button>
+        {!managed ? (
+          <>
+            <Button type="button" variant="outline" disabled={pending} onClick={onEdit}>
+              Edit
+            </Button>
+            <Button type="button" variant="outline" disabled={pending} onClick={onToggle}>
+              {settings.enabled ? "Disable" : "Enable"}
+            </Button>
+            <Button type="button" variant="destructive" disabled={pending} onClick={onRemove}>
+              Remove
+            </Button>
+          </>
+        ) : null}
+      </div>
+    ) : undefined
+
   return (
     <SettingsGroup
       title="S3 connection"
@@ -236,6 +299,8 @@ const ConnectionSummary = ({
           ? "Managed by environment variables. Change those variables to edit or disable this connection."
           : "Images already stored in S3 stay there when new S3 uploads are disabled."
       }
+      footer={actions}
+      footerClassName="justify-start"
     >
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">
@@ -250,7 +315,7 @@ const ConnectionSummary = ({
                 : "New note images use local storage."}
           </p>
         </div>
-        {settings.bucket && (
+        {settings.bucket ? (
           <dl className="grid gap-3 text-sm @sm/settings:grid-cols-2">
             {[
               ["Bucket", settings.bucket],
@@ -264,28 +329,8 @@ const ConnectionSummary = ({
               </div>
             ))}
           </dl>
-        )}
-        {settings.error && <ConnectionFeedback message={settings.error} error />}
-        {(settings.bucket || !managed) && (
-          <div className="flex flex-wrap gap-2 border-t pt-4">
-            <Button type="button" variant="outline" disabled={pending} onClick={onTest}>
-              Test connection
-            </Button>
-            {!managed && (
-              <>
-                <Button type="button" variant="outline" disabled={pending} onClick={onEdit}>
-                  Edit
-                </Button>
-                <Button type="button" variant="outline" disabled={pending} onClick={onToggle}>
-                  {settings.enabled ? "Disable" : "Enable"}
-                </Button>
-                <Button type="button" variant="destructive" disabled={pending} onClick={onRemove}>
-                  Remove
-                </Button>
-              </>
-            )}
-          </div>
-        )}
+        ) : null}
+        {settings.error ? <ConnectionFeedback message={settings.error} error /> : null}
       </div>
     </SettingsGroup>
   )

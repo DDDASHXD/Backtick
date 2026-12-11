@@ -8,8 +8,9 @@ import { uploadOrigin } from "@/lib/cookie"
 import { readImageUploadLimit } from "@/lib/db"
 import { markdownBody } from "@/lib/markdown-frontmatter"
 import { canManageNote, canWriteNote } from "@/lib/permissions"
-import { getNoteForUser } from "@/lib/server/queries"
+import { getNoteForUser, getShellData } from "@/lib/server/queries"
 import { restoreNote } from "@/lib/server/mutations"
+import { tagsForNotes } from "@/lib/workspace-notes"
 
 const NotePage = async ({
   params,
@@ -77,6 +78,11 @@ const NotePage = async ({
     )
   }
 
+  const shell = await getShellData()
+  const availableTags = tagsForNotes(
+    (shell?.trees[workspace]?.notes ?? []).filter((note) => !note.deletedAt)
+  ).flatMap(({ tag }) => (tag === null ? [] : [tag]))
+
   return (
     <NoteEditor
       key={loaded.note.id}
@@ -86,7 +92,9 @@ const NotePage = async ({
       initialTitle={loaded.note.title}
       initialAutoTitle={loaded.note.autoTitle}
       initialContent={loaded.note.content}
+      initialCustomCss={loaded.note.customCss ?? ""}
       initialTags={loaded.note.tags}
+      availableTags={availableTags}
       initialRevision={loaded.note.revision}
       shareSlug={loaded.note.shareSlug}
       shareView={loaded.note.shareView}

@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language"
-import type { Range } from "@codemirror/state"
+import type { EditorState, Range } from "@codemirror/state"
 import {
   Decoration,
   type DecorationSet,
@@ -28,7 +28,23 @@ const tokenHidden = [
 ]
 const decorationHidden = Decoration.mark({ class: "cm-markdoc-hidden" })
 const decorationBullet = Decoration.mark({ class: "cm-markdoc-bullet" })
-const decorationCode = Decoration.mark({ class: "cm-markdoc-code" })
+/** Line class so blank lines inside fences keep the code background. */
+const decorationCode = Decoration.line({ class: "cm-markdoc-code" })
+
+/** One line decoration per line in a fenced code range (inclusive). */
+export const fencedCodeLineDecorations = (
+  state: EditorState,
+  from: number,
+  to: number,
+): Range<Decoration>[] => {
+  if (to <= from) return []
+  const start = state.doc.lineAt(from).number
+  const end = state.doc.lineAt(to - 1).number
+  const lines: Range<Decoration>[] = []
+  for (let number = start; number <= end; number++)
+    lines.push(decorationCode.range(state.doc.line(number).from))
+  return lines
+}
 
 export default class RichEditPlugin implements PluginValue {
   decorations: DecorationSet
@@ -60,7 +76,7 @@ export default class RichEditPlugin implements PluginValue {
           if (node.name === "Image") return false
 
           if (node.name === "FencedCode")
-            widgets.push(decorationCode.range(node.from, node.to))
+            widgets.push(...fencedCodeLineDecorations(state, node.from, node.to))
 
           if (
             (node.name.includes("Heading") ||
@@ -70,7 +86,23 @@ export default class RichEditPlugin implements PluginValue {
             return false
 
           // The parser also calls a bare "[word]" a Link.
-          if (node.name === "Link" && !node.node.getChild("URL")) return false
+          if (node.name === "Link" && !node.node.getChild("URL")) {
+            const text = state.sliceDoc(node.from, node.to)
+            // HackMD tokens should not look like hyperlinks while editing.
+            if (
+              /^\[!(?:note|tip|important|warning|caution)\]$/i.test(text) ||
+              /^\[toc\]$/i.test(text) ||
+              /^\[time=/i.test(text)
+            ) {
+              widgets.push(
+                Decoration.mark({ class: "cm-md-special-token" }).range(
+                  node.from,
+                  node.to,
+                ),
+              )
+            }
+            return false
+          }
 
           if (
             node.name === "ListMark" &&
