@@ -26,6 +26,16 @@ docker compose up --build
 
 Set `SESSION_SECRET` and `APP_URL` in the environment. Details, routes, and the data model are in [API.md](API.md). Commands and shortcuts are in [actions.md](actions.md).
 
+## Developer integrations
+
+**Settings → Developer** manages API tokens, signed webhooks, and MCP.
+
+- **API tokens** — Bearer auth for scripts and MCP clients.
+- **Webhooks** — HTTPS callbacks when notes or folders change (workspace or folder scope).
+- **MCP** — `/api/mcp` with OAuth (ChatGPT) or an API token (`npm run mcp` / Cursor). See [.cursor/mcp.json.example](.cursor/mcp.json.example).
+
+Details: [API.md](API.md#developer-settings), [chatgpt-plugin/README.md](chatgpt-plugin/README.md).
+
 ## Image storage
 
 WhackMD stores note images on disk by default. To use AWS S3 or a compatible service such as Cloudflare R2 or MinIO, create a private bucket and open **Admin → Storage**, or set `S3_BUCKET` and the connection settings in [.env.example](.env.example). The connection test writes, reads, and deletes a small probe. See [S3 configuration and bucket permissions](API.md#s3-image-storage).

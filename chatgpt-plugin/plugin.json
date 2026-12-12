@@ -1,0 +1,11 @@
+{
+  "name": "whackmd",
+  "description": "Access your self-hosted WhackMD workspaces and notes through MCP.",
+  "version": "0.1.0",
+  "extensions": {
+    "com.openai": {
+      "displayName": "WhackMD",
+      "shortDescription": "Workspaces and Markdown notes from your WhackMD instance."
+    }
+  }
+}

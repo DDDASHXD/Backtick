@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "whackmd-remote": {
+      "url": "https://your-whackmd.example/api/mcp",
+      "headers": {
+        "Authorization": "Bearer wmd_YOUR_API_TOKEN"
+      }
+    },
+    "whackmd-stdio": {
+      "command": "npx",
+      "args": ["tsx", "mcp/server.ts"],
+      "env": {
+        "WHACKMD_API_TOKEN": "wmd_YOUR_API_TOKEN",
+        "MONGODB_URI": "mongodb://whackmd:whackmd@127.0.0.1:27017/whackmd?authSource=admin",
+        "SESSION_SECRET": "same-as-app"
+      }
+    }
+  }
+}

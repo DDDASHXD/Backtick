@@ -18,8 +18,9 @@ import { setCollabRuntime } from "@/lib/collab/runtime"
 import { verifyCollabToken, type CollabTokenPayload } from "@/lib/collab/token"
 import { ensureVersionIndexes, insertNoteVersion } from "@/lib/collab/versions"
 import { sessionSecret } from "@/lib/cookie"
-import { notes, oid } from "@/lib/db"
+import { notes, oid, workspaces } from "@/lib/db"
 import { noteTitleFromMarkdown } from "@/lib/note-title"
+import { emitNoteWebhook } from "@/lib/server/webhooks"
 
 type RoomMeta = {
   dirty: boolean
@@ -56,11 +57,16 @@ const flushNote = async (documentName: string, document: Y.Doc) => {
   if (existing.autoTitle === true) {
     $set.title = noteTitleFromMarkdown(content)
   }
-  return (await notes()).findOneAndUpdate(
+  const updated = await (await notes()).findOneAndUpdate(
     { _id: id, deletedAt: null },
     { $set, $inc: { revision: 1 } },
     { returnDocument: "after" }
   )
+  if (updated) {
+    const workspace = await (await workspaces()).findOne({ _id: updated.workspaceId })
+    if (workspace) emitNoteWebhook("note.updated", workspace, updated)
+  }
+  return updated
 }
 
 const maybeAutoSnapshot = async (documentName: string, document: Y.Doc, force = false) => {

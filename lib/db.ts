@@ -191,6 +191,83 @@ export type UploadDoc = {
   location?: ImageLocation
 }
 
+export type ApiTokenScope = "notes:read" | "notes:write"
+
+export type ApiTokenDoc = {
+  _id: ObjectId
+  userId: ObjectId
+  name: string
+  tokenHash: string
+  prefix: string
+  scopes: ApiTokenScope[]
+  createdAt: Date
+  lastUsedAt: Date | null
+  expiresAt: Date | null
+  revokedAt: Date | null
+}
+
+export type OAuthAuthCodeDoc = {
+  _id: ObjectId
+  codeHash: string
+  userId: ObjectId
+  clientId: string
+  redirectUri: string
+  codeChallenge: string
+  scopes: ApiTokenScope[]
+  resource: string
+  expiresAt: Date
+  createdAt: Date
+}
+
+export type OAuthRefreshTokenDoc = {
+  _id: ObjectId
+  tokenHash: string
+  userId: ObjectId
+  clientId: string
+  scopes: ApiTokenScope[]
+  resource: string
+  createdAt: Date
+  expiresAt: Date
+  revokedAt: Date | null
+}
+
+export type WebhookEventType =
+  | "ping"
+  | "note.created"
+  | "note.updated"
+  | "note.trashed"
+  | "note.restored"
+  | "folder.created"
+  | "folder.updated"
+  | "folder.trashed"
+  | "folder.restored"
+
+export type WebhookDoc = {
+  _id: ObjectId
+  workspaceId: ObjectId
+  folderId: ObjectId | null
+  name: string
+  url: string
+  secret: string
+  active: boolean
+  createdBy: ObjectId
+  createdAt: Date
+  updatedAt: Date
+}
+
+export type WebhookDeliveryDoc = {
+  _id: ObjectId
+  webhookId: ObjectId
+  workspaceId: ObjectId
+  eventType: WebhookEventType
+  payload: Record<string, unknown>
+  statusCode: number | null
+  success: boolean
+  error: string | null
+  durationMs: number
+  createdAt: Date
+}
+
 export type HackmdImportDoc = {
   _id: ObjectId
   workspaceId: ObjectId
@@ -280,6 +357,18 @@ const ensureIndexes = async (database: Db) => {
     database
       .collection("bookmarks")
       .createIndex({ userId: 1, noteId: 1 }, { unique: true }),
+    database.collection("api_tokens").createIndex({ tokenHash: 1 }, { unique: true }),
+    database.collection("api_tokens").createIndex({ userId: 1, revokedAt: 1, createdAt: -1 }),
+    database.collection("oauth_auth_codes").createIndex({ codeHash: 1 }, { unique: true }),
+    database.collection("oauth_auth_codes").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    database.collection("oauth_refresh_tokens").createIndex({ tokenHash: 1 }, { unique: true }),
+    database.collection("oauth_refresh_tokens").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    database.collection("webhooks").createIndex({ workspaceId: 1, createdAt: -1 }),
+    database.collection("webhook_deliveries").createIndex({ webhookId: 1, createdAt: -1 }),
+    database.collection("webhook_deliveries").createIndex(
+      { createdAt: 1 },
+      { expireAfterSeconds: 60 * 60 * 24 * 30 },
+    ),
   ])
   await migrateWorkspaceMemberNoteAccess(database)
 }
@@ -420,6 +509,21 @@ export const bookmarks = async () =>
 
 export const uploads = async () =>
   (await getDb()).collection<UploadDoc>("uploads")
+
+export const apiTokens = async () =>
+  (await getDb()).collection<ApiTokenDoc>("api_tokens")
+
+export const oauthAuthCodes = async () =>
+  (await getDb()).collection<OAuthAuthCodeDoc>("oauth_auth_codes")
+
+export const oauthRefreshTokens = async () =>
+  (await getDb()).collection<OAuthRefreshTokenDoc>("oauth_refresh_tokens")
+
+export const webhooks = async () =>
+  (await getDb()).collection<WebhookDoc>("webhooks")
+
+export const webhookDeliveries = async () =>
+  (await getDb()).collection<WebhookDeliveryDoc>("webhook_deliveries")
 
 export const countUsers = async () => {
   const cache = globalForMongo.userCountCache

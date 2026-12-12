@@ -341,3 +341,49 @@ Preview uses `react-markdown`, `remark-gfm` (tables, task lists, strikethrough),
 - `docker-compose.yml`, `Dockerfile`, `docker-entrypoint.sh`, `.env.example` — deployment.
 
 Export of markdown or other formats is not started.
+
+## Developer settings
+
+**Settings → Developer** covers API tokens, webhooks, and MCP.
+
+### Webhooks
+
+Workspace owners and admins can create signed webhooks scoped to an entire workspace or one folder (including subfolders). When a note or folder in scope changes, WhackMD `POST`s a small JSON event (no Markdown body) to your HTTPS URL.
+
+| Header | Purpose |
+| --- | --- |
+| `X-WhackMD-Event` | Event type (`ping`, `note.created`, `note.updated`, `note.trashed`, `note.restored`, `folder.created`, `folder.updated`, `folder.trashed`, `folder.restored`) |
+| `X-WhackMD-Delivery` | Delivery id |
+| `X-WhackMD-Signature` | `sha256=` + HMAC-SHA256 hex of the raw body using the webhook secret |
+
+The signing secret is shown once at creation. Scope cannot be changed afterward—delete and recreate. Recent deliveries are kept for 30 days. Point the URL at a receiver you control (not Slack/Discord directly).
+
+## MCP and AI clients
+
+WhackMD hosts a permission-scoped MCP server so ChatGPT, Cursor, Claude, Codex, and other MCP clients can use the same workspaces and notes as the signed-in user.
+
+### Endpoints
+
+| Path | Purpose |
+| --- | --- |
+| `POST/GET /api/mcp` | Streamable HTTP MCP. Requires `Authorization: Bearer` (OAuth access token or API token). |
+| `GET /.well-known/oauth-protected-resource` | RFC 9728 resource metadata for ChatGPT OAuth discovery. |
+| `GET /.well-known/oauth-authorization-server` | RFC 8414 authorization server metadata. |
+| `GET /oauth/authorize` | Sign-in + consent (PKCE `S256`). |
+| `POST /oauth/token` | Authorization-code and refresh-token exchange. |
+| `POST /oauth/revoke` | Refresh-token revocation. |
+
+Set `APP_URL` to the public HTTPS origin clients will use. Optional `OAUTH_ACCESS_TOKEN_TTL` (seconds, 60–86400, default 3600).
+
+### Auth
+
+- **OAuth 2.1** (ChatGPT custom MCP / plugins): authorization code + PKCE, CIMD-friendly (`token_endpoint_auth_methods_supported: ["none"]`). Scopes: `notes:read`, `notes:write`.
+- **API tokens** (Settings → Developer): prefix `wmd_`, hashed at rest, revocable, optional expiry. Send as `Authorization: Bearer wmd_…`.
+
+### Tools
+
+`list_workspaces`, `list_folders`, `list_notes`, `search_notes`, `get_note`, `create_note`, `update_note`, `create_folder`, `trash_note`. Write tools require `notes:write`. Trash is marked destructive for client confirmation.
+
+### Local stdio
+
+`npm run mcp` loads `.env`, verifies `WHACKMD_API_TOKEN` against MongoDB, and serves the same tools over stdio. Example Cursor config: [.cursor/mcp.json.example](.cursor/mcp.json.example).

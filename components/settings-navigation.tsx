@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  ApiIcon,
   Database01Icon,
   Folder01Icon,
   PaintBoardIcon,
@@ -32,6 +33,7 @@ const personal = [
   { href: "/settings", label: "Appearance", icon: PaintBoardIcon },
   { href: "/settings/editor", label: "Editor", icon: SourceCodeIcon },
   { href: "/settings/account", label: "Account", icon: UserCircleIcon },
+  { href: "/settings/developer", label: "Developer", icon: ApiIcon },
 ]
 
 const administration = [

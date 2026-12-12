@@ -4,6 +4,7 @@ import { cache } from "react"
 
 import { decodeSession, encodeSession, SESSION_COOKIE } from "@/lib/cookie"
 import { sessions, users, type UserDoc } from "@/lib/db"
+import { getRequestAuth } from "@/lib/server/request-user"
 
 const MONTH = 1000 * 60 * 60 * 24 * 30
 
@@ -24,6 +25,8 @@ export const resolveUser = async (token: string | undefined | null) => {
 }
 
 export const getCurrentUser = async () => {
+  const auth = getRequestAuth()
+  if (auth) return auth.user
   const jar = await cookies()
   return resolveUser(jar.get(SESSION_COOKIE)?.value)
 }

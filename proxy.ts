@@ -10,7 +10,9 @@ const isPublic = (pathname: string) =>
   pathname.startsWith("/invite/") ||
   pathname.startsWith("/s/") ||
   pathname.startsWith("/p/") ||
-  pathname.startsWith("/api/")
+  pathname.startsWith("/api/") ||
+  pathname.startsWith("/.well-known/") ||
+  pathname.startsWith("/oauth/")
 
 export const proxy = async (request: Request) => {
   const url = new URL(request.url)

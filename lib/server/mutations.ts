@@ -43,7 +43,19 @@ import {
   updateProfile,
 } from "@/lib/server/store"
 import { parseWorkspaceSetup, type WorkspaceSetup } from "@/lib/workspace-setup"
+import {
+  createApiTokenForUser,
+  revokeApiTokenForUser,
+} from "@/lib/server/api-tokens"
 import { markAllNotificationsReadFor, markNotificationReadFor } from "@/lib/server/notifications"
+import { getCurrentUser } from "@/lib/server/session"
+import {
+  createWebhookFor,
+  deleteWebhookFor,
+  listWebhookDeliveries,
+  pingWebhookFor,
+  updateWebhookFor,
+} from "@/lib/server/webhooks"
 import { safeNextPath } from "@/lib/slug"
 import type { CommentContext, WorkspaceRole } from "@/lib/types"
 
@@ -231,3 +243,66 @@ export const markAllNotificationsRead = async () => markAllNotificationsReadFor(
 
 export const respondToInvitation = async (id: string, response: "accept" | "decline") =>
   respondToInvitationFor(id, response)
+
+export const createDeveloperApiToken = async (formData: FormData) => {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false as const, error: "Sign in first." }
+  const scopes = formData.getAll("scopes").map(String)
+  const expiresRaw = String(formData.get("expiresInDays") ?? "")
+  const expiresInDays = expiresRaw ? Number(expiresRaw) : null
+  return createApiTokenForUser(user, {
+    name: String(formData.get("name") ?? ""),
+    scopes: scopes.length ? scopes : undefined,
+    expiresInDays: Number.isFinite(expiresInDays) ? expiresInDays : null,
+  })
+}
+
+export const revokeDeveloperApiToken = async (tokenId: string) => {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false as const, error: "Sign in first." }
+  return revokeApiTokenForUser(user._id, tokenId)
+}
+
+export const createDeveloperWebhook = async (formData: FormData) => {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false as const, error: "Sign in first." }
+  const folderRaw = String(formData.get("folderId") ?? "").trim()
+  return createWebhookFor(user, {
+    workspaceSlug: String(formData.get("workspaceSlug") ?? ""),
+    name: String(formData.get("name") ?? ""),
+    url: String(formData.get("url") ?? ""),
+    folderId: folderRaw && folderRaw !== "workspace" ? folderRaw : null,
+  })
+}
+
+export const updateDeveloperWebhook = async (formData: FormData) => {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false as const, error: "Sign in first." }
+  const activeRaw = formData.get("active")
+  return updateWebhookFor(user, String(formData.get("webhookId") ?? ""), {
+    name: formData.has("name") ? String(formData.get("name") ?? "") : undefined,
+    url: formData.has("url") ? String(formData.get("url") ?? "") : undefined,
+    active:
+      activeRaw === null
+        ? undefined
+        : activeRaw === "true" || activeRaw === "on" || activeRaw === "1",
+  })
+}
+
+export const deleteDeveloperWebhook = async (webhookId: string) => {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false as const, error: "Sign in first." }
+  return deleteWebhookFor(user, webhookId)
+}
+
+export const pingDeveloperWebhook = async (webhookId: string) => {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false as const, error: "Sign in first." }
+  return pingWebhookFor(user, webhookId)
+}
+
+export const loadDeveloperWebhookDeliveries = async (webhookId: string) => {
+  const user = await getCurrentUser()
+  if (!user) return { ok: false as const, error: "Sign in first." }
+  return listWebhookDeliveries(user, webhookId)
+}

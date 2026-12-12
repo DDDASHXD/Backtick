@@ -47,6 +47,7 @@ import { canWriteFromContext, loadDiscussionNote, loadPostingNote, uploadBelongs
 import { deliverNotification } from "@/lib/server/notifications"
 import { withPublicAddressLock } from "@/lib/server/publication-lock"
 import { endSession, getCurrentUser, startSession } from "@/lib/server/session"
+import { emitFolderWebhook, emitNoteWebhook } from "@/lib/server/webhooks"
 import { homeWorkspaceSlug, personalWorkspaceSlug } from "@/lib/server/workspace-home"
 import {
   escapeRegex,
@@ -720,6 +721,11 @@ const createFolderWithAddress = async (
     updatedAt: now,
     deletedAt: null,
   })
+  emitFolderWebhook("folder.created", loaded.workspace, {
+    _id: id,
+    parentId: parent,
+    name: trimmed.slice(0, 120),
+  })
   refresh()
   return { ok: true as const, id: id.toString() }
 }
@@ -747,6 +753,11 @@ const renameFolderWithAddress = async (slug: string, folderId: string, name: str
     { _id: folder._id },
     { $set: { name: trimmed.slice(0, 120), slug: nextSlug, updatedAt: new Date() } }
   )
+  emitFolderWebhook("folder.updated", loaded.workspace, {
+    _id: folder._id,
+    parentId: folder.parentId,
+    name: trimmed.slice(0, 120),
+  })
   refresh()
   return { ok: true as const }
 }
@@ -799,6 +810,11 @@ export const deleteFolderFor = async (slug: string, folderId: string) => {
     { workspaceId: loaded.workspace._id, folderId: { $in: ids }, deletedAt: null },
     { $set: { deletedAt: now, updatedAt: now } }
   )
+  emitFolderWebhook("folder.trashed", loaded.workspace, {
+    _id: target._id,
+    parentId: target.parentId,
+    name: target.name,
+  })
   refresh()
   return { ok: true as const }
 }
@@ -861,6 +877,11 @@ const restoreFolderWithAddress = async (slug: string, folderId: string) => {
     { folderId: { $in: ids }, deletedAt: stamp },
     { $set: { deletedAt: null, updatedAt: new Date() } }
   )
+  emitFolderWebhook("folder.restored", loaded.workspace, {
+    _id: target._id,
+    parentId: target.parentId,
+    name: target.name,
+  })
   refresh()
   return { ok: true as const }
 }
@@ -1056,7 +1077,9 @@ export const createNoteFor = async (slug: string, folderId: string | null) => {
     parent = folder._id
   }
   const id = new ObjectId()
-  await (await notes()).insertOne(newNoteDocument(id, loaded.workspace._id, user._id, parent))
+  const document = newNoteDocument(id, loaded.workspace._id, user._id, parent)
+  await (await notes()).insertOne(document)
+  emitNoteWebhook("note.created", loaded.workspace, document)
   refresh()
   return { ok: true as const, id: id.toString() }
 }
@@ -1129,6 +1152,7 @@ export const deleteNoteFor = async (slug: string, noteId: string) => {
   await (
     await notes()
   ).updateOne({ _id: note._id }, { $set: { deletedAt: new Date(), updatedAt: new Date() } })
+  emitNoteWebhook("note.trashed", loaded.workspace, note)
   refresh()
   return { ok: true as const }
 }
@@ -1154,6 +1178,7 @@ const restoreNoteWithAddress = async (slug: string, noteId: string) => {
   await (
     await notes()
   ).updateOne({ _id: note._id }, { $set: { deletedAt: null, updatedAt: new Date() } })
+  emitNoteWebhook("note.restored", loaded.workspace, note)
   refresh()
   return { ok: true as const }
 }
@@ -1561,6 +1586,10 @@ const patchNoteWithAddress = async (
     }
   }
   const settings = managing ? await noteSettingsResult(updated, Boolean(membership)) : undefined
+  if (writing) {
+    const workspace = await (await workspaces()).findOne({ _id: updated.workspaceId })
+    if (workspace) emitNoteWebhook("note.updated", workspace, updated)
+  }
   refresh()
   return {
     ok: true as const,
