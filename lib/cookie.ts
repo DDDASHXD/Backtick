@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto"
 
+import { normalizePublicOrigin } from "@/lib/normalize-public-origin"
 import type { AppRole } from "@/lib/types"
 import { httpOrigin } from "@/lib/upload-path"
 
@@ -27,7 +28,7 @@ export const appUrl = () => {
     (process.env.COOLIFY_FQDN?.trim()
       ? `https://${process.env.COOLIFY_FQDN.trim()}`
       : "")
-  if (configured) return configured.replace(/\/$/, "")
+  if (configured) return normalizePublicOrigin(configured)
   if (process.env.NODE_ENV === "production") {
     // Keep serving rather than crash links; OAuth/MCP resolve from request headers.
     return "http://localhost:3000"

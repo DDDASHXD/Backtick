@@ -1,5 +1,7 @@
 import { headers } from "next/headers"
 
+import { normalizePublicOrigin } from "@/lib/normalize-public-origin"
+
 const stripSlash = (value: string) => value.replace(/\/$/, "")
 
 const isLocalHost = (host: string) => {
@@ -11,13 +13,7 @@ const isLocalHost = (host: string) => {
 export const configuredOrigins = () => {
   const values = [process.env.APP_URL, process.env.COOLIFY_URL, process.env.COOLIFY_FQDN]
     .filter((value): value is string => Boolean(value?.trim()))
-    .map((value) => {
-      const trimmed = value.trim()
-      if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
-        return stripSlash(trimmed)
-      }
-      return stripSlash(`https://${trimmed}`)
-    })
+    .map((value) => normalizePublicOrigin(value.trim()))
   return [...new Set(values)]
 }
 
@@ -30,13 +26,13 @@ export const originFromRequest = (request: Request) => {
       forwardedProto ||
       (request.url.startsWith("https:") ? "https" : null) ||
       "https"
-    return stripSlash(`${proto}://${host}`)
+    return normalizePublicOrigin(`${proto}://${host}`)
   }
   // Synthetic Request objects (and some proxies) omit a usable Host header.
   // Fall back to the request URL when it is already a public origin.
   try {
     const url = new URL(request.url)
-    if (!isLocalHost(url.host)) return stripSlash(url.origin)
+    if (!isLocalHost(url.host)) return normalizePublicOrigin(url.origin)
   } catch {
     // ignore invalid URLs
   }
@@ -73,12 +69,13 @@ export const resolvePublicOriginFromHeaders = async () => {
   if (host && !isLocalHost(host)) {
     const proto =
       headerStore.get("x-forwarded-proto")?.split(",")[0]?.trim() || "https"
-    return stripSlash(`${proto}://${host}`)
+    return normalizePublicOrigin(`${proto}://${host}`)
   }
   return resolvePublicOrigin(null)
 }
 
-export const mcpResourceForOrigin = (origin: string) => `${stripSlash(origin)}/api/mcp`
+export const mcpResourceForOrigin = (origin: string) =>
+  `${normalizePublicOrigin(origin)}/api/mcp`
 
 export const isAllowedMcpResource = (resource: string) => {
   const normalized = stripSlash(resource)
