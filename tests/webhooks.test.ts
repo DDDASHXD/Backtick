@@ -46,4 +46,4 @@ test("folder scope includes the folder and its descendants", () => {
     ]),
     true,
   )
-}
+})
