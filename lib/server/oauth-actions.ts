@@ -29,6 +29,7 @@ export const approveOAuthConsent = async (formData: FormData): Promise<void> => 
       resource: formData.get("resource") ? String(formData.get("resource")) : null,
     },
     requestContext,
+    origin,
   )
   if (!validated.ok) {
     redirect("/settings/developer")

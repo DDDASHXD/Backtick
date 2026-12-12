@@ -31,6 +31,7 @@ const AuthorizePage = async ({
       resource: read("resource"),
     },
     requestContext,
+    origin,
   )
 
   if (!validated.ok) {

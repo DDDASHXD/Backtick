@@ -37,6 +37,29 @@ test("validateAuthorizeRequest accepts ChatGPT redirect and S256", () => {
   }
 })
 
+test("validateAuthorizeRequest accepts public MCP resource for request origin", () => {
+  const publicOrigin = "https://whackmd.skxv.dev"
+  const resource = `${publicOrigin}/api/mcp`
+  const result = validateAuthorizeRequest(
+    {
+      responseType: "code",
+      clientId: "https://chatgpt.com/oauth/client.json",
+      redirectUri: "https://chatgpt.com/connector_platform_oauth_redirect",
+      scope: "notes:read",
+      state: "abc",
+      codeChallenge: "challenge",
+      codeChallengeMethod: "S256",
+      resource,
+    },
+    new Request(`${publicOrigin}/oauth/authorize`),
+    publicOrigin,
+  )
+  assert.equal(result.ok, true)
+  if (result.ok) {
+    assert.equal(result.request.resource, resource)
+  }
+})
+
 test("validateAuthorizeRequest rejects bad redirect and response_type", () => {
   const badRedirect = validateAuthorizeRequest({
     responseType: "code",

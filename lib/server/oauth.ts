@@ -88,8 +88,14 @@ const isAllowedRedirect = (redirectUri: string, clientId: string) => {
   }
 }
 
-const allowedMcpResources = (request?: Request | null) => {
+const allowedMcpResources = (
+  request?: Request | null,
+  publicOrigin?: string | null,
+) => {
   const resources = new Set(configuredOrigins().map(mcpResourceForOrigin))
+  if (publicOrigin?.trim()) {
+    resources.add(mcpResourceForOrigin(publicOrigin.trim().replace(/\/$/, "")))
+  }
   if (request) resources.add(publicMcpResourceUrl(request))
   if (resources.size === 0) resources.add(mcpResourceUrl())
   return resources
@@ -98,6 +104,7 @@ const allowedMcpResources = (request?: Request | null) => {
 export const validateAuthorizeRequest = (
   input: OAuthAuthorizeInput,
   request?: Request | null,
+  publicOrigin?: string | null,
 ): { ok: true; request: ValidAuthorizeRequest } | { ok: false; error: string } => {
   if (input.responseType !== "code") {
     return { ok: false, error: "Unsupported response_type. Use code." }
@@ -111,7 +118,7 @@ export const validateAuthorizeRequest = (
   if (!isAllowedRedirect(input.redirectUri, input.clientId)) {
     return { ok: false, error: "redirect_uri is not allowed for this client." }
   }
-  const allowed = allowedMcpResources(request)
+  const allowed = allowedMcpResources(request, publicOrigin)
   const fallback = [...allowed][0] ?? mcpResourceUrl()
   const resource = (input.resource?.trim() || fallback).replace(/\/$/, "")
   if (!allowed.has(resource)) {

@@ -24,17 +24,25 @@ export const configuredOrigins = () => {
 export const originFromRequest = (request: Request) => {
   const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim()
   const host = forwardedHost || request.headers.get("host")?.trim()
-  if (!host || isLocalHost(host)) {
-    // Inside Docker, Host is often the internal service name / localhost.
-    // Prefer configured public origins over that.
-    return null
+  if (host && !isLocalHost(host)) {
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim()
+    const proto =
+      forwardedProto ||
+      (request.url.startsWith("https:") ? "https" : null) ||
+      "https"
+    return stripSlash(`${proto}://${host}`)
   }
-  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim()
-  const proto =
-    forwardedProto ||
-    (request.url.startsWith("https:") ? "https" : null) ||
-    "https"
-  return stripSlash(`${proto}://${host}`)
+  // Synthetic Request objects (and some proxies) omit a usable Host header.
+  // Fall back to the request URL when it is already a public origin.
+  try {
+    const url = new URL(request.url)
+    if (!isLocalHost(url.host)) return stripSlash(url.origin)
+  } catch {
+    // ignore invalid URLs
+  }
+  // Inside Docker, Host is often the internal service name / localhost.
+  // Prefer configured public origins over that.
+  return null
 }
 
 /**
