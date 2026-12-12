@@ -1,12 +1,11 @@
 import { createMcpHandler, withMcpAuth } from "mcp-handler"
 
-import { registerWhackmdTools } from "@/lib/mcp/register"
-import { mcpResourceUrl, protectedResourceMetadataUrl } from "@/lib/mcp/resource"
-import { NOTES_READ } from "@/lib/mcp/scopes"
-import { verifyMcpBearerToken } from "@/lib/server/bearer"
 import { oid, users } from "@/lib/db"
+import { registerWhackmdTools } from "@/lib/mcp/register"
+import { publicProtectedResourceMetadataUrl } from "@/lib/mcp/resource"
+import { NOTES_READ, parseScopes } from "@/lib/mcp/scopes"
+import { verifyMcpBearerToken } from "@/lib/server/bearer"
 import { runAsUser } from "@/lib/server/request-user"
-import { parseScopes } from "@/lib/mcp/scopes"
 
 const mcpHandler = createMcpHandler(
   (server) => {
@@ -24,11 +23,12 @@ const authenticatedHandler = withMcpAuth(
   async (request) => {
     const authInfo = request.auth
     const userId = authInfo?.extra?.userId
+    const challenge = `Bearer resource_metadata="${publicProtectedResourceMetadataUrl(request)}", scope="${NOTES_READ}"`
     if (typeof userId !== "string") {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
         headers: {
-          "WWW-Authenticate": `Bearer resource_metadata="${protectedResourceMetadataUrl()}", scope="${NOTES_READ}"`,
+          "WWW-Authenticate": challenge,
           "Content-Type": "application/json",
         },
       })
@@ -41,7 +41,7 @@ const authenticatedHandler = withMcpAuth(
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
         headers: {
-          "WWW-Authenticate": `Bearer resource_metadata="${protectedResourceMetadataUrl()}", scope="${NOTES_READ}"`,
+          "WWW-Authenticate": challenge,
           "Content-Type": "application/json",
         },
       })
@@ -54,7 +54,7 @@ const authenticatedHandler = withMcpAuth(
     required: true,
     resourceMetadataPath: "/.well-known/oauth-protected-resource",
     requiredScopes: [NOTES_READ],
-    resourceUrl: mcpResourceUrl(),
+    // Omit resourceUrl so mcp-handler uses X-Forwarded-Host / request origin.
   },
 )
 

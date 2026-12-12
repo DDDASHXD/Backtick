@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation"
 
 import { OAuthConsentForm } from "@/components/oauth-consent-form"
-import { mcpResourceUrl } from "@/lib/mcp/resource"
+import { mcpResourceForOrigin } from "@/lib/public-origin"
+import { publicOriginFromHeaders } from "@/lib/mcp/resource"
 import { validateAuthorizeRequest } from "@/lib/server/oauth"
 import { getCurrentUser } from "@/lib/server/session"
 
@@ -16,16 +17,21 @@ const AuthorizePage = async ({
     return typeof value === "string" ? value : Array.isArray(value) ? value[0] : null
   }
 
-  const validated = validateAuthorizeRequest({
-    responseType: read("response_type"),
-    clientId: read("client_id"),
-    redirectUri: read("redirect_uri"),
-    scope: read("scope"),
-    state: read("state"),
-    codeChallenge: read("code_challenge"),
-    codeChallengeMethod: read("code_challenge_method") ?? "S256",
-    resource: read("resource"),
-  })
+  const origin = await publicOriginFromHeaders()
+  const requestContext = new Request(`${origin}/oauth/authorize`)
+  const validated = validateAuthorizeRequest(
+    {
+      responseType: read("response_type"),
+      clientId: read("client_id"),
+      redirectUri: read("redirect_uri"),
+      scope: read("scope"),
+      state: read("state"),
+      codeChallenge: read("code_challenge"),
+      codeChallengeMethod: read("code_challenge_method") ?? "S256",
+      resource: read("resource"),
+    },
+    requestContext,
+  )
 
   if (!validated.ok) {
     return (
@@ -56,7 +62,7 @@ const AuthorizePage = async ({
       state={validated.request.state}
       codeChallenge={validated.request.codeChallenge}
       codeChallengeMethod={read("code_challenge_method") ?? "S256"}
-      resource={validated.request.resource || mcpResourceUrl()}
+      resource={validated.request.resource || mcpResourceForOrigin(origin)}
       responseType={read("response_type") ?? "code"}
       userName={user.name}
     />

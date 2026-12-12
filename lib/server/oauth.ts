@@ -3,7 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { ObjectId } from "mongodb"
 import { SignJWT, jwtVerify } from "jose"
 
-import { appUrl, sessionSecret } from "@/lib/cookie"
+import { sessionSecret } from "@/lib/cookie"
 import {
   oauthAuthCodes,
   oauthRefreshTokens,
@@ -14,9 +14,15 @@ import {
 import {
   accessTokenTtlSeconds,
   mcpResourceUrl,
-  oauthIssuerUrl,
+  publicMcpResourceUrl,
+  publicOAuthIssuerUrl,
 } from "@/lib/mcp/resource"
 import { MCP_SCOPES, parseScopes, type McpScope } from "@/lib/mcp/scopes"
+import {
+  configuredOrigins,
+  mcpResourceForOrigin,
+  resolvePublicOrigin,
+} from "@/lib/public-origin"
 import type { BearerAuth } from "@/lib/server/api-tokens"
 
 const ACCESS_ISSUER = "whackmd-oauth"
@@ -82,8 +88,16 @@ const isAllowedRedirect = (redirectUri: string, clientId: string) => {
   }
 }
 
+const allowedMcpResources = (request?: Request | null) => {
+  const resources = new Set(configuredOrigins().map(mcpResourceForOrigin))
+  if (request) resources.add(publicMcpResourceUrl(request))
+  if (resources.size === 0) resources.add(mcpResourceUrl())
+  return resources
+}
+
 export const validateAuthorizeRequest = (
   input: OAuthAuthorizeInput,
+  request?: Request | null,
 ): { ok: true; request: ValidAuthorizeRequest } | { ok: false; error: string } => {
   if (input.responseType !== "code") {
     return { ok: false, error: "Unsupported response_type. Use code." }
@@ -97,8 +111,10 @@ export const validateAuthorizeRequest = (
   if (!isAllowedRedirect(input.redirectUri, input.clientId)) {
     return { ok: false, error: "redirect_uri is not allowed for this client." }
   }
-  const resource = (input.resource?.trim() || mcpResourceUrl()).replace(/\/$/, "")
-  if (resource !== mcpResourceUrl()) {
+  const allowed = allowedMcpResources(request)
+  const fallback = [...allowed][0] ?? mcpResourceUrl()
+  const resource = (input.resource?.trim() || fallback).replace(/\/$/, "")
+  if (!allowed.has(resource)) {
     return { ok: false, error: "Invalid resource." }
   }
   const scopes = parseScopes(input.scope)
@@ -304,8 +320,15 @@ export const verifyOAuthAccessToken = async (token: string): Promise<BearerAuth 
   try {
     const { payload } = await jwtVerify(token, secretKey(), {
       issuer: ACCESS_ISSUER,
-      audience: mcpResourceUrl(),
     })
+    const audience = Array.isArray(payload.aud) ? payload.aud[0] : payload.aud
+    if (typeof audience !== "string" || !audience.endsWith("/api/mcp")) return null
+    try {
+      const url = new URL(audience)
+      if (url.protocol !== "https:" && url.protocol !== "http:") return null
+    } catch {
+      return null
+    }
     if (typeof payload.sub !== "string" || !ObjectId.isValid(payload.sub)) return null
     const clientId = typeof payload.client_id === "string" ? payload.client_id : null
     if (!clientId) return null
@@ -327,8 +350,8 @@ export const verifyOAuthAccessToken = async (token: string): Promise<BearerAuth 
   }
 }
 
-export const authorizationServerMetadata = () => {
-  const issuer = oauthIssuerUrl()
+export const authorizationServerMetadata = (request?: Request | null) => {
+  const issuer = publicOAuthIssuerUrl(request)
   return {
     issuer,
     authorization_endpoint: `${issuer}/oauth/authorize`,
@@ -345,13 +368,16 @@ export const authorizationServerMetadata = () => {
   }
 }
 
-export const protectedResourceMetadata = () => ({
-  resource: mcpResourceUrl(),
-  authorization_servers: [oauthIssuerUrl()],
-  scopes_supported: [...MCP_SCOPES],
-  bearer_methods_supported: ["header"],
-  resource_documentation: `${appUrl()}/settings/developer`,
-})
+export const protectedResourceMetadata = (request?: Request | null) => {
+  const origin = resolvePublicOrigin(request)
+  return {
+    resource: mcpResourceForOrigin(origin),
+    authorization_servers: [origin],
+    scopes_supported: [...MCP_SCOPES],
+    bearer_methods_supported: ["header"],
+    resource_documentation: `${origin}/settings/developer`,
+  }
+}
 
 export const buildAuthorizeRedirect = (
   redirectUri: string,

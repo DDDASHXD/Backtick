@@ -1,8 +1,14 @@
 import { appUrl } from "@/lib/cookie"
+import {
+  mcpResourceForOrigin,
+  resolvePublicOrigin,
+  resolvePublicOriginFromHeaders,
+} from "@/lib/public-origin"
 
 export const mcpResourcePath = "/api/mcp"
 
-export const mcpResourceUrl = () => `${appUrl()}${mcpResourcePath}`
+/** Fallback when no request is available (stdio, background). Prefer resolvePublicOrigin(request). */
+export const mcpResourceUrl = () => mcpResourceForOrigin(appUrl())
 
 export const oauthIssuerUrl = () => appUrl()
 
@@ -11,6 +17,17 @@ export const protectedResourceMetadataUrl = () =>
 
 export const authorizationServerMetadataUrl = () =>
   `${appUrl()}/.well-known/oauth-authorization-server`
+
+export const publicMcpResourceUrl = (request?: Request | null) =>
+  mcpResourceForOrigin(resolvePublicOrigin(request))
+
+export const publicOAuthIssuerUrl = (request?: Request | null) =>
+  resolvePublicOrigin(request)
+
+export const publicProtectedResourceMetadataUrl = (request?: Request | null) =>
+  `${resolvePublicOrigin(request)}/.well-known/oauth-protected-resource`
+
+export const publicOriginFromHeaders = resolvePublicOriginFromHeaders
 
 export const accessTokenTtlSeconds = () => {
   const raw = process.env.OAUTH_ACCESS_TOKEN_TTL

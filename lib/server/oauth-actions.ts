@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation"
 
-import { oauthIssuerUrl } from "@/lib/mcp/resource"
+import { publicOriginFromHeaders } from "@/lib/mcp/resource"
 import {
   buildAuthorizeRedirect,
   issueAuthorizationCode,
@@ -15,16 +15,21 @@ export const approveOAuthConsent = async (formData: FormData): Promise<void> => 
   if (!user) {
     redirect("/sign-in")
   }
-  const validated = validateAuthorizeRequest({
-    responseType: String(formData.get("response_type") ?? ""),
-    clientId: String(formData.get("client_id") ?? ""),
-    redirectUri: String(formData.get("redirect_uri") ?? ""),
-    scope: String(formData.get("scope") ?? ""),
-    state: formData.get("state") ? String(formData.get("state")) : null,
-    codeChallenge: String(formData.get("code_challenge") ?? ""),
-    codeChallengeMethod: String(formData.get("code_challenge_method") ?? "S256"),
-    resource: formData.get("resource") ? String(formData.get("resource")) : null,
-  })
+  const origin = await publicOriginFromHeaders()
+  const requestContext = new Request(`${origin}/oauth/authorize`)
+  const validated = validateAuthorizeRequest(
+    {
+      responseType: String(formData.get("response_type") ?? ""),
+      clientId: String(formData.get("client_id") ?? ""),
+      redirectUri: String(formData.get("redirect_uri") ?? ""),
+      scope: String(formData.get("scope") ?? ""),
+      state: formData.get("state") ? String(formData.get("state")) : null,
+      codeChallenge: String(formData.get("code_challenge") ?? ""),
+      codeChallengeMethod: String(formData.get("code_challenge_method") ?? "S256"),
+      resource: formData.get("resource") ? String(formData.get("resource")) : null,
+    },
+    requestContext,
+  )
   if (!validated.ok) {
     redirect("/settings/developer")
   }
@@ -37,7 +42,7 @@ export const approveOAuthConsent = async (formData: FormData): Promise<void> => 
         error: "access_denied",
         error_description: "The user denied the request.",
         state: request.state,
-        iss: oauthIssuerUrl(),
+        iss: origin,
       }),
     )
   }
@@ -47,7 +52,7 @@ export const approveOAuthConsent = async (formData: FormData): Promise<void> => 
     buildAuthorizeRedirect(request.redirectUri, {
       code,
       state: request.state,
-      iss: oauthIssuerUrl(),
+      iss: origin,
     }),
   )
 }

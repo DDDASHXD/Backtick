@@ -4,14 +4,19 @@ import {
   DeveloperSettings,
   type DeveloperWorkspaceOption,
 } from "@/components/developer-settings"
-import { mcpResourceUrl } from "@/lib/mcp/resource"
+import { mcpResourceForOrigin } from "@/lib/public-origin"
+import { publicOriginFromHeaders } from "@/lib/mcp/resource"
 import { listApiTokensForUser } from "@/lib/server/api-tokens"
 import { getShellData } from "@/lib/server/queries"
 import { getCurrentUser } from "@/lib/server/session"
 import { listWebhooksForUser } from "@/lib/server/webhooks"
 
 const DeveloperPage = async () => {
-  const [shell, user] = await Promise.all([getShellData(), getCurrentUser()])
+  const [shell, user, origin] = await Promise.all([
+    getShellData(),
+    getCurrentUser(),
+    publicOriginFromHeaders(),
+  ])
   if (!shell || !user) redirect("/sign-in")
   const [tokens, webhooks] = await Promise.all([
     listApiTokensForUser(user._id),
@@ -38,7 +43,7 @@ const DeveloperPage = async () => {
       tokens={tokens}
       webhooks={webhooks}
       workspaces={workspaces}
-      mcpUrl={mcpResourceUrl()}
+      mcpUrl={mcpResourceForOrigin(origin)}
     />
   )
 }

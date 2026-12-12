@@ -35,7 +35,7 @@ docker compose up --build
 | --- | --- | --- |
 | `MONGODB_URI` | yes in Docker | Default locally is `mongodb://whackmd:whackmd@127.0.0.1:27017/whackmd?authSource=admin`. |
 | `SESSION_SECRET` | yes in production | HMAC key for the session cookie. |
-| `APP_URL` | recommended | Public origin for invite links, publication metadata, and dropped image URLs, for example `https://whackmd.skxv.dev`. |
+| `APP_URL` | required in production | Public HTTPS origin for invite links, OAuth/MCP metadata, and absolute URLs, for example `https://whackmd.skxv.dev`. Coolify’s `COOLIFY_URL` / `COOLIFY_FQDN` are used as fallbacks. OAuth discovery also follows `X-Forwarded-Host` / `X-Forwarded-Proto`. |
 | `UPLOAD_DIR` | no | Local note image files (including legacy uploads). Default `uploads`. Docker production uses `/data/uploads`. |
 | `SMTP_HOST` | no | When set, invites are emailed. Otherwise the UI shows a copyable link. |
 | `SMTP_PORT` | no | Default `587`. Port `465` or `SMTP_SECURE=true` uses TLS. |

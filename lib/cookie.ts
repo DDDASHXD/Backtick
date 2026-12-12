@@ -20,8 +20,20 @@ export const sessionSecret = () => {
   return "whackmd-dev-session-secret"
 }
 
-export const appUrl = () =>
-  (process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "")
+export const appUrl = () => {
+  const configured =
+    process.env.APP_URL?.trim() ||
+    process.env.COOLIFY_URL?.trim() ||
+    (process.env.COOLIFY_FQDN?.trim()
+      ? `https://${process.env.COOLIFY_FQDN.trim()}`
+      : "")
+  if (configured) return configured.replace(/\/$/, "")
+  if (process.env.NODE_ENV === "production") {
+    // Keep serving rather than crash links; OAuth/MCP resolve from request headers.
+    return "http://localhost:3000"
+  }
+  return "http://localhost:3000"
+}
 
 export const uploadOrigin = () => httpOrigin(process.env.APP_URL)
 

@@ -18,7 +18,9 @@ services:
       PORT: "3000"
       MONGODB_URI: mongodb://whackmd:${MONGO_INITDB_ROOT_PASSWORD:-whackmd}@mongodb:27017/whackmd?authSource=admin
       SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required}
-      APP_URL: ${APP_URL:-http://localhost:3000}
+      # Public HTTPS origin ChatGPT/OAuth/MCP and invite links use. On Coolify,
+      # set this to your FQDN (https://whackmd.example.com). COOLIFY_URL is also read.
+      APP_URL: ${APP_URL:-}
       UPLOAD_DIR: /data/uploads
       # Live collaboration (same-origin /_collab via gateway; no extra public ports).
       COLLAB_PATH: ${COLLAB_PATH:-/_collab}
