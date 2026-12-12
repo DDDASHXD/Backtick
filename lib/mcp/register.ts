@@ -79,10 +79,22 @@ export const registerWhackmdTools = (server: McpServer) => {
     "get_note",
     {
       title: "Get note",
-      description: "Read a note’s title, tags, Markdown content, and URL.",
+      description:
+        "Read a note’s title, tags, Markdown body (`markdown` field), and URL.",
       inputSchema: z.object({
         workspace_slug: z.string().min(1),
         note_id: z.string().min(1),
+      }),
+      outputSchema: z.object({
+        id: z.string(),
+        title: z.string(),
+        markdown: z.string(),
+        tags: z.array(z.string()),
+        folderId: z.string().nullable(),
+        quick: z.boolean(),
+        revision: z.number(),
+        updatedAt: z.string(),
+        url: z.string(),
       }),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },

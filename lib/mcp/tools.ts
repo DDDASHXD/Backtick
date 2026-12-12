@@ -1,5 +1,7 @@
 import { ObjectId } from "mongodb"
+import * as Y from "yjs"
 
+import { hydrateNoteDocument, readNoteMarkdown } from "@/lib/collab/document-state"
 import { appUrl } from "@/lib/cookie"
 import {
   folders,
@@ -22,14 +24,37 @@ import {
   searchWorkspaceFor,
 } from "@/lib/server/store"
 
+/** ChatGPT needs structuredContent or note/file tools surface as {}. */
+const asStructuredContent = (data: unknown): Record<string, unknown> => {
+  if (data !== null && typeof data === "object" && !Array.isArray(data)) {
+    return data as Record<string, unknown>
+  }
+  return { result: data }
+}
+
 const textResult = (data: unknown) => ({
   content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }],
+  structuredContent: asStructuredContent(data),
 })
 
 const errorResult = (message: string) => ({
   isError: true as const,
   content: [{ type: "text" as const, text: message }],
 })
+
+/** Prefer Yjs CRDT state when present; fall back to stored Markdown. */
+const noteMarkdown = (note: NoteDoc) => {
+  if (note.yjsState) {
+    const document = new Y.Doc()
+    try {
+      hydrateNoteDocument(document, note)
+      return readNoteMarkdown(document)
+    } finally {
+      document.destroy()
+    }
+  }
+  return note.content ?? ""
+}
 
 const requireAuth = (needed: McpScope) => {
   const auth = getRequestAuth()
@@ -174,10 +199,11 @@ export const getNoteTool = async (workspaceSlug: string, noteId: string) => {
   if (!canReadNote({ id: auth.user._id.toString() }, record, loaded.membership)) {
     return errorResult("Note not found.")
   }
+  // Use `markdown` (not `content`) so ChatGPT does not collide with MCP content[].
   return textResult({
     id: record.id,
     title: record.title,
-    content: record.content,
+    markdown: noteMarkdown(note),
     tags: record.tags,
     folderId: record.folderId,
     quick: record.quick,
