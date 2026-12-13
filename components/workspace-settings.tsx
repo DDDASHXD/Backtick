@@ -33,6 +33,7 @@ export const WorkspaceSettings = ({
   role,
   memberCount,
   logoUrl,
+  bannerUrl,
   uploadsEnabled,
   imageUploadLimitMb,
 }: {
@@ -43,6 +44,7 @@ export const WorkspaceSettings = ({
   role: WorkspaceRole
   memberCount: number
   logoUrl?: string
+  bannerUrl?: string
   uploadsEnabled: boolean
   imageUploadLimitMb: number
 }) => {
@@ -142,6 +144,8 @@ export const WorkspaceSettings = ({
         </SettingsGroup>
       </form>
       <IdentityImageSettings name={name} kind="workspace" ownerId={id} imageUrl={logoUrl}
+        uploadsEnabled={uploadsEnabled} imageUploadLimitMb={imageUploadLimitMb} canEdit={canRename} />
+      <IdentityImageSettings name={name} kind="banner" ownerId={id} imageUrl={bannerUrl}
         uploadsEnabled={uploadsEnabled} imageUploadLimitMb={imageUploadLimitMb} canEdit={canRename} />
       <SettingsGroup
         title="Import from HackMD"

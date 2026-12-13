@@ -22,6 +22,7 @@ const WorkspaceSettingsPage = async ({
       kind={data.workspace.kind}
       role={data.workspace.role}
       memberCount={data.members.length}
+      bannerUrl={data.workspace.bannerUrl}
       logoUrl={data.workspace.logoUrl}
       uploadsEnabled={uploadsEnabled}
       imageUploadLimitMb={imageUploadLimitMb}

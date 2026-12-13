@@ -11,6 +11,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import Link from "next/link"
 import * as React from "react"
+import { WorkspaceBanner } from "@/components/workspace-banner"
 
 import {
   ActionContextMenu,
@@ -179,25 +180,29 @@ const FolderBrowserContent = ({
         actions={inFiles ? createFileActions(folderId) : []}
       >
         <header className="mb-7 flex flex-wrap items-end justify-between gap-3 @xl:mb-9">
-          <div className="grid min-w-0 gap-2">
-            <FolderTrail
-              workspace={workspace}
-              folders={folders}
-              folderId={inFiles ? folderId : null}
-              leaf={inFiles ? undefined : title}
-            />
-            <ActionContextMenu
-              trigger={
-                <h1
-                  tabIndex={inFiles && currentFolder ? 0 : undefined}
-                  className="workspace-title wrap-anywhere focus-visible:outline-ring"
-                />
-              }
-              actions={inFiles && currentFolder ? menuForFolder(currentFolder) : []}
-            >
-              {title}
-            </ActionContextMenu>
-          </div>
+          {inFiles && !folderId && workspace.bannerUrl ? (
+            <WorkspaceBanner key={workspace.bannerUrl} src={workspace.bannerUrl} name={workspace.name} />
+          ) : (
+            <div className="grid min-w-0 gap-2">
+              <FolderTrail
+                workspace={workspace}
+                folders={folders}
+                folderId={inFiles ? folderId : null}
+                leaf={inFiles ? undefined : title}
+              />
+              <ActionContextMenu
+                trigger={
+                  <h1
+                    tabIndex={inFiles && currentFolder ? 0 : undefined}
+                    className="workspace-title wrap-anywhere focus-visible:outline-ring"
+                  />
+                }
+                actions={inFiles && currentFolder ? menuForFolder(currentFolder) : []}
+              >
+                {title}
+              </ActionContextMenu>
+            </div>
+          )}
           {inFiles && currentFolder && canManageSites ? (
             <Button
               type="button"

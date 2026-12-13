@@ -113,6 +113,7 @@ export const getShellData = cache(async (): Promise<ShellData | null> => {
       kind: workspace.kind,
       role: roleByWorkspace.get(workspace._id.toString()) ?? "member",
       shared: sharedIds.has(workspace._id.toString()),
+      bannerUrl: workspace.banner ? identityImagePath("banner", workspace._id.toHexString(), workspace.banner.id.toHexString()) : undefined,
       logoUrl: workspace.logo ? identityImagePath("workspace", workspace._id.toHexString(), workspace.logo.id.toHexString()) : undefined,
     }))
     .sort((a, b) => a.name.localeCompare(b.name))
@@ -240,6 +241,7 @@ export const getMembers = async (slug: string) => {
       slug: workspace.slug,
       kind: workspace.kind,
       role: membership.role as WorkspaceRole,
+      bannerUrl: workspace.banner ? identityImagePath("banner", workspace._id.toHexString(), workspace.banner.id.toHexString()) : undefined,
       logoUrl: workspace.logo ? identityImagePath("workspace", workspace._id.toHexString(), workspace.logo.id.toHexString()) : undefined,
     },
     members,

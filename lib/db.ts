@@ -81,6 +81,7 @@ export type WorkspaceDoc = {
   kind: WorkspaceKind
   createdAt: Date
   logo?: IdentityImageDoc
+  banner?: IdentityImageDoc
 }
 
 export type MembershipDoc = {

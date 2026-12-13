@@ -432,6 +432,7 @@ export const deleteTeam = async (slug: string) => {
   await (await invites()).deleteMany({ workspaceId })
   const removed = await (await workspaces()).findOneAndDelete({ _id: workspaceId })
   await discardIdentityImage(removed?.logo)
+  await discardIdentityImage(removed?.banner)
   refresh()
   return { ok: true as const, slug: (await personalWorkspaceSlug(user._id)) ?? "" }
 }

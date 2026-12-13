@@ -28,6 +28,7 @@ export type WorkspaceSummary = {
   role: WorkspaceRole
   shared: boolean
   logoUrl?: string
+  bannerUrl?: string
 }
 
 export type FolderRecord = {
