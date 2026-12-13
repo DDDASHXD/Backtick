@@ -15,6 +15,7 @@ import { StandaloneHost } from "@/components/standalone-host"
 import { uploadOrigin } from "@/lib/cookie"
 import { readImageUploadLimit } from "@/lib/db"
 import { canonicalNotePublicPath } from "@/lib/paths"
+import { renderRecipe } from "@/lib/markdown-recipe"
 import { markdownBody } from "@/lib/markdown-frontmatter"
 import { getComments, getSharedNote } from "@/lib/server/queries"
 import type { ShareView } from "@/lib/types"
@@ -172,7 +173,7 @@ const SharePage = async ({
         ) : mode === "slide" ? (
           <div className="h-full min-h-0">
             <SlideView
-              content={markdownBody(note.content)}
+              content={markdownBody(renderRecipe(note.content))}
               hideFrontmatter={false}
               assetQuery={assetQuery}
               uploadOrigin={assetOrigin}
@@ -182,7 +183,7 @@ const SharePage = async ({
           <ReaderArticle
             title={note.title}
             author={shared.authorName}
-            content={markdownBody(note.content)}
+            content={markdownBody(renderRecipe(note.content))}
             assetQuery={assetQuery}
             uploadOrigin={assetOrigin}
             book={mode === "book"}

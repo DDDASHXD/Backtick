@@ -6,6 +6,7 @@ import { NoteEditor } from "@/components/note-editor"
 import { MarkdownView } from "@/components/markdown-view"
 import { uploadOrigin } from "@/lib/cookie"
 import { readImageUploadLimit } from "@/lib/db"
+import { renderRecipe } from "@/lib/markdown-recipe"
 import { markdownBody } from "@/lib/markdown-frontmatter"
 import { canManageNote, canWriteNote } from "@/lib/permissions"
 import { getNoteForUser, getShellData } from "@/lib/server/queries"
@@ -67,7 +68,7 @@ const NotePage = async ({
           />
           <h1 className="workspace-title mt-3 wrap-anywhere">{loaded.note.title}</h1>
           <MarkdownView
-            content={markdownBody(loaded.note.content)}
+            content={markdownBody(renderRecipe(loaded.note.content))}
             hideFrontmatter={false}
             assetQuery={`note=${encodeURIComponent(noteId)}`}
             uploadOrigin={assetOrigin}

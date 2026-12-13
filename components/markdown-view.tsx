@@ -16,6 +16,7 @@ import { remarkQuoteAlerts } from "@/lib/markdown-alerts"
 import { remarkCodeFenceOptions, rehypeCodeFence } from "@/lib/markdown-code-fence"
 import { remarkColorBlocks } from "@/lib/markdown-color-blocks"
 import { remarkEmoji } from "@/lib/markdown-emoji"
+import { recipeSourceOffset, renderRecipe } from "@/lib/markdown-recipe"
 import { maskMarkdownFrontmatter } from "@/lib/markdown-frontmatter"
 import {
   markdownHtmlSchema,
@@ -254,8 +255,14 @@ export const MarkdownView = ({
     plugins.push([rehypeReaderHeadings, { outline }])
   // Expand [toc] after reader headings so permalink IDs stay aligned.
   plugins.push(rehypeTableOfContents)
+  const toggle: TaskToggle | undefined = onTaskToggle && hideFrontmatter
+    ? (marker, checked) => {
+        const from = recipeSourceOffset(content, marker.from)
+        onTaskToggle({ ...marker, from, to: from + marker.to - marker.from }, checked)
+      }
+    : onTaskToggle
   return (
-    <TaskToggleContext.Provider value={onTaskToggle}>
+    <TaskToggleContext.Provider value={toggle}>
       <div className={cn(NOTE_MD_SURFACE, className)}>
         <ReactMarkdown
           remarkPlugins={remarkPlugins}
@@ -273,7 +280,7 @@ export const MarkdownView = ({
               : undefined
           }
         >
-          {hideFrontmatter ? maskMarkdownFrontmatter(content) : content}
+          {hideFrontmatter ? maskMarkdownFrontmatter(renderRecipe(content)) : content}
         </ReactMarkdown>
       </div>
     </TaskToggleContext.Provider>

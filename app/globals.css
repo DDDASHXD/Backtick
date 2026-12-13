@@ -947,3 +947,44 @@
     }
   }
 }
+
+.editor-rich .cm-recipe-amount {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  padding: 0.08em 0.35em;
+  border-radius: 0.35em;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.editor-rich .cm-recipe-portions {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: 0.45rem;
+  margin-inline-start: 0.8rem;
+  padding-inline: 0.3rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--foreground);
+  font: 500 0.8125rem/1.8rem var(--font-sans, sans-serif);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.cm-recipe-portions button {
+  width: 1.8rem;
+  border-radius: 50%;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.cm-recipe-portions button:hover {
+  background: var(--muted);
+}
+
+.cm-recipe-portions button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

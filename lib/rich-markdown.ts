@@ -1,3 +1,4 @@
+import { parseRecipe } from "@/lib/markdown-recipe"
 import { isolateHistory } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
 import { yamlFrontmatter } from "@codemirror/lang-yaml"
@@ -507,6 +508,96 @@ class TaskWidget extends WidgetType {
   }
 }
 
+class AmountWidget extends WidgetType {
+  constructor(readonly text: string) {
+    super()
+  }
+  eq(other: AmountWidget) {
+    return this.text === other.text
+  }
+  toDOM(view: EditorView) {
+    const span = view.dom.ownerDocument.createElement("span")
+    span.className = "cm-recipe-amount"
+    span.textContent = this.text
+    return span
+  }
+  ignoreEvent() {
+    return false
+  }
+}
+
+class PortionsWidget extends WidgetType {
+  constructor(readonly count: number) {
+    super()
+  }
+  eq(other: PortionsWidget) {
+    return this.count === other.count
+  }
+  toDOM(view: EditorView) {
+    const doc = view.dom.ownerDocument
+    const group = doc.createElement("span")
+    group.className = "cm-recipe-portions"
+    const button = (delta: number) => {
+      const control = doc.createElement("button")
+      control.type = "button"
+      control.textContent = delta < 0 ? "−" : "+"
+      control.setAttribute(
+        "aria-label",
+        delta < 0 ? "Decrease servings" : "Increase servings",
+      )
+      control.disabled =
+        this.count + delta < 1 || !Number.isSafeInteger(this.count + delta)
+      control.onclick = () => {
+        const recipe = parseRecipe(view.state.doc.toString())
+        if (!recipe || view.state.readOnly || recipe.portions !== this.count)
+          return
+        view.dispatch({
+          changes: {
+            from: recipe.from,
+            to: recipe.to,
+            insert: String(this.count + delta),
+          },
+          annotations: isolateHistory.of("full"),
+        })
+      }
+      return control
+    }
+    const label = this.count + (this.count === 1 ? " serving" : " servings")
+    if (view.state.readOnly) group.append(label)
+    else group.append(button(-1), label, button(1))
+    return group
+  }
+}
+
+const recipes = new WeakMap<
+  EditorState["doc"],
+  ReturnType<typeof parseRecipe>
+>()
+
+function decorateRecipe(state: EditorState, widgets: Range<Decoration>[]) {
+  const { doc } = state
+  if (!/^\uFEFF?---[ \t]*$/.test(doc.line(1).text)) return
+  if (!recipes.has(doc)) recipes.set(doc, parseRecipe(doc.toString()))
+  const recipe = recipes.get(doc)
+  if (!recipe) return
+  widgets.push(
+    Decoration.widget({
+      widget: new PortionsWidget(recipe.portions),
+      side: 1,
+    }).range(recipe.heading),
+  )
+  for (const { from, to, text } of recipe.amounts) {
+    if (
+      touchesSelection(state, from, to) ||
+      insideSkippedNode(state, from, markupSkipNames)
+    )
+      continue
+    widgets.push(
+      Decoration.replace({ widget: new AmountWidget(text) }).range(from, to),
+    )
+  }
+}
+
 const inlineWidgets = (options: AssetOptions) =>
   ViewPlugin.fromClass(
     class {
@@ -535,6 +626,7 @@ const inlineWidgets = (options: AssetOptions) =>
 
       build({ state, visibleRanges }: EditorView) {
         const widgets: Range<Decoration>[] = []
+        decorateRecipe(state, widgets)
         const htmlInlineSkip = new Set([...codeFenceNames, "HTMLBlock"])
         for (const { from, to } of visibleRanges) {
           const htmlTags: { from: number; to: number; text: string }[] = []

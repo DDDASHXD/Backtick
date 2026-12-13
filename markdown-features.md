@@ -326,3 +326,40 @@ Don't want to miss the latest news and feature updates from HackMD? Be sure to f
 Did you find this guide helpful? Answer one question in [this survey](https://tally.so/r/mV16qN) and let us know.
 
 \[^auto-wrap\]:The system will automatically line-break 'Code block text that exceeds the width of the document' so that the content of the code block can be displayed in its entirety without the need to roll the scroll wheel to view it.
+
+## Recipes
+
+Start a regular note with this Markdown.
+
+```markdown
+---
+type: recipe
+baseServings: 4
+servings: 4
+---
+
+## Ingredients
+- 1 1/2 cups flour
+- ½ tsp salt
+
+## Instructions
+Mix {{flour}} flour with {{salt}} salt.
+```
+
+Set `baseServings` to the original yield (defaults to 4). Change `servings`
+or use − and + beside Ingredients in the rich editor. The original
+`basePortions` and `portions` keys also work. Select a quantity to edit
+its source. References match the full ingredient name, ignoring case.
+Unknown and duplicate names stay literal.
+
+- Enter decimal points or commas, fractions, or ranges. Set `locale: fr-FR`
+  for French number formatting. Numbers default to English except in
+  existing recipes headed Ingredienser, which retain Danish formatting.
+- Common metric, US and imperial units work directly. For any other unit,
+  put it in brackets, as in `2 [cuillères à soupe] huile`. The reference
+  `{{huile}}` includes the unit. Scaling preserves the written unit.
+- Method, Directions and Steps also work. Built-in heading pairs include
+  Ingrédients / Préparation, Ingredientes / Preparación, Zutaten / Zubereitung,
+  Ingredienti / Procedimento, 材料 / 作り方 and Ingredienser / Fremgangsmåde.
+  For any other titles, set `ingredientsHeading: What you need` and
+  `methodHeading: How to cook` in frontmatter and use those headings.

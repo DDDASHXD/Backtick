@@ -13,6 +13,7 @@ import {
 } from "@/components/reader-site-navigation"
 import { appUrl, uploadOrigin } from "@/lib/cookie"
 import { oid, toFolder, toNote } from "@/lib/db"
+import { renderRecipe } from "@/lib/markdown-recipe"
 import { markdownBody } from "@/lib/markdown-frontmatter"
 import { folderChain } from "@/lib/paths"
 import { canManageNote } from "@/lib/permissions"
@@ -179,7 +180,7 @@ const PublicPage = async ({ params }: PublicPageProps) => {
               description={note.publicationDescription}
               cover={cover}
               topics={note.publicationShowTopics === false ? [] : note.publicationTopics}
-              content={markdownBody(note.content)}
+              content={markdownBody(renderRecipe(note.content))}
               assetQuery={assetQuery}
               uploadOrigin={assetOrigin}
               hasSiteNavigation={Boolean(root)}
