@@ -42,6 +42,12 @@ export type ActionContext = {
       message: string
       confirmLabel: string
     }) => Promise<boolean>
+    pickLocation: (request: {
+      title?: string
+      noteId?: string
+      currentFolderId?: string | null
+      currentQuick?: boolean
+    }) => Promise<{ folderId: string | null; quick: boolean } | null>
     toast: (message: string) => void
     navigate: (href: string) => void
     refresh: () => void

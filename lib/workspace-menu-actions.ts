@@ -4,6 +4,7 @@ import {
   Delete02Icon,
   File01Icon,
   Folder01Icon,
+  FolderMoveToIcon,
   Tag01Icon,
 } from "@hugeicons/core-free-icons"
 
@@ -85,6 +86,11 @@ export const noteActions = ({
         ...(onEditTags ? [{ label: "Edit tags", icon: Tag01Icon, onSelect: onEditTags }] : []),
         ...(canTrash
           ? [
+              {
+                label: "Move…",
+                icon: FolderMoveToIcon,
+                onSelect: () => void actions.file.move(id),
+              },
               {
                 label: "Move to trash",
                 icon: Delete02Icon,

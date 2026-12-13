@@ -13,6 +13,7 @@ import {
   deleteFolder,
   deleteNote,
   duplicateNote,
+  moveNote,
   renameFolder,
   restoreFolder,
   restoreNote,
@@ -164,6 +165,31 @@ export const duplicate = defineAction({
     const result = await duplicateNote(ctx.workspaceSlug, id)
     if (!result.ok) ctx.ui.toast(result.error)
     else ctx.ui.navigate(`/w/${ctx.workspaceSlug}/note/${result.id}`)
+  },
+})
+
+export const moveNoteAction = defineAction({
+  id: "file.move",
+  name: "Move note",
+  description: "relocate folder quick notes workspace",
+  category: "File",
+  enabled: (ctx) =>
+    Boolean(ctx.noteId && ctx.workspaceSlug && !ctx.noteInTrash && !ctx.noteIsDraft && ctx.canManageNote),
+  run: async (ctx, noteId: unknown) => {
+    const id = typeof noteId === "string" ? noteId : ctx.noteId
+    if (!ctx.workspaceSlug || !id) return
+    const destination = await ctx.ui.pickLocation({
+      title: "Move note",
+      noteId: id,
+    })
+    if (!destination) return
+    await getNoteUi(id)?.flush()
+    const result = await moveNote(ctx.workspaceSlug, id, destination)
+    if (!result.ok) ctx.ui.toast(result.error)
+    else {
+      ctx.ui.toast("Note moved.")
+      ctx.ui.refresh()
+    }
   },
 })
 

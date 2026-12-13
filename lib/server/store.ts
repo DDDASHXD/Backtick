@@ -1186,6 +1186,101 @@ const restoreNoteWithAddress = async (slug: string, noteId: string) => {
 export const restoreNoteFor = async (...args: Parameters<typeof restoreNoteWithAddress>) =>
   await withPublicAddressLock(() => restoreNoteWithAddress(...args)) ?? addressBusy()
 
+const moveNoteWithAddress = async (
+  slug: string,
+  noteId: string,
+  destination: { folderId: string | null; quick: boolean }
+) => {
+  const user = await requireUser()
+  const noteObject = oid(noteId)
+  if (!user || !noteObject) return fail("Sign in first.")
+  const loaded = await loadMembership(user, slug)
+  if (!loaded) return fail("Workspace not found.")
+  const note = await (
+    await notes()
+  ).findOne({ _id: noteObject, workspaceId: loaded.workspace._id, deletedAt: null })
+  if (!note) return fail("Note not found.")
+  const record = toNote(note, false)
+  if (!canManageNote({ id: user._id.toString() }, record, loaded.membership)) {
+    return fail("You cannot move this note.")
+  }
+
+  const quick = destination.quick === true
+  let parent: ObjectId | null = null
+  if (!quick && destination.folderId) {
+    const parentObject = oid(destination.folderId)
+    const folder = parentObject
+      ? await (
+          await folders()
+        ).findOne({
+          _id: parentObject,
+          workspaceId: loaded.workspace._id,
+          deletedAt: null,
+        })
+      : null
+    if (!folder) return fail("Folder not found.")
+    parent = folder._id
+  }
+
+  const nextFolderId = parent?.toString() ?? null
+  const currentFolderId = note.folderId?.toString() ?? null
+  if (Boolean(note.quick) === quick && currentFolderId === nextFolderId) {
+    return { ok: true as const }
+  }
+
+  const tree = (await (await folders()).find({ workspaceId: loaded.workspace._id }).toArray()).map(toFolder)
+  if (
+    note.publication?.status === "published" &&
+    note.publication.slug &&
+    (await publicNoteAddressTaken(
+      { ...note, folderId: parent },
+      note.publication.slug,
+      tree
+    ))
+  ) {
+    return fail("A published page already uses this note’s address in that location.")
+  }
+
+  const previousSite = publicationSite(tree, currentFolderId)
+  const nextSite = publicationSite(tree, nextFolderId)
+  if (
+    previousSite?.siteIndexNoteId === noteId &&
+    previousSite.id !== nextSite?.id
+  ) {
+    const siteObject = oid(previousSite.id)
+    if (siteObject) {
+      await (
+        await folders()
+      ).updateOne(
+        { _id: siteObject, workspaceId: loaded.workspace._id },
+        { $set: { siteIndexNoteId: null, updatedAt: new Date() } }
+      )
+    }
+  }
+
+  await (
+    await notes()
+  ).updateOne(
+    { _id: note._id },
+    {
+      $set: {
+        folderId: parent,
+        quick,
+        updatedAt: new Date(),
+      },
+    }
+  )
+  emitNoteWebhook("note.updated", loaded.workspace, {
+    ...note,
+    folderId: parent,
+  })
+  refresh()
+  return { ok: true as const }
+}
+
+export const moveNoteFor = async (...args: Parameters<typeof moveNoteWithAddress>) =>
+  await withPublicAddressLock(() => moveNoteWithAddress(...args)) ?? addressBusy()
+
 export const toggleBookmarkFor = async (noteId: string) => {
   const user = await requireUser()
   const noteObject = oid(noteId)

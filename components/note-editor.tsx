@@ -29,6 +29,7 @@ import {
   Cancel01Icon,
   Copy01Icon,
   Edit02Icon,
+  FolderMoveToIcon,
   HistoryIcon,
   Layout2ColumnIcon,
   MoreHorizontalIcon,
@@ -1775,6 +1776,10 @@ export const NoteEditor = ({
                 {canManage ? (
                   <>
                     <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => void actions.file.move()}>
+                      <HugeiconsIcon icon={FolderMoveToIcon} />
+                      Move…
+                    </DropdownMenuItem>
                     {sharePath ? (
                       <DropdownMenuItem
                         onClick={() => void actions.share.copyLink()}

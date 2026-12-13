@@ -14,6 +14,7 @@ import { toast } from "sonner"
 import { ActionHost, type ActionHostValue } from "@/components/action-host"
 import { usePersonalAppearance } from "@/components/app-appearance"
 import { CommandPaletteButton } from "@/components/command-palette"
+import { MoveNoteDialog, type NoteLocation } from "@/components/move-note-dialog"
 import { NewWorkspaceDialog } from "@/components/new-workspace-dialog"
 import { QuickNoteButton } from "@/components/quick-note-button"
 import { useNotificationCount } from "@/hooks/use-notification-count"
@@ -128,6 +129,12 @@ export const AppShell = ({
     confirmLabel: string
     resolve: (value: boolean) => void
   } | null>(null)
+  const [locationRequest, setLocationRequest] = React.useState<{
+    title: string
+    current: NoteLocation
+    folders: NonNullable<typeof tree>["folders"]
+    resolve: (value: NoteLocation | null) => void
+  } | null>(null)
   const [promptValue, setPromptValue] = React.useState("")
 
   React.useEffect(() => {
@@ -152,7 +159,7 @@ export const AppShell = ({
       canManageNote: mayManageNote,
       role: data.user.role,
       ui: {
-        overlayOpen: workspaceOpen || Boolean(promptRequest || confirmRequest),
+        overlayOpen: workspaceOpen || Boolean(promptRequest || confirmRequest || locationRequest),
         openNewWorkspace: () => {
           closeNavigation()
           setWorkspaceOpen(true)
@@ -166,6 +173,22 @@ export const AppShell = ({
         confirm: (request) =>
           new Promise((resolve) => {
             setConfirmRequest({ ...request, resolve })
+          }),
+        pickLocation: (request) =>
+          new Promise((resolve) => {
+            const folders = (tree?.folders ?? []).filter((folder) => !folder.deletedAt)
+            const target = request.noteId
+              ? tree?.notes.find((note) => note.id === request.noteId)
+              : undefined
+            setLocationRequest({
+              title: request.title ?? "Move note",
+              current: {
+                folderId: request.currentFolderId ?? target?.folderId ?? null,
+                quick: request.currentQuick ?? target?.quick ?? false,
+              },
+              folders,
+              resolve,
+            })
           }),
         toast: (message) => toast(message),
         navigate: (href) => {
@@ -181,10 +204,12 @@ export const AppShell = ({
       activeFolder,
       activeNote,
       data.user.role,
+      locationRequest,
       mayManageNote,
       noteId,
       promptRequest,
       router,
+      tree,
       workspaceOpen,
       workspaceSlug,
     ]
@@ -407,6 +432,22 @@ export const AppShell = ({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <MoveNoteDialog
+        open={Boolean(locationRequest)}
+        title={locationRequest?.title}
+        folders={locationRequest?.folders ?? []}
+        current={locationRequest?.current ?? { folderId: null, quick: false }}
+        onOpenChange={(open) => {
+          if (!open && locationRequest) {
+            locationRequest.resolve(null)
+            setLocationRequest(null)
+          }
+        }}
+        onPick={(location) => {
+          locationRequest?.resolve(location)
+          setLocationRequest(null)
+        }}
+      />
     </ActionHost>
   )
 }

@@ -25,6 +25,7 @@ export const StandaloneHost = ({
         openNewWorkspace: () => {},
         prompt: async () => null,
         confirm: async () => false,
+        pickLocation: async () => null,
         toast: (message) => toast(message),
         navigate: (href) => router.push(href),
         refresh: () => router.refresh(),

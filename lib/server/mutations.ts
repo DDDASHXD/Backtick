@@ -21,6 +21,7 @@ import {
   deleteNoteFor,
   deleteTeam,
   duplicateNoteFor,
+  moveNoteFor,
   inviteMember,
   sendWorkspaceInvites,
   login,
@@ -194,6 +195,12 @@ export const startQuickNote = async (slug: string) => startQuickNoteFor(slug)
 
 export const duplicateNote = async (slug: string, noteId: string) =>
   duplicateNoteFor(slug, noteId)
+
+export const moveNote = async (
+  slug: string,
+  noteId: string,
+  destination: { folderId: string | null; quick: boolean }
+) => moveNoteFor(slug, noteId, destination)
 
 export const deleteNote = async (slug: string, noteId: string) =>
   deleteNoteFor(slug, noteId)

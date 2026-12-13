@@ -122,7 +122,7 @@ export const ActionContextMenu = ({
         <ContextMenu.Positioner className="isolate z-50 outline-none" sideOffset={4}>
           <ContextMenu.Popup
             data-slot="context-menu-content"
-            className="max-h-(--available-height) max-w-(--available-width) min-w-44 overflow-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none **:data-[slot$=-item]:data-highlighted:bg-accent **:data-[slot$=-item]:data-highlighted:text-accent-foreground"
+            className="dark relative max-h-(--available-height) max-w-(--available-width) min-w-44 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover/70 p-1 text-popover-foreground ring-1 ring-foreground/10 outline-none duration-100 before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:rounded-[inherit] before:backdrop-blur-2xl before:backdrop-saturate-150 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:overflow-hidden data-closed:fade-out-0 data-closed:zoom-out-95 animate-none! **:data-[slot$=-item]:focus:bg-foreground/10 **:data-[slot$=-item]:data-highlighted:bg-foreground/10 **:data-[slot$=-separator]:bg-foreground/5 **:data-[variant=destructive]:focus:bg-foreground/10! **:data-[variant=destructive]:text-accent-foreground! **:data-[variant=destructive]:**:text-accent-foreground!"
             finalFocus={() => {
               const target = keyboardTarget.current
               keyboardTarget.current = null
