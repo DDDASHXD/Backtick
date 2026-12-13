@@ -607,6 +607,9 @@ export const NoteEditor = ({
   const [collabPeers, setCollabPeers] = React.useState<CollabPeer[]>([]);
   const [collabLocal, setCollabLocal] = React.useState<CollabPeer | null>(null);
   const collabSession = React.useRef<CollabSession | null>(null);
+  // Stays true after the session is destroyed on unmount so the exit flush still
+  // treats content as collab-managed (avoids a false revision conflict toast).
+  const collabManagedRef = React.useRef(false);
   const openLineMenu = React.useEffectEvent((click: LineNumberClick) => {
     setLineMenu(click);
   });
@@ -782,7 +785,11 @@ export const NoteEditor = ({
   const saveEdits = React.useCallback(async () => {
     while (true) {
       const creating = revisionRef.current === 0;
-      const live = Boolean(collabSession.current) && !creating;
+      // collabManagedRef covers the unmount race where the session is cleared
+      // before the exit flush runs; content is still owned by the collab server.
+      const live =
+        (Boolean(collabSession.current) || collabManagedRef.current) &&
+        !creating;
       const edits = pendingCreation.current ?? {
         content: contentRef.current,
         title: manualTitleRef.current,
@@ -1103,7 +1110,11 @@ export const NoteEditor = ({
       setContent(markdown);
       splitScroll.current?.invalidate();
       if (!collabSession.current) schedule();
-      else setStatus("Live");
+      else {
+        // Keep lastSaved aligned so a non-live flush after teardown is a no-op.
+        lastSaved.current = { ...lastSaved.current, content: markdown };
+        setStatus("Live");
+      }
     });
     const common = [
       drawSelection(),
@@ -1271,6 +1282,7 @@ export const NoteEditor = ({
       openImage: () => openImageDialogRef.current(activeEditor())
     });
 
+    collabManagedRef.current = false;
     const attachCollab = async () => {
       if (!(persisted || revisionRef.current > 0)) return;
       session = await connectCollabSession(noteId, shareContextRef.current);
@@ -1289,6 +1301,7 @@ export const NoteEditor = ({
         return;
       }
       collabSession.current = session;
+      collabManagedRef.current = true;
       setCollabLocal(session.local);
       const refreshPeers = () =>
         setCollabPeers(
