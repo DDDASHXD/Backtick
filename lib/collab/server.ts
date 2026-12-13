@@ -65,6 +65,11 @@ const flushNote = async (documentName: string, document: Y.Doc) => {
   if (updated) {
     const workspace = await (await workspaces()).findOne({ _id: updated.workspaceId })
     if (workspace) emitNoteWebhook("note.updated", workspace, updated)
+    if (updated.gitSync?.autoSync) {
+      void import("@/lib/server/git-sync").then(({ maybeAutoPushNote }) =>
+        maybeAutoPushNote(updated._id),
+      )
+    }
   }
   return updated
 }

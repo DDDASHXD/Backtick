@@ -138,13 +138,14 @@ export const WorkspaceSidebar = ({
       return { ...previous, expandedFolders: next }
     })
   }
-  const menuForFolder = ({ id, name }: Pick<FolderRecord, "id" | "name">) =>
+  const menuForFolder = (folder: Pick<FolderRecord, "id" | "name" | "gitSync">) =>
     folderActions({
-      id,
-      name,
-      href: hrefFor(id),
+      id: folder.id,
+      name: folder.name,
+      href: hrefFor(folder.id),
+      gitSync: folder.gitSync,
       onNavigate,
-      leaveActiveView: activeFolderIds.has(id),
+      leaveActiveView: activeFolderIds.has(folder.id),
     })
   const settingsHref = user.role === "admin" ? "/admin" : "/settings"
   const settingsActive = /^\/(settings|admin)(\/|$)/.test(pathname)

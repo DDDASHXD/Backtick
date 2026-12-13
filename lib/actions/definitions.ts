@@ -84,6 +84,8 @@ export const newFolder = defineAction({
   run: async (ctx, folderId: unknown) => {
     if (!ctx.workspaceSlug) return
     const target = typeof folderId === "string" || folderId === null ? folderId : ctx.folderId
+    const { openGitSyncUi } = await import("@/lib/git-sync-bridge")
+    if (openGitSyncUi({ type: "new-folder", parentId: target ?? null })) return
     const name = await ctx.ui.prompt({
       title: "New folder",
       placeholder: "Folder name",

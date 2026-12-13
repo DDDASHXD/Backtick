@@ -5,11 +5,16 @@ import {
   File01Icon,
   Folder01Icon,
   FolderMoveToIcon,
+  FolderSyncIcon,
+  GitPullRequestIcon,
+  Settings01Icon,
   Tag01Icon,
 } from "@hugeicons/core-free-icons"
 
 import { linkActions, type MenuAction } from "@/components/action-context-menu"
 import { actions } from "@/lib/actions"
+import { openGitSyncUi } from "@/lib/git-sync-bridge"
+import type { FolderGitSync, NoteGitSync } from "@/lib/git-sync-types"
 
 export const createFileActions = (folderId?: string | null): MenuAction[] => [
   { label: "New note", icon: File01Icon, onSelect: () => void actions.file.newNote(folderId) },
@@ -27,6 +32,7 @@ export const folderActions = ({
   onNavigate,
   leaveActiveView = false,
   publishing = [],
+  gitSync,
 }: {
   id: string
   name: string
@@ -34,6 +40,7 @@ export const folderActions = ({
   onNavigate?: () => void
   leaveActiveView?: boolean
   publishing?: MenuAction[]
+  gitSync?: FolderGitSync
 }): MenuAction[] =>
   href
     ? [
@@ -44,6 +51,26 @@ export const folderActions = ({
         })),
         { label: "Rename", onSelect: () => void actions.file.renameFolder(id, name) },
         ...publishing,
+        {
+          label: gitSync ? "Git sync settings" : "Sync with repo",
+          icon: gitSync ? Settings01Icon : FolderSyncIcon,
+          separatorBefore: true,
+          onSelect: () => openGitSyncUi({ type: "folder-settings", folderId: id }),
+        },
+        ...(gitSync && !gitSync.autoSync
+          ? [
+              {
+                label: "Pull from GitHub",
+                icon: GitPullRequestIcon,
+                onSelect: () => openGitSyncUi({ type: "folder-pull", folderId: id }),
+              },
+              {
+                label: "Push to GitHub",
+                icon: FolderSyncIcon,
+                onSelect: () => openGitSyncUi({ type: "folder-push", folderId: id }),
+              },
+            ]
+          : []),
         {
           label: "Move to trash",
           icon: Delete02Icon,
@@ -61,6 +88,7 @@ export const noteActions = ({
   canTrash,
   onNavigate,
   onEditTags,
+  gitSync,
 }: {
   id: string
   href?: string
@@ -68,6 +96,7 @@ export const noteActions = ({
   canTrash: boolean
   onNavigate?: () => void
   onEditTags?: () => void
+  gitSync?: NoteGitSync
 }): MenuAction[] =>
   href
     ? [
@@ -84,6 +113,39 @@ export const noteActions = ({
           onSelect: () => void actions.file.bookmark(id),
         },
         ...(onEditTags ? [{ label: "Edit tags", icon: Tag01Icon, onSelect: onEditTags }] : []),
+        {
+          label: gitSync ? "Git sync settings" : "Sync with Git",
+          icon: gitSync ? Settings01Icon : FolderSyncIcon,
+          separatorBefore: true,
+          onSelect: () =>
+            openGitSyncUi({
+              type: gitSync ? "note-settings" : "note-sync",
+              noteId: id,
+            }),
+        },
+        ...(gitSync && !gitSync.autoSync
+          ? [
+              {
+                label: "Pull from GitHub",
+                icon: GitPullRequestIcon,
+                onSelect: () => openGitSyncUi({ type: "note-pull", noteId: id }),
+              },
+              {
+                label: "Push to GitHub",
+                icon: FolderSyncIcon,
+                onSelect: () => openGitSyncUi({ type: "note-push", noteId: id }),
+              },
+            ]
+          : []),
+        ...(gitSync?.conflict
+          ? [
+              {
+                label: "Resolve Git conflict",
+                icon: Settings01Icon,
+                onSelect: () => openGitSyncUi({ type: "note-conflict", noteId: id }),
+              },
+            ]
+          : []),
         ...(canTrash
           ? [
               {

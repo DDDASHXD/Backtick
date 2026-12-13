@@ -85,6 +85,20 @@ const FolderBrowserContent = ({
     folders.filter((folder) => !folder.deletedAt),
     folderId
   )
+  const currentFolder = chain.at(-1)
+  React.useEffect(() => {
+    if (!currentFolder?.gitSync?.autoSync) return
+    let cancelled = false
+    void import("@/lib/server/git-sync-actions").then(({ runFolderGitPull }) =>
+      runFolderGitPull(workspace.slug, currentFolder.id).then((result) => {
+        if (cancelled || result.ok) return
+        // Soft failure; manual pull remains available from the menu.
+      }),
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [currentFolder?.id, currentFolder?.gitSync?.autoSync, workspace.slug])
   const inQuickNotes = view === quickNotesView
   const inTrash = view === "trash"
   const title = inTrash
@@ -153,12 +167,11 @@ const FolderBrowserContent = ({
       id: folder.id,
       name: folder.name,
       href: folder.deletedAt ? undefined : hrefFor(folder.id),
+      gitSync: folder.gitSync,
       publishing: canManageSites && !folder.deletedAt
         ? [{ label: "Manage site", icon: Globe02Icon, onSelect: () => setSiteTargetId(folder.id) }]
         : [],
     })
-  const currentFolder = chain.at(-1)
-
   return (
     <div className="workspace-page @container">
       <ActionContextMenu
@@ -287,6 +300,7 @@ const FolderBrowserContent = ({
                         id: note.id,
                         href,
                         bookmarked,
+                        gitSync: note.gitSync,
                         canTrash: canManageNote({ id: userId }, note, workspace),
                         onEditTags: canWriteNote({ id: userId }, note, workspace)
                           ? () => setTagTarget(note)

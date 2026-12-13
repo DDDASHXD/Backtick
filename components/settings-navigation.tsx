@@ -4,6 +4,7 @@ import {
   ApiIcon,
   Database01Icon,
   Folder01Icon,
+  GithubIcon,
   PaintBoardIcon,
   Setting07Icon,
   SourceCodeIcon,
@@ -41,6 +42,7 @@ const administration = [
   { href: "/admin/users", label: "Users", icon: UserGroupIcon },
   { href: "/admin/appearance", label: "Appearance", icon: PaintBoardIcon },
   { href: "/admin/storage", label: "Storage", icon: Database01Icon },
+  { href: "/admin/github", label: "GitHub", icon: GithubIcon },
 ]
 
 export const SettingsNavigation = ({

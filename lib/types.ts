@@ -1,3 +1,5 @@
+import type { FolderGitSync, NoteGitSync } from "@/lib/git-sync-types"
+
 export type AppRole = "admin" | "member"
 
 export type WorkspaceRole = "owner" | "admin" | "member"
@@ -44,6 +46,7 @@ export type FolderRecord = {
   createdAt: string
   updatedAt: string
   deletedAt: string | null
+  gitSync?: FolderGitSync
 }
 
 export type NoteRecord = {
@@ -76,6 +79,7 @@ export type NoteRecord = {
   publicationCommentAudience?: PublicationCommentAudience
   publishedAt: string | null
   customCss?: string
+  gitSync?: NoteGitSync
 }
 
 export type NoteDocument = NoteRecord & {

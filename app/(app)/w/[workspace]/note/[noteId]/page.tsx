@@ -121,6 +121,7 @@ const NotePage = async ({
       canManage={manageable}
       initialAuthorTab={manageable && panel === "publish" ? "publish" : undefined}
       workspace={{ slug: loaded.workspace.slug, name: loaded.workspace.name }}
+      gitSync={loaded.note.gitSync}
     />
   )
 }

@@ -14,6 +14,7 @@ import { toast } from "sonner"
 import { ActionHost, type ActionHostValue } from "@/components/action-host"
 import { usePersonalAppearance } from "@/components/app-appearance"
 import { CommandPaletteButton } from "@/components/command-palette"
+import { GitSyncHost } from "@/components/git-sync-host"
 import { MoveNoteDialog, type NoteLocation } from "@/components/move-note-dialog"
 import { NewWorkspaceDialog } from "@/components/new-workspace-dialog"
 import { QuickNoteButton } from "@/components/quick-note-button"
@@ -140,6 +141,19 @@ export const AppShell = ({
   React.useEffect(() => {
     if (visitedWorkspaceId) rememberWorkspace(userId, visitedWorkspaceId)
   }, [userId, visitedWorkspaceId])
+
+  React.useEffect(() => {
+    if (typeof window === "undefined") return
+    const url = new URL(window.location.href)
+    const connected = url.searchParams.get("github_connected")
+    const githubError = url.searchParams.get("github_error")
+    if (!connected && !githubError) return
+    if (connected) toast(`Connected GitHub as ${connected}.`)
+    if (githubError) toast(githubError)
+    url.searchParams.delete("github_connected")
+    url.searchParams.delete("github_error")
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`)
+  }, [pathname])
 
   React.useEffect(() => {
     if (!mobileOpen) return
@@ -357,6 +371,13 @@ export const AppShell = ({
         </div>
       </div>
       <NewWorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
+      {activeWorkspace && tree ? (
+        <GitSyncHost
+          workspaceSlug={workspaceSlug}
+          folders={tree.folders}
+          notes={tree.notes}
+        />
+      ) : null}
       <Dialog
         open={Boolean(promptRequest)}
         onOpenChange={(open) => {

@@ -30,10 +30,13 @@ import {
   Copy01Icon,
   Edit02Icon,
   FolderMoveToIcon,
+  FolderSyncIcon,
+  GitPullRequestIcon,
   HistoryIcon,
   Layout2ColumnIcon,
   MoreHorizontalIcon,
   PaintBrush01Icon,
+  Settings01Icon,
   Share01Icon,
   Tag01Icon,
   ViewIcon
@@ -46,6 +49,8 @@ import { toast } from "sonner";
 
 import { actions } from "@/lib/actions";
 import { editorShortcut } from "@/lib/actions/shortcuts";
+import { openGitSyncUi } from "@/lib/git-sync-bridge";
+import type { NoteGitSync } from "@/lib/git-sync-types";
 import { NOTE_MD_SURFACE } from "@/lib/markdown-html";
 import { orderedListIndentKeymap } from "@/lib/markdown-ordered-lists";
 import { markdownEmojiCompletion } from "@/lib/markdown-emoji-menu";
@@ -440,7 +445,8 @@ export const NoteEditor = ({
   initialAuthorTab,
   canManage: canManageSavedNote,
   workspace,
-  availableTags = []
+  availableTags = [],
+  gitSync: initialGitSync
 }: {
   noteId: string;
   initialTitle: string;
@@ -478,6 +484,7 @@ export const NoteEditor = ({
   initialAuthorTab?: NoteAuthorTab;
   canManage: boolean;
   workspace?: { slug: string; name: string };
+  gitSync?: NoteGitSync;
 }) => {
   const sourceHost = React.useRef<HTMLDivElement>(null);
   const richHost = React.useRef<HTMLDivElement>(null);
@@ -1010,6 +1017,23 @@ export const NoteEditor = ({
       void flush();
     };
   }, [flush, noteId]);
+
+  React.useEffect(() => {
+    if (!workspace || !initialGitSync?.autoSync || initialGitSync.conflict) return;
+    let cancelled = false;
+    void import("@/lib/server/git-sync-actions").then(({ runNoteGitPull }) =>
+      runNoteGitPull(workspace.slug, noteId).then((result) => {
+        if (cancelled || result.ok) return;
+        if ("conflict" in result && result.conflict) {
+          openGitSyncUi({ type: "note-conflict", noteId });
+          toast(result.error);
+        }
+      }),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [initialGitSync?.autoSync, initialGitSync?.conflict, noteId, workspace]);
 
   React.useEffect(() => {
     if (!sourceHost.current || !richHost.current) return;
@@ -1773,6 +1797,54 @@ export const NoteEditor = ({
                   <HugeiconsIcon icon={PaintBrush01Icon} />
                   Custom CSS
                 </DropdownMenuItem>
+                {workspace && persisted ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onClick={() =>
+                        openGitSyncUi({
+                          type: initialGitSync ? "note-settings" : "note-sync",
+                          noteId
+                        })
+                      }
+                    >
+                      <HugeiconsIcon
+                        icon={initialGitSync ? Settings01Icon : FolderSyncIcon}
+                      />
+                      {initialGitSync ? "Git sync settings" : "Sync with Git"}
+                    </DropdownMenuItem>
+                    {initialGitSync && !initialGitSync.autoSync ? (
+                      <>
+                        <DropdownMenuItem
+                          onClick={() =>
+                            openGitSyncUi({ type: "note-pull", noteId })
+                          }
+                        >
+                          <HugeiconsIcon icon={GitPullRequestIcon} />
+                          Pull from GitHub
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() =>
+                            openGitSyncUi({ type: "note-push", noteId })
+                          }
+                        >
+                          <HugeiconsIcon icon={FolderSyncIcon} />
+                          Push to GitHub
+                        </DropdownMenuItem>
+                      </>
+                    ) : null}
+                    {initialGitSync?.conflict ? (
+                      <DropdownMenuItem
+                        onClick={() =>
+                          openGitSyncUi({ type: "note-conflict", noteId })
+                        }
+                      >
+                        <HugeiconsIcon icon={Settings01Icon} />
+                        Resolve Git conflict
+                      </DropdownMenuItem>
+                    ) : null}
+                  </>
+                ) : null}
                 {canManage ? (
                   <>
                     <DropdownMenuSeparator />

@@ -3,7 +3,9 @@ import type { InstanceAppearance, ThemeMode } from "@/lib/appearance"
 import type { PersonalAppearance } from "@/lib/personal-appearance"
 import type { HackmdFolder } from "@/lib/hackmd-import"
 import { defaultImageUploadMb, isImageUploadLimit } from "@/lib/image-upload-limit"
+import type { FolderGitSync, NoteGitSync } from "@/lib/git-sync-types"
 import type { ImageLocation } from "@/lib/server/image-storage"
+import type { SavedGithubOAuth } from "@/lib/server/github-config"
 import { s3LocationId, type SavedS3Config, type SavedS3Connection } from "@/lib/server/s3-config"
 
 import type {
@@ -45,9 +47,23 @@ type InstanceSettingsDoc = {
   appearance?: InstanceAppearance
   storage?: SavedS3Config
   storageArchive?: Record<string, SavedS3Connection>
+  github?: SavedGithubOAuth
   imageUploadLimitMb?: number
   /** One-shot: old owner/owner notes opened to workspace members. */
   workspaceMemberNoteAccessAt?: Date
+}
+
+export type GithubConnectionDoc = {
+  _id: ObjectId
+  userId: ObjectId
+  githubUserId: number
+  login: string
+  encryptedAccessToken: string
+  encryptedRefreshToken?: string
+  tokenExpiresAt?: Date | null
+  scopes: string[]
+  createdAt: Date
+  updatedAt: Date
 }
 
 export type SessionDoc = {
@@ -92,6 +108,7 @@ export type FolderDoc = {
   updatedAt: Date
   deletedAt: Date | null
   hackmdImportId?: ObjectId
+  gitSync?: FolderGitSync
 }
 
 export type PublicationDoc = {
@@ -135,6 +152,7 @@ export type NoteDoc = {
   publication: PublicationDoc | null
   attachmentIds?: ObjectId[]
   hackmdImportId?: ObjectId
+  gitSync?: NoteGitSync
 }
 
 export type CommentDoc = {
@@ -369,6 +387,10 @@ const ensureIndexes = async (database: Db) => {
       { createdAt: 1 },
       { expireAfterSeconds: 60 * 60 * 24 * 30 },
     ),
+    database
+      .collection("github_connections")
+      .createIndex({ userId: 1 }, { unique: true }),
+    database.collection("github_connections").createIndex({ githubUserId: 1 }),
   ])
   await migrateWorkspaceMemberNoteAccess(database)
 }
@@ -407,6 +429,26 @@ export const readInstanceAppearance = async () =>
 
 export const readInstanceStorage = async () =>
   (await (await instanceSettings()).findOne({ _id: "instance" }, { projection: { storage: 1 } }))?.storage
+
+export const readInstanceGithub = async () =>
+  (await (await instanceSettings()).findOne({ _id: "instance" }, { projection: { github: 1 } }))?.github
+
+export const writeInstanceGithub = async (github: SavedGithubOAuth, previous?: SavedGithubOAuth) => {
+  const result = await (await instanceSettings()).updateOne(
+    { _id: "instance", "github.revision": previous?.revision ?? { $exists: false } },
+    { $set: { github } },
+    { upsert: !previous },
+  )
+  return Boolean(result.matchedCount || result.upsertedCount)
+}
+
+export const removeInstanceGithub = async (previous: SavedGithubOAuth) => {
+  const result = await (await instanceSettings()).updateOne(
+    { _id: "instance", "github.revision": previous.revision },
+    { $unset: { github: "" } },
+  )
+  return Boolean(result.matchedCount)
+}
 
 export const readInstanceStorageForDestination = async (destination: string) => {
   if (!/^[a-f0-9]{64}$/.test(destination)) return undefined
@@ -525,6 +567,9 @@ export const webhooks = async () =>
 export const webhookDeliveries = async () =>
   (await getDb()).collection<WebhookDeliveryDoc>("webhook_deliveries")
 
+export const githubConnections = async () =>
+  (await getDb()).collection<GithubConnectionDoc>("github_connections")
+
 export const countUsers = async () => {
   const cache = globalForMongo.userCountCache
   if (cache && Date.now() - cache.at < 5000) return cache.count
@@ -561,6 +606,14 @@ export const toFolder = (folder: FolderDoc): FolderRecord => ({
   createdAt: folder.createdAt.toISOString(),
   updatedAt: folder.updatedAt.toISOString(),
   deletedAt: iso(folder.deletedAt),
+  gitSync: folder.gitSync
+    ? {
+        ...folder.gitSync,
+        lastSyncedAt: folder.gitSync.lastSyncedAt ?? null,
+        lastCommitSha: folder.gitSync.lastCommitSha ?? null,
+        lastError: folder.gitSync.lastError ?? null,
+      }
+    : undefined,
 })
 
 export const publicationPreferences = (publication: PublicationDoc | null) => ({
@@ -603,6 +656,15 @@ export function toNote(note: NoteDoc, withContent: boolean): StoredNoteRecord | 
     ...publicationPreferences(note.publication),
     publishedAt: iso(note.publication?.publishedAt ?? null),
     customCss: note.customCss ?? "",
+    gitSync: note.gitSync
+      ? {
+          ...note.gitSync,
+          remoteSha: note.gitSync.remoteSha ?? null,
+          lastSyncedAt: note.gitSync.lastSyncedAt ?? null,
+          lastError: note.gitSync.lastError ?? null,
+          conflict: note.gitSync.conflict ?? null,
+        }
+      : undefined,
   }
   if (!withContent) return record
   return { ...record, content: note.content, autoTitle: note.autoTitle === true }
