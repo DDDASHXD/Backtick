@@ -4,6 +4,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
+import { BacktickWordmark } from "@/components/backtick-wordmark"
 import { CommentThread } from "@/components/comment-thread"
 import { CommandPaletteButton } from "@/components/command-palette"
 import { NoteEditor } from "@/components/note-editor"
@@ -130,7 +131,7 @@ const SharePage = async ({
           {shared.workspaceNotePath
             ? "Workspace"
             : shared.viewer
-              ? "Backtick"
+              ? <BacktickWordmark />
               : "Sign in"}
         </Link>
       </ReaderChrome>

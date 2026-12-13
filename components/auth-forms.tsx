@@ -4,6 +4,7 @@ import Link from "next/link"
 import * as React from "react"
 
 import { acceptInvite, claimInvite, register, setupAdmin, signIn } from "@/lib/server/mutations"
+import { BacktickWordmark } from "@/components/backtick-wordmark"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -18,7 +19,7 @@ const Frame = ({
   <main className="flex min-h-svh items-center justify-center bg-background px-4 py-10">
     <div className="grid w-full max-w-sm gap-5 rounded-2xl border bg-card p-6">
       <div>
-        <p className="text-sm font-semibold">Backtick</p>
+        <BacktickWordmark />
         <h1 className="mt-3 text-xl font-semibold tracking-tight">{title}</h1>
       </div>
       {children}

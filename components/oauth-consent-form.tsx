@@ -1,3 +1,4 @@
+import { BacktickWordmark } from "@/components/backtick-wordmark"
 import { Button } from "@/components/ui/button"
 import { approveOAuthConsent } from "@/lib/server/oauth-actions"
 import { scopeLabels, type McpScope } from "@/lib/mcp/scopes"
@@ -40,7 +41,7 @@ export const OAuthConsentForm = ({
     <main className="flex min-h-svh items-center justify-center bg-background px-4 py-10">
       <div className="grid w-full max-w-md gap-5 rounded-2xl border bg-card p-6">
         <div>
-          <p className="text-sm font-semibold">Backtick</p>
+          <BacktickWordmark />
           <h1 className="mt-3 text-xl font-semibold tracking-tight">
             Connect an AI client
           </h1>

@@ -12,6 +12,7 @@ import {
 import {
   decryptSecret,
   encryptSecret,
+  githubSettingsView,
   resolveGithubOAuth,
 } from "@/lib/server/github-config"
 import { resolvePublicOriginFromHeaders } from "@/lib/public-origin"
@@ -39,10 +40,8 @@ const decodeState = (value: string | undefined) => {
   }
 }
 
-export const githubOAuthConfigured = async () => {
-  const credentials = resolveGithubOAuth(await readInstanceGithub())
-  return Boolean(credentials)
-}
+export const githubOAuthConfigured = async () =>
+  githubSettingsView(await readInstanceGithub()).configured
 
 export const githubCallbackUrl = async () => {
   const origin = (await resolvePublicOriginFromHeaders()) || appUrl()

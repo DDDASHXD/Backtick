@@ -8,6 +8,7 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = {
+  icons: { icon: "/backtick.svg", apple: "/apple-touch-icon.png" },
   title: { default: "Backtick", template: "%s · Backtick" },
   description: "Self-hosted markdown workspaces.",
 }

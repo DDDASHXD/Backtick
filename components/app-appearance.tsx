@@ -25,6 +25,7 @@ import {
   type PersonalAppearance,
 } from "@/lib/personal-appearance"
 
+const subscribeOnce = () => () => {}
 const endpoint = "/api/account/appearance"
 const syncInterval = 30_000
 
@@ -55,6 +56,12 @@ export const AppAppearance = ({
   brandColor: string | null
   children: React.ReactNode
 }) => {
+  // Only the initial HTML needs a script. Client navigations use the layout effects.
+  const initialHtml = React.useSyncExternalStore(
+    subscribeOnce,
+    () => false,
+    () => true
+  )
   const [bootScript] = React.useState(() =>
     getAppearanceBootScript({
       userId,
@@ -262,11 +269,9 @@ export const AppAppearance = ({
     <AppearanceContext.Provider
       value={{ preferences: snapshot.preferences, defaultMode, save }}
     >
-      {/* Set appearance before the signed-in shell is painted, including portaled controls. */}
-      <script
-        dangerouslySetInnerHTML={{ __html: bootScript }}
-        suppressHydrationWarning
-      />
+      {initialHtml && (
+        <script dangerouslySetInnerHTML={{ __html: bootScript }} />
+      )}
       {children}
     </AppearanceContext.Provider>
   )
