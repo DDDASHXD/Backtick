@@ -16,7 +16,7 @@ import {
 } from "@/lib/server/github-config"
 import { resolvePublicOriginFromHeaders } from "@/lib/public-origin"
 
-const STATE_COOKIE = "whackmd_github_oauth"
+const STATE_COOKIE = "backtick_github_oauth"
 const SCOPES = ["repo", "read:user"]
 
 type OAuthState = {
@@ -124,7 +124,7 @@ export const finishGithubOAuth = async (input: {
     headers: {
       Accept: "application/vnd.github+json",
       Authorization: `Bearer ${tokenBody.access_token}`,
-      "User-Agent": "whackmd",
+      "User-Agent": "backtick",
       "X-GitHub-Api-Version": "2022-11-28",
     },
   })

@@ -45,7 +45,7 @@ const textPreviews = {
 export const PersonalAppearanceSettings = () => (
   <SettingsPage
     title="Appearance"
-    description="Choose how WhackMD looks on your devices. These settings follow your account."
+    description="Choose how Backtick looks on your devices. These settings follow your account."
   >
     <AccountPreferenceForm defaults={interfaceDefaults}>
       {({ value, defaultMode, pending, change }) => (

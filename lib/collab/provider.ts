@@ -36,7 +36,7 @@ export const fetchCollabToken = async (noteId: string, shareSlug?: string | null
     method: "POST",
     headers: {
       "content-type": "application/json",
-      ...(shareSlug ? { "x-whackmd-share": shareSlug } : {}),
+      ...(shareSlug ? { "x-backtick-share": shareSlug } : {}),
     },
     body: JSON.stringify({ shareSlug: shareSlug ?? null }),
   })

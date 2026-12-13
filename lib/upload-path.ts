@@ -35,7 +35,7 @@ export const uploadIdFromPath = (
       return url.pathname.match(uploadPath)?.[1]?.toLowerCase()
     }
   } catch {
-    // An invalid URL isn't a WhackMD upload.
+    // An invalid URL isn't a Backtick upload.
   }
 }
 

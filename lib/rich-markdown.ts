@@ -37,14 +37,17 @@ import {
 import { findInlineMarkupRanges } from "@/lib/markdown-inline"
 import { parseTimeBlockquote } from "@/lib/markdown-time"
 import {
+  findPairedBlockHtmlRanges,
   findPairedInlineHtmlRanges,
   NOTE_MD_SURFACE,
   sanitizeHtmlFragment,
+  splitHtmlMarkdownContainer,
 } from "@/lib/markdown-html"
 import {
   findTocHeadingRanges,
   findTocMarkerRanges,
 } from "@/lib/markdown-toc"
+import { renderMarkdownHtml } from "@/lib/render-markdown-html"
 import { withReaderAssetQuery } from "@/lib/reader-assets"
 import richMarkdoc from "@/lib/vendor/codemirror-rich-markdoc/index"
 import { touchesSelection } from "@/lib/vendor/codemirror-rich-markdoc/render-block"
@@ -216,23 +219,44 @@ class HtmlWidget extends WidgetType {
   constructor(
     private readonly html: string,
     private readonly block: boolean,
+    private readonly options: AssetOptions = {},
+    private readonly markdownContainer = false,
   ) {
     super()
   }
 
   eq(other: HtmlWidget) {
-    return this.html === other.html && this.block === other.block
+    return (
+      this.html === other.html &&
+      this.block === other.block &&
+      this.markdownContainer === other.markdownContainer &&
+      this.options.assetQuery === other.options.assetQuery &&
+      this.options.uploadOrigin === other.options.uploadOrigin
+    )
   }
 
   toDOM(view: EditorView) {
     const document = view.dom.ownerDocument
-    const safe = sanitizeHtmlFragment(this.html)
     const wrap = document.createElement(this.block ? "div" : "span")
     wrap.className = this.block
       ? `cm-markdoc-html ${NOTE_MD_SURFACE}`
       : "cm-markdoc-html-inline"
+
+    let safe = ""
+    if (this.markdownContainer) {
+      const parts = splitHtmlMarkdownContainer(this.html)
+      if (parts) {
+        const inner = renderMarkdownHtml(parts.inner, this.options)
+        safe = sanitizeHtmlFragment(`${parts.open}${inner}${parts.close}`)
+      }
+    }
+    if (!safe) safe = sanitizeHtmlFragment(this.html)
+
     if (safe) wrap.innerHTML = safe
-    else wrap.textContent = this.html
+    else if (/^<\/[A-Za-z][\w:-]*\s*>\s*$/.test(this.html.trim())) {
+      // Orphan closing tags sanitize to empty — do not show them as text.
+      wrap.style.display = "none"
+    } else wrap.textContent = this.html
     return wrap
   }
 
@@ -562,6 +586,7 @@ const inlineWidgets = (options: AssetOptions) =>
                 widget: new HtmlWidget(
                   state.sliceDoc(range.from, range.to),
                   false,
+                  options,
                 ),
               }).range(range.from, range.to),
             )
@@ -651,6 +676,35 @@ const replaceHackmdBlocks = (state: EditorState, options: AssetOptions) => {
     )
   }
 
+  // CommonMark ends type-6 HTML blocks at blank lines, so containers that
+  // wrap Markdown become open-tag / close-tag HTMLBlocks. Pair those first.
+  const htmlBlocks: { from: number; to: number; text: string }[] = []
+  syntaxTree(state).iterate({
+    enter(node) {
+      if (node.name !== "HTMLBlock") return
+      htmlBlocks.push({
+        from: node.from,
+        to: node.to,
+        text: state.sliceDoc(node.from, node.to),
+      })
+    },
+  })
+
+  for (const range of findPairedBlockHtmlRanges(htmlBlocks)) {
+    if (!take(range.from, range.to)) continue
+    decorations.push(
+      Decoration.replace({
+        widget: new HtmlWidget(
+          state.sliceDoc(range.from, range.to),
+          true,
+          options,
+          true,
+        ),
+        block: true,
+      }).range(range.from, range.to),
+    )
+  }
+
   // Use the same Blockquote ranges as render-block so carets map cleanly and
   // we do not fight Markdoc's generic quote widgets.
   syntaxTree(state).iterate({
@@ -664,7 +718,7 @@ const replaceHackmdBlocks = (state: EditorState, options: AssetOptions) => {
         occupied.push({ from, to })
         decorations.push(
           Decoration.replace({
-            widget: new HtmlWidget(state.sliceDoc(from, to), true),
+            widget: new HtmlWidget(state.sliceDoc(from, to), true, options),
             block: true,
           }).range(from, to),
         )

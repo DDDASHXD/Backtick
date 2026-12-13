@@ -2,15 +2,18 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 
 import {
+  findPairedBlockHtmlRanges,
   findPairedInlineHtmlRanges,
   NOTE_MD_SURFACE,
   sanitizeHtmlFragment,
+  splitHtmlMarkdownContainer,
 } from "../lib/markdown-html"
 import {
   normalizeCustomCss,
   scopeNoteCss,
   scrubCustomCss,
 } from "../lib/note-custom-css"
+import { renderMarkdownHtml } from "../lib/render-markdown-html"
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language"
 import { EditorState } from "@codemirror/state"
 import { EditorView } from "@codemirror/view"
@@ -74,11 +77,95 @@ test("rich markdown StateField replaces HTMLBlock when selection is away", () =>
   ])
 })
 
+test("paired HTML containers wrap Markdown for column layouts", () => {
+  const md = [
+    "## Main point",
+    "",
+    '<div class="three-column-layout">',
+    "",
+    "### A New Era for the Medical Field",
+    "",
+    "With the rapid development of AI.",
+    "",
+    "</div>",
+    "",
+    "After",
+  ].join("\n")
+
+  const blocks: { from: number; to: number; text: string }[] = []
+  const state = EditorState.create({
+    doc: md,
+    selection: { anchor: md.length },
+    extensions: richMarkdown({}),
+  })
+  ensureSyntaxTree(state, state.doc.length, 5000)
+  syntaxTree(state).iterate({
+    enter(node) {
+      if (node.name !== "HTMLBlock") return
+      blocks.push({
+        from: node.from,
+        to: node.to,
+        text: state.sliceDoc(node.from, node.to),
+      })
+    },
+  })
+  assert.equal(blocks.length, 2)
+  const paired = findPairedBlockHtmlRanges(blocks)
+  assert.equal(paired.length, 1)
+  assert.equal(paired[0]?.from, blocks[0]?.from)
+  assert.equal(paired[0]?.to, blocks[1]?.to)
+
+  const shell = splitHtmlMarkdownContainer(
+    state.sliceDoc(paired[0]!.from, paired[0]!.to),
+  )
+  assert.ok(shell)
+  assert.match(shell!.open, /three-column-layout/)
+  assert.match(shell!.inner, /### A New Era/)
+  assert.match(shell!.close, /<\/div>/)
+
+  const html = renderMarkdownHtml(shell!.inner)
+  assert.match(html, /<h3[^>]*>A New Era for the Medical Field<\/h3>/)
+  assert.match(html, /rapid development of AI/)
+
+  const widgets: string[] = []
+  for (const set of state.facet(EditorView.decorations)) {
+    if (typeof set === "function") continue
+    set.between(0, state.doc.length, (from, to, value) => {
+      if (value.spec.widget?.constructor?.name === "HtmlWidget")
+        widgets.push(state.sliceDoc(from, to))
+    })
+  }
+  assert.equal(widgets.length, 1)
+  assert.match(widgets[0]!, /three-column-layout/)
+  assert.match(widgets[0]!, /### A New Era/)
+  assert.match(widgets[0]!, /<\/div>/)
+  // Closing tag must not be a standalone widget (that rendered as literal text).
+  assert.equal(
+    widgets.some((widget) => /^<\/div>\s*$/.test(widget.trim())),
+    false,
+  )
+})
+
 test("scopeNoteCss prefixes selectors under the note surface", () => {
   const scoped = scopeNoteCss("kbd { border-radius: 4px; }\nh4 { color: tomato; }")
   assert.match(scoped, new RegExp(`\\.${NOTE_MD_SURFACE} kbd`))
   assert.match(scoped, new RegExp(`\\.${NOTE_MD_SURFACE} h4`))
   assert.doesNotMatch(scoped, /(?<!note-md-surface )^kbd/m)
+})
+
+test("scopeNoteCss maps HackMD .markdown-body onto the note surface", () => {
+  const scoped = scopeNoteCss(
+    `.markdown-body, .ui-infobar {\n  max-width: unset !important;\n}\n.three-column-layout {\n  column-count: 3;\n}`,
+  )
+  assert.match(
+    scoped,
+    new RegExp(
+      `\\.${NOTE_MD_SURFACE}, \\.${NOTE_MD_SURFACE} \\.cm-content, \\.${NOTE_MD_SURFACE}, \\.${NOTE_MD_SURFACE} \\.cm-content`,
+    ),
+  )
+  assert.match(scoped, /max-width:\s*unset\s*!important/)
+  assert.match(scoped, new RegExp(`\\.${NOTE_MD_SURFACE} \\.three-column-layout`))
+  assert.doesNotMatch(scoped, /\.markdown-body\s*\{/)
 })
 
 test("scopeNoteCss scopes inside @media and removes @import", () => {

@@ -257,9 +257,9 @@ test("rich images keep note/share context out of the stored URL", () => {
   const path = "/api/uploads/aaaaaaaaaaaaaaaaaaaaaaaa"
   assert.deepEqual(
     richImageAttributes(
-      { src: `https://whackmd.test${path}`, alt: "Test" },
+      { src: `https://backtick.test${path}`, alt: "Test" },
       {
-        uploadOrigin: "https://whackmd.test",
+        uploadOrigin: "https://backtick.test",
         assetQuery: "share=test",
       },
     ),

@@ -1,6 +1,6 @@
 # Action library
 
-WhackMD has one registry of commands. The command palette, the editor toolbar, menus, and the keyboard listener all call those same functions. An action does not own note text. `run` receives the current `ActionContext` and calls a server action, the editor bridge, or a UI helper.
+Backtick has one registry of commands. The command palette, the editor toolbar, menus, and the keyboard listener all call those same functions. An action does not own note text. `run` receives the current `ActionContext` and calls a server action, the editor bridge, or a UI helper.
 
 ## Shape
 

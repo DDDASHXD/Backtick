@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-const refreshEvent = "whackmd:notifications-changed"
+const refreshEvent = "backtick:notifications-changed"
 
 export const refreshNotificationCount = () =>
   window.dispatchEvent(new Event(refreshEvent))

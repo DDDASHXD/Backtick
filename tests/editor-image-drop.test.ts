@@ -25,8 +25,8 @@ test("drop positions follow edits and a multi-image drop is one undo step", () =
   }).state
   assert.equal(state.field(imageDropPositions).get(drop), 12)
 
-  const first = "https://whackmd.test/api/uploads/aaaaaaaaaaaaaaaaaaaaaaaa"
-  const second = "https://whackmd.test/api/uploads/bbbbbbbbbbbbbbbbbbbbbbbb"
+  const first = "https://backtick.test/api/uploads/aaaaaaaaaaaaaaaaaaaaaaaa"
+  const second = "https://backtick.test/api/uploads/bbbbbbbbbbbbbbbbbbbbbbbb"
   state = state.update(finishImageDrop(state, drop, [first, second])).state
   assert.equal(
     state.doc.toString(),

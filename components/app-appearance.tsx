@@ -217,7 +217,7 @@ export const AppAppearance = ({
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",
-          "X-WhackMD-Account": userId,
+          "X-Backtick-Account": userId,
         },
         body: JSON.stringify(patch),
       })

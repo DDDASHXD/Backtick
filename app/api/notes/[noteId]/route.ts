@@ -58,7 +58,7 @@ export const PATCH = async (
   } catch {
     return NextResponse.json({ error: "Invalid JSON." }, { status: 400 })
   }
-  const result = await patchNoteFor(user, noteId, body, request.headers.get("x-whackmd-share"))
+  const result = await patchNoteFor(user, noteId, body, request.headers.get("x-backtick-share"))
   if (!result.ok) {
     return NextResponse.json(
       { error: result.error, revision: result.revision },

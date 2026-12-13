@@ -3,7 +3,7 @@ import { isTextGitPath } from "@/lib/git-sync-types"
 const API = "https://api.github.com"
 const HEADERS = {
   Accept: "application/vnd.github+json",
-  "User-Agent": "whackmd",
+  "User-Agent": "backtick",
   "X-GitHub-Api-Version": "2022-11-28",
 } as const
 

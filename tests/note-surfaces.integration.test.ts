@@ -149,7 +149,7 @@ const route = (address: string) => resolvePublic(address.split("/"))
 
 const scratchMongoUri = (databaseName: string) => {
   const credentials = new URL(
-    process.env.WHACKMD_TEST_MONGO_URI ??
+    process.env.BACKTICK_TEST_MONGO_URI ??
       "mongodb://whackmd:whackmd@127.0.0.1:27017",
   )
   assert.equal(
@@ -177,7 +177,7 @@ test(
   "Mongo-backed publication and sharing contexts",
   { timeout: 20_000 },
   async (t) => {
-    const databaseName = `whackmd_test_${randomUUID().replaceAll("-", "")}`
+    const databaseName = `backtick_test_${randomUUID().replaceAll("-", "")}`
     const previousUri = process.env.MONGODB_URI
     process.env.MONGODB_URI = scratchMongoUri(databaseName)
     const client = getClient()
@@ -237,7 +237,7 @@ test(
       const save = async (body: object, person?: UserDoc, expectedAccount = userId) => {
         const req = request(path, person, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json", "X-WhackMD-Account": expectedAccount },
+          headers: { "Content-Type": "application/json", "X-Backtick-Account": expectedAccount },
           body: JSON.stringify(body),
         })
         const res = await requestScope(req, () => patchAppearance(req))
@@ -331,7 +331,7 @@ test(
       const save = async (content: string, revision: number, person?: UserDoc, share = slug) => {
         const req = request(`/api/notes/${noteId}`, person, {
           method: "PATCH",
-          headers: { "content-type": "application/json", "x-whackmd-share": share },
+          headers: { "content-type": "application/json", "x-backtick-share": share },
           body: JSON.stringify({ content, revision }),
         })
         return requestScope(req, () => PATCH(req, context))
@@ -806,13 +806,13 @@ test(
     )
 
     await t.test("S3 images retain note, identity, and admin permissions", async (t) => {
-      const directory = await mkdtemp(join(tmpdir(), "whackmd-integration-images-"))
+      const directory = await mkdtemp(join(tmpdir(), "backtick-integration-images-"))
       const envNames = ["APP_URL", "UPLOAD_DIR", "S3_SETTINGS_KEY", "S3_TRUSTED_ENDPOINT",
         "S3_ENABLED", "S3_BUCKET", "S3_REGION", "S3_ENDPOINT", "S3_FORCE_PATH_STYLE",
         "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "S3_SESSION_TOKEN"]
       const original = new Map(envNames.map((name) => [name, process.env[name]]))
       for (const name of envNames) delete process.env[name]
-      const origin = "https://whackmd.example.test"
+      const origin = "https://backtick.example.test"
       process.env.APP_URL = origin
       process.env.UPLOAD_DIR = directory
       process.env.S3_SETTINGS_KEY = "isolated-integration-test-key"
@@ -934,21 +934,21 @@ test(
         }
       })
 
-      const bucket = process.env.WHACKMD_TEST_S3_BUCKET
+      const bucket = process.env.BACKTICK_TEST_S3_BUCKET
       if (!bucket) {
-        t.diagnostic("Set WHACKMD_TEST_S3_BUCKET to also exercise a live S3-compatible service.")
+        t.diagnostic("Set BACKTICK_TEST_S3_BUCKET to also exercise a live S3-compatible service.")
         return
       }
       const form = new FormData()
-      const endpoint = process.env.WHACKMD_TEST_S3_ENDPOINT ?? ""
+      const endpoint = process.env.BACKTICK_TEST_S3_ENDPOINT ?? ""
       if (endpoint) process.env.S3_TRUSTED_ENDPOINT = endpoint
       for (const [name, value] of Object.entries({
-        bucket, endpoint, region: process.env.WHACKMD_TEST_S3_REGION ?? "us-east-1",
-        accessKeyId: process.env.WHACKMD_TEST_S3_ACCESS_KEY_ID ?? "",
-        secretAccessKey: process.env.WHACKMD_TEST_S3_SECRET_ACCESS_KEY ?? "",
-        sessionToken: process.env.WHACKMD_TEST_S3_SESSION_TOKEN ?? "",
+        bucket, endpoint, region: process.env.BACKTICK_TEST_S3_REGION ?? "us-east-1",
+        accessKeyId: process.env.BACKTICK_TEST_S3_ACCESS_KEY_ID ?? "",
+        secretAccessKey: process.env.BACKTICK_TEST_S3_SECRET_ACCESS_KEY ?? "",
+        sessionToken: process.env.BACKTICK_TEST_S3_SESSION_TOKEN ?? "",
       })) form.set(name, value)
-      if (process.env.WHACKMD_TEST_S3_PATH_STYLE === "true") form.set("pathStyle", "on")
+      if (process.env.BACKTICK_TEST_S3_PATH_STYLE === "true") form.set("pathStyle", "on")
       assert.deepEqual(await configure(instanceAdmin, "test", form), { ok: true })
       assert.equal(await readInstanceStorage(), undefined)
       assert.deepEqual(await configure(instanceAdmin, "save", form), { ok: true })
@@ -1039,7 +1039,7 @@ test(
         assert.equal((await identity(avatarUrl, outsider)).status, 404)
         assert.equal((await identity(avatarUrl)).status, 404)
 
-        process.env.S3_BUCKET = `different-whackmd-${randomUUID()}`
+        process.env.S3_BUCKET = `different-backtick-${randomUUID()}`
         assert.equal((await selectImageWriteConfig())?.bucket, process.env.S3_BUCKET)
         assert.equal((await identity(avatarUrl, manager)).status, 200)
         assert.equal((await configure(instanceAdmin, "disable")).ok, false)

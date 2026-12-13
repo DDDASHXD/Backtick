@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "WhackMD",
-  "short_name": "WhackMD",
+  "name": "Backtick",
+  "short_name": "Backtick",
   "description": "Self-hosted markdown workspaces.",
   "start_url": "/",
   "scope": "/",

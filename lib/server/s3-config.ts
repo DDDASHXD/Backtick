@@ -138,7 +138,7 @@ export const readEnvironmentS3 = (env: Environment = process.env) => {
 
 const settingsKey = (env: Environment) => {
   const secret = env.S3_SETTINGS_KEY || env.SESSION_SECRET
-  if (!secret || secret === "whackmd-dev-session-secret") {
+  if (!secret || ["backtick-dev-session-secret", "whackmd-dev-session-secret"].includes(secret)) {
     return fail(
       "Set S3_SETTINGS_KEY or a private SESSION_SECRET to save S3 credentials.",
     )

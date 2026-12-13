@@ -10,7 +10,7 @@ test("line hashes round-trip for copy-link URLs", () => {
   assert.equal(lineFromHash("#heading"), null)
   assert.equal(lineFromHash("#L0"), null)
   assert.equal(
-    noteLineUrl(7, "https://whackmd.example/w/team/note/abc?view=edit"),
-    "https://whackmd.example/w/team/note/abc?view=edit#L7"
+    noteLineUrl(7, "https://backtick.example/w/team/note/abc?view=edit"),
+    "https://backtick.example/w/team/note/abc?view=edit#L7"
   )
 })

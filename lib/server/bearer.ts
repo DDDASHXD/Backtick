@@ -6,13 +6,13 @@ import {
   publicProtectedResourceMetadataUrl,
 } from "@/lib/mcp/resource"
 import { NOTES_READ, type McpScope } from "@/lib/mcp/scopes"
-import { verifyApiToken, type BearerAuth } from "@/lib/server/api-tokens"
+import { isApiToken, verifyApiToken, type BearerAuth } from "@/lib/server/api-tokens"
 import { verifyOAuthAccessToken } from "@/lib/server/oauth"
 
 export const resolveBearerAuth = async (token: string | undefined): Promise<BearerAuth | null> => {
   if (!token?.trim()) return null
   const value = token.trim()
-  if (value.startsWith("wmd_")) return verifyApiToken(value)
+  if (isApiToken(value)) return verifyApiToken(value)
   return verifyOAuthAccessToken(value)
 }
 

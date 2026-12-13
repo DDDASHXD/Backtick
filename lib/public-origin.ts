@@ -9,7 +9,7 @@ const isLocalHost = (host: string) => {
   return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "0.0.0.0"
 }
 
-/** Origins WhackMD is configured to serve publicly. */
+/** Origins Backtick is configured to serve publicly. */
 export const configuredOrigins = () => {
   const values = [process.env.APP_URL, process.env.COOLIFY_URL, process.env.COOLIFY_FQDN]
     .filter((value): value is string => Boolean(value?.trim()))
@@ -54,7 +54,7 @@ export const resolvePublicOrigin = (request?: Request | null) => {
   if (configured[0]) return configured[0]
   if (process.env.NODE_ENV === "production") {
     throw new Error(
-      "Set APP_URL to your public HTTPS origin (for example https://whackmd.example.com).",
+      "Set APP_URL to your public HTTPS origin (for example https://backtick.example.com).",
     )
   }
   return "http://localhost:3000"

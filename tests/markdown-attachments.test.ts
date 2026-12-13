@@ -51,21 +51,21 @@ test("attachment checks follow Markdown entity decoding", () => {
   assert.deepEqual(markdownAttachmentIds(source), new Set([id("b")]))
 })
 
-test("absolute upload URLs must match the configured WhackMD origin", () => {
-  const origin = "https://whackmd.example.test"
+test("absolute upload URLs must match the configured Backtick origin", () => {
+  const origin = "https://backtick.example.test"
   const good = `${origin}${upload("a")}`
   const source = [
     `![absolute](${good})`,
     `![legacy](${upload("b")})`,
     `![reference][local]\n\n[local]: ${origin}${upload("c")}`,
-    `![external](https://whackmd.example.test.attacker.test${upload("d")})`,
+    `![external](https://backtick.example.test.attacker.test${upload("d")})`,
   ].join("\n\n")
   assert.deepEqual(markdownAttachmentIds(source, origin), new Set([id("a"), id("b"), id("c")]))
   for (const value of [
-    `http://whackmd.example.test${upload("a")}`,
-    `https://whackmd.example.test:3000${upload("a")}`,
-    `//whackmd.example.test${upload("a")}`,
-    `https://user@whackmd.example.test${upload("a")}`,
+    `http://backtick.example.test${upload("a")}`,
+    `https://backtick.example.test:3000${upload("a")}`,
+    `//backtick.example.test${upload("a")}`,
+    `https://user@backtick.example.test${upload("a")}`,
     `${good}?share=private`,
     `${good}#ref`,
   ]) assert.equal(uploadIdFromPath(value, origin), undefined)

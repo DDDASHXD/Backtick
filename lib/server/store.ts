@@ -559,7 +559,7 @@ const createInvitation = async ({
       title: workspace ? "Workspace invitation" : "Account invitation",
       body: workspace
         ? `${name} invited you to join ${workspace.name} as ${role === "admin" ? "an admin" : "a member"}.`
-        : `${name} invited you to accept the ${role} role on whackmd.`,
+        : `${name} invited you to accept the ${role} role on Backtick.`,
       event: { type: "invitation", inviteId: invite._id },
     }, `invite:${invite._id}`)
   } else {

@@ -23,6 +23,22 @@ const isKeyframesStep = (selector: string) => {
   )
 }
 
+/** HackMD content wrappers → this app's note surface (+ rich editor width). */
+const hackmdSurfaceAliases = new Set([".markdown-body", ".ui-infobar"])
+
+const rewriteHackmdSurfaceSelector = (selector: string, scope: string) => {
+  for (const alias of hackmdSurfaceAliases) {
+    if (selector === alias) {
+      // Rich preview width lives on .cm-content; book/preview use the surface.
+      return `${scope}, ${scope} .cm-content`
+    }
+    if (selector.startsWith(`${alias} `) || selector.startsWith(`${alias}.`)) {
+      return scope + selector.slice(alias.length)
+    }
+  }
+  return null
+}
+
 const scopeSelectorList = (selectors: string, scope: string) =>
   selectors
     .split(",")
@@ -33,6 +49,8 @@ const scopeSelectorList = (selectors: string, scope: string) =>
       if (selector.includes(scope)) return selector
       if (selector === ":root" || selector === "html" || selector === "body")
         return scope
+      const hackmd = rewriteHackmdSurfaceSelector(selector, scope)
+      if (hackmd) return hackmd
       return `${scope} ${selector}`
     })
     .join(", ")

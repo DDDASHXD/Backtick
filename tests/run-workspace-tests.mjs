@@ -28,7 +28,7 @@ const files = readdirSync(new URL("./", import.meta.url))
   .sort()
 
 const output = realpathSync(
-  mkdtempSync(join(tmpdir(), "whackmd-workspace-tests-")),
+  mkdtempSync(join(tmpdir(), "backtick-workspace-tests-")),
 )
 const run = (args) => {
   const result = spawnSync(process.execPath, args, {

@@ -44,7 +44,7 @@ export const POST = async (
   }
   const requested =
     (typeof body.shareSlug === "string" ? body.shareSlug : null) ||
-    request.headers.get("x-whackmd-share")
+    request.headers.get("x-backtick-share")
   const shareSlug = isCurrentShare(note, requested) ? requested : null
 
   const canWrite = shareSlug

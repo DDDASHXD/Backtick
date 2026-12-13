@@ -1,11 +1,11 @@
 import type { CollabServerHandles } from "@/lib/collab/server"
 
 const globalForCollab = globalThis as unknown as {
-  whackmdCollab?: CollabServerHandles
+  backtickCollab?: CollabServerHandles
 }
 
 export const setCollabRuntime = (handles: CollabServerHandles) => {
-  globalForCollab.whackmdCollab = handles
+  globalForCollab.backtickCollab = handles
 }
 
-export const getCollabRuntime = () => globalForCollab.whackmdCollab ?? null
+export const getCollabRuntime = () => globalForCollab.backtickCollab ?? null

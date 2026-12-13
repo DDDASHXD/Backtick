@@ -8,7 +8,7 @@ import {
   type WorkspaceNotePreferences,
 } from "@/lib/workspace-notes"
 
-const preferenceEvent = "whackmd:workspace-note-preferences"
+const preferenceEvent = "backtick:workspace-note-preferences"
 const inMemory = new Map<string, string>()
 
 const readPreferences = (key: string) => {
@@ -54,7 +54,7 @@ const subscribe = (onChange: () => void) => {
 }
 
 export const useWorkspaceNotePreferences = (userId: string) => {
-  const key = `whackmd:workspace-note-preferences:v1:${userId}`
+  const key = `backtick:workspace-note-preferences:v1:${userId}`
   const raw = React.useSyncExternalStore(
     subscribe,
     () => readPreferences(key),

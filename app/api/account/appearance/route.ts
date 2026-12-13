@@ -25,7 +25,7 @@ export const PATCH = async (request: Request) => {
   if (!user) return reply({ error: "Sign in first." }, 401)
 
   const userId = user._id.toString()
-  if (request.headers.get("X-WhackMD-Account") !== userId)
+  if (request.headers.get("X-Backtick-Account") !== userId)
     return reply(
       { error: "Your session has changed. Reload the page and try again." },
       409

@@ -195,7 +195,7 @@ test("the configured limit applies to both the file and streamed multipart paylo
     const bytes = new Uint8Array(size)
     bytes.set(png)
     form.set("file", new File([bytes], "cover.png", { type: "image/png" }))
-    return new Request("https://whackmd.test/api/uploads", { method: "POST", body: form })
+    return new Request("https://backtick.test/api/uploads", { method: "POST", body: form })
   }
   const valid = await readImageForm(formFor(2 * bytesPerMb), 2)
   assert.equal((await parseImage(valid.form?.get("file"), 2)).image?.bytes.length, 2 * bytesPerMb)
@@ -209,7 +209,7 @@ test("the configured limit applies to both the file and streamed multipart paylo
 })
 
 test("failed object writes never publish metadata, and rejected commits clean up bytes", async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), "whackmd-uploads-"))
+  const directory = await mkdtemp(join(tmpdir(), "backtick-uploads-"))
   t.after(() => rm(directory, { recursive: true, force: true }))
   const before = process.env.UPLOAD_DIR
   process.env.UPLOAD_DIR = directory

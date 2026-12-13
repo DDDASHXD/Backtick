@@ -152,16 +152,23 @@ const VOID_OR_SELF_CLOSING = new Set([
 ])
 
 const openTagName = (text: string) => {
-  const match = /^<([A-Za-z][\w:-]*)(?:\s[^>]*)?\/?\s*>$/.exec(text)
+  const match = /^<([A-Za-z][\w:-]*)(?:\s[^>]*)?\/?\s*>$/.exec(text.trim())
   return match ? match[1].toLowerCase() : null
 }
 
 const isSelfClosingTag = (text: string, name: string) =>
-  /\/\s*>$/.test(text) || VOID_OR_SELF_CLOSING.has(name)
+  /\/\s*>$/.test(text.trim()) || VOID_OR_SELF_CLOSING.has(name)
 
 const closeTagName = (text: string) => {
-  const match = /^<\/([A-Za-z][\w:-]*)\s*>$/.exec(text)
+  const match = /^<\/([A-Za-z][\w:-]*)\s*>$/.exec(text.trim())
   return match ? match[1].toLowerCase() : null
+}
+
+/** True when a single HTML block already contains its matching close tag. */
+const blockContainsClose = (text: string, name: string) => {
+  const openEnd = text.indexOf(">")
+  if (openEnd === -1) return false
+  return new RegExp(`</${name}\\s*>`, "i").test(text.slice(openEnd + 1))
 }
 
 /**
@@ -208,4 +215,74 @@ export const findPairedInlineHtmlRanges = (
   }
 
   return ranges
+}
+
+/**
+ * Pair HTMLBlock open/close tags that wrap Markdown between them.
+ * CommonMark ends type-6 HTML blocks at blank lines, so
+ * `<div class="x">\\n\\n### Hi\\n\\n</div>` becomes three blocks;
+ * this joins the open/close around the Markdown for one widget.
+ */
+export const findPairedBlockHtmlRanges = (
+  blocks: readonly { from: number; to: number; text: string }[],
+): { from: number; to: number }[] => {
+  const ranges: { from: number; to: number }[] = []
+  const used = new Set<number>()
+
+  for (let i = 0; i < blocks.length; i++) {
+    if (used.has(i)) continue
+    const open = blocks[i]!
+    const trimmed = open.text.trim()
+    if (/^<!--/.test(trimmed) || /^<!\[/.test(trimmed)) continue
+    const name = openTagName(trimmed)
+    if (!name || isSelfClosingTag(trimmed, name)) continue
+    if (blockContainsClose(trimmed, name)) continue
+
+    let depth = 1
+    for (let j = i + 1; j < blocks.length; j++) {
+      if (used.has(j)) continue
+      const candidate = blocks[j]!
+      const candidateText = candidate.text.trim()
+      const close = closeTagName(candidateText)
+      const reopen = openTagName(candidateText)
+
+      if (close === name) {
+        depth -= 1
+        if (depth === 0) {
+          ranges.push({ from: open.from, to: candidate.to })
+          used.add(i)
+          used.add(j)
+          break
+        }
+      } else if (
+        reopen === name &&
+        !isSelfClosingTag(candidateText, name) &&
+        !blockContainsClose(candidateText, name)
+      ) {
+        depth += 1
+      }
+    }
+  }
+
+  return ranges
+}
+
+/**
+ * Split a paired HTML container into open tag, inner Markdown, and close tag.
+ * Returns null when the source is not a simple open…close wrapper.
+ */
+export const splitHtmlMarkdownContainer = (source: string) => {
+  const openMatch = /^(\s*<([A-Za-z][\w:-]*)(?:\s[^>]*)?\s*>)/.exec(source)
+  if (!openMatch?.[1] || !openMatch[2]) return null
+  const name = openMatch[2].toLowerCase()
+  if (VOID_OR_SELF_CLOSING.has(name) || /\/\s*>$/.test(openMatch[1]))
+    return null
+  const closeRe = new RegExp(`(</${name}\\s*>\\s*)$`, "i")
+  const closeMatch = closeRe.exec(source)
+  if (!closeMatch?.[1] || closeMatch.index < openMatch[1].length) return null
+  return {
+    open: openMatch[1],
+    inner: source.slice(openMatch[1].length, closeMatch.index),
+    close: closeMatch[1],
+  }
 }

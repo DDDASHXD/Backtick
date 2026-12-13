@@ -1,16 +1,16 @@
-# WhackMD ChatGPT plugin notes
+# Backtick ChatGPT plugin notes
 
-WhackMD is self-hosted, so each instance has its own MCP URL. ChatGPT connects with **Add custom MCP server**, not a single global App Store listing.
+Backtick is self-hosted, so each instance has its own MCP URL. ChatGPT connects with **Add custom MCP server**, not a single global App Store listing.
 
 ## Connect on phone or desktop
 
-1. Open your WhackMD instance over HTTPS and set `APP_URL` to that origin.
+1. Open your Backtick instance over HTTPS and set `APP_URL` to that origin.
 2. In ChatGPT: **Plugins → + → Add custom MCP server**.
 3. Server URL: `https://<your-host>/api/mcp`
 4. Authentication: **OAuth**
-5. Create as a plugin, install it, start a new chat, type `@`, and pick WhackMD.
+5. Create as a plugin, install it, start a new chat, type `@`, and pick Backtick.
 
-You will be redirected to your WhackMD sign-in and consent screen (`notes:read` / `notes:write`).
+You will be redirected to your Backtick sign-in and consent screen (`notes:read` / `notes:write`).
 
 ## After connecting
 

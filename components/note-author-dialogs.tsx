@@ -387,7 +387,7 @@ const PublicationPreview = ({
             <p className="text-xs wrap-anywhere text-muted-foreground">By {authorName}</p>
           ) : null}
           <p className="line-clamp-3 text-sm break-words text-muted-foreground">
-            {draft.description || (mode === "social" ? `${title} is published with WhackMD.` : "No description")}
+            {draft.description || (mode === "social" ? `${title} is published with Backtick.` : "No description")}
           </p>
           {mode === "page" && draft.showTopics && draft.topics.length ? (
             <div className="flex flex-wrap gap-1 pt-1">

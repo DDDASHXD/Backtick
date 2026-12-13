@@ -406,7 +406,7 @@ const hasSettings = (data: SaveResponse): data is SaveResponse & NoteSettings =>
 
 const noteHeaders = (shareContext?: string): HeadersInit => ({
   "content-type": "application/json",
-  ...(shareContext ? { "x-whackmd-share": shareContext } : {})
+  ...(shareContext ? { "x-backtick-share": shareContext } : {})
 });
 
 export const NoteEditor = ({
@@ -1888,7 +1888,7 @@ export const NoteEditor = ({
       <div
         className={
           inWorkspaceHeader
-            ? "relative min-h-0 flex-1 [--editor-status-ledge:0.55rem] [--editor-status-radius:0.75rem]"
+            ? "relative min-h-0 flex-1"
             : "contents"
         }
       >
@@ -1898,7 +1898,7 @@ export const NoteEditor = ({
               ? cn(
                   "flex min-h-0 flex-col overflow-hidden rounded-xl bg-workspace-paper md:rounded-2xl",
                   isEditingView(mode)
-                    ? "absolute inset-0 bottom-[var(--editor-status-ledge)] rounded-ee-none"
+                    ? "absolute inset-0 rounded-ee-none"
                     : "h-full"
                 )
               : "contents"
@@ -1982,6 +1982,7 @@ export const NoteEditor = ({
             </NotePanes>
             {!inWorkspaceHeader && isEditingView(mode) ? (
               <EditorStatusBar
+                className="editor-status-standalone"
                 status={cursorStatus}
                 preferences={{
                   editorLineWrap,

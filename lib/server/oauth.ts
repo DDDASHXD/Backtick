@@ -25,7 +25,7 @@ import {
 } from "@/lib/public-origin"
 import type { BearerAuth } from "@/lib/server/api-tokens"
 
-const ACCESS_ISSUER = "whackmd-oauth"
+const ACCESS_ISSUER = "backtick-oauth"
 const REFRESH_TTL_MS = 1000 * 60 * 60 * 24 * 30
 const CODE_TTL_MS = 1000 * 60 * 10
 

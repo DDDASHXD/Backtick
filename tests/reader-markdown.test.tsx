@@ -50,15 +50,15 @@ test("reader heading permalinks, author fragments, and the outline agree on uniq
   })
 
   const headings = [
-    ...html.matchAll(/<h[1-6]\b[^>]*\sid="(whackmd-heading-[^"]+)"/g),
+    ...html.matchAll(/<h[1-6]\b[^>]*\sid="(backtick-heading-[^"]+)"/g),
   ]
   assert.deepEqual(
     headings.map(([, id]) => id),
     [
-      "whackmd-heading-résumé-plans",
-      "whackmd-heading-résumé-plans-1",
-      "whackmd-heading-résumé-plans-2",
-      "whackmd-heading-section",
+      "backtick-heading-résumé-plans",
+      "backtick-heading-résumé-plans-1",
+      "backtick-heading-résumé-plans-2",
+      "backtick-heading-section",
     ],
   )
   assert.match(html, /<nav[^>]*aria-label="Table of contents"/)
@@ -76,12 +76,12 @@ test("reader heading permalinks, author fragments, and the outline agree on uniq
     permalinks.map(([tag]) => localTarget(tag)),
     ids,
   )
-  assert.match(html, /href="#whackmd-heading-r%C3%A9sum%C3%A9-plans">Jump<\/a>/)
+  assert.match(html, /href="#backtick-heading-r%C3%A9sum%C3%A9-plans">Jump<\/a>/)
   assert.match(html, /href="#unmatched">Unknown<\/a>/)
   assert.match(html, /href="#%ZZ">Bad escape<\/a>/)
   assert.doesNotMatch(
     html,
-    /Hidden metadata|whackmd-heading-heading-inside-footnote|whackmd-heading-not-a-heading/,
+    /Hidden metadata|backtick-heading-heading-inside-footnote|backtick-heading-not-a-heading/,
   )
 })
 
@@ -92,7 +92,7 @@ test("frontmatter and outline options do not add heading anchors to the ordinary
   assert.match(html, /<h1>Visible<\/h1>/)
   assert.doesNotMatch(
     html,
-    /Internal metadata|Table of contents|whackmd-heading-/,
+    /Internal metadata|Table of contents|backtick-heading-/,
   )
   assert.doesNotMatch(
     render({ content: "No heading here", outline: "inline" }),
@@ -131,7 +131,7 @@ test("sanitized GFM footnotes keep working reference and backlink fragments", ()
   assert.ok(noteTargets.every((id) => idTags.has(id)))
   assert.deepEqual(backrefs.map(localTarget), refIds)
   assert.ok([...refs, ...backrefs].every((tag) => !attribute(tag, "target")))
-  assert.match(html, /<h2[^>]*id="whackmd-heading-details"/)
+  assert.match(html, /<h2[^>]*id="backtick-heading-details"/)
 })
 
 test("HackMD color blocks and emoji shortcodes render in the preview", () => {
@@ -191,7 +191,7 @@ test("color fences inside code stay literal and unknown containers are left alon
 test("reader asset context is added to local images but not ordinary links or remote images", () => {
   const path = `/api/uploads/${"c".repeat(24)}`
   const remote = `https://example.test${path}`
-  const uploadOrigin = "https://whackmd.example.test"
+  const uploadOrigin = "https://backtick.example.test"
   const absolute = `${uploadOrigin}${path}`
   const assetQuery = "publication=%2Fp%2Fguide"
   const html = render({

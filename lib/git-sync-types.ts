@@ -34,7 +34,7 @@ export type FolderGitSync = {
   status: "idle" | "syncing" | "error" | "conflict"
 }
 
-export const DEFAULT_COMMIT_MESSAGE = "Update {{path}} from WhackMD"
+export const DEFAULT_COMMIT_MESSAGE = "Update {{path}} from Backtick"
 
 export const TEXT_FILE_EXTENSIONS = new Set([
   ".md",

@@ -1,4 +1,4 @@
-export const sidebarCookieName = "whackmd_sidebar"
+export const sidebarCookieName = "backtick_sidebar"
 
 export const getSidebarAutoCollapseScope = (pathname: string) => {
   const [area, workspace, section, noteId] = pathname.split("/").filter(Boolean)

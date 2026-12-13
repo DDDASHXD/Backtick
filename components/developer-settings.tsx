@@ -216,7 +216,7 @@ export const DeveloperSettings = ({
           <div className="mb-4 rounded-xl border border-brand-accent/40 bg-muted/40 px-4 py-3 text-sm">
             <p className="font-medium">Copy the signing secret now</p>
             <p className="mt-1 text-muted-foreground">
-              Verify <code className="text-xs">X-WhackMD-Signature</code> on
+              Verify <code className="text-xs">X-Backtick-Signature</code> on
               every delivery.
             </p>
             <code className="mt-2 block break-all text-xs">{createdSecret}</code>
@@ -321,7 +321,7 @@ export const DeveloperSettings = ({
                 name="url"
                 type="url"
                 required
-                placeholder="https://example.com/hooks/whackmd"
+                placeholder="https://example.com/hooks/backtick"
               />
             </SettingsRow>
             {webhookError ? (
@@ -470,7 +470,7 @@ export const DeveloperSettings = ({
         <p className="px-1 text-sm text-muted-foreground">
           ChatGPT: Plugins → Add custom MCP server → paste the URL → OAuth.
           Local stdio: <code className="text-xs">npm run mcp</code> with{" "}
-          <code className="text-xs">WHACKMD_API_TOKEN</code>. See{" "}
+          <code className="text-xs">BACKTICK_API_TOKEN</code>. See{" "}
           <code className="text-xs">.cursor/mcp.json.example</code>.
         </p>
       </SettingsGroup>

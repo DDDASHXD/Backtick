@@ -24,7 +24,7 @@ export const safeNextPath = (value: unknown) => {
   if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) {
     return null
   }
-  const origin = "https://whackmd.invalid"
+  const origin = "https://backtick.invalid"
   try {
     const url = new URL(value, origin)
     if (url.origin !== origin || url.pathname.startsWith("//")) return null

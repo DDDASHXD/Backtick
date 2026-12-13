@@ -78,7 +78,7 @@ export const defaultPersonalAppearance: PersonalAppearance = {
 }
 
 export const appearanceStorageKey = (userId: string) =>
-  `whackmd:appearance:v1:${userId}`
+  `backtick:appearance:v1:${userId}`
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)

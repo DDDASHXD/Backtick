@@ -189,11 +189,11 @@ export const rehypeTableOfContents = () => (tree: HastRoot) => {
         const base = headingSlug(label)
         let slug = base
         let suffix = suffixes.get(base) ?? 1
-        while (ids.has(slug) || ids.has(`whackmd-heading-${slug}`)) {
+        while (ids.has(slug) || ids.has(`backtick-heading-${slug}`)) {
           slug = `${base}-${suffix++}`
         }
         suffixes.set(base, suffix)
-        id = `whackmd-heading-${slug}`
+        id = `backtick-heading-${slug}`
         child.properties.id = id
       }
       ids.add(id)

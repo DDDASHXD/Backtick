@@ -421,7 +421,7 @@ export const StorageSettings = ({ settings, limitMb }: { settings: S3SettingsVie
           <DialogHeader>
             <DialogTitle>Remove S3 connection?</DialogTitle>
             <DialogDescription>
-              New note uploads will use local storage. WhackMD keeps the encrypted connection
+              New note uploads will use local storage. Backtick keeps the encrypted connection
               details to serve existing images. No images will be deleted from the bucket.
             </DialogDescription>
           </DialogHeader>

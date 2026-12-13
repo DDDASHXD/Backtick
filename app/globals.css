@@ -636,19 +636,18 @@
   align-items: start;
 }
 
-/*
- * Status chrome morphs out of the outer sidebar frame: a thin bottom ledge
- * with a taller island on the end, joined by concave corner masks on both
- * inner corners (ledge junction + top end).
- */
 .editor-status-chrome {
+  --editor-status-ledge: 0px;
   --editor-status-bg: var(--sidebar);
   --editor-status-radius: 0.75rem;
-  --editor-status-ledge: 0.55rem;
   pointer-events: none;
 }
 
-.editor-status-chrome::before {
+.editor-status-standalone {
+  --editor-status-ledge: 0.55rem;
+}
+
+.editor-status-standalone::before {
   content: "";
   position: absolute;
   inset-inline: 0;
@@ -660,7 +659,6 @@
 .editor-status-bar {
   --editor-status-bg: var(--sidebar);
   --editor-status-radius: 0.75rem;
-  --editor-status-ledge: 0.55rem;
   position: relative;
   z-index: 1;
   background: var(--editor-status-bg);

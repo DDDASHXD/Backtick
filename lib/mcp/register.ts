@@ -13,12 +13,12 @@ import {
   updateNoteTool,
 } from "@/lib/mcp/tools"
 
-export const registerWhackmdTools = (server: McpServer) => {
+export const registerBacktickTools = (server: McpServer) => {
   server.registerTool(
     "list_workspaces",
     {
       title: "List workspaces",
-      description: "List WhackMD workspaces the signed-in user can access.",
+      description: "List Backtick workspaces the signed-in user can access.",
       inputSchema: z.object({}),
       annotations: { readOnlyHint: true, openWorldHint: false },
     },

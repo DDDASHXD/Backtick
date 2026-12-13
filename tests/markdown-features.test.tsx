@@ -67,11 +67,11 @@ test("[toc] builds links that match generated heading ids", () => {
   )
   assert.match(html, /aria-label="Table of contents"/)
   assert.match(html, /md-toc/)
-  assert.match(html, /href="#whackmd-heading-alpha"/)
-  assert.match(html, /href="#whackmd-heading-beta-details"/)
-  assert.match(html, /href="#whackmd-heading-alpha-1"/)
-  assert.match(html, /id="whackmd-heading-alpha"/)
-  assert.match(html, /id="whackmd-heading-alpha-1"/)
+  assert.match(html, /href="#backtick-heading-alpha"/)
+  assert.match(html, /href="#backtick-heading-beta-details"/)
+  assert.match(html, /href="#backtick-heading-alpha-1"/)
+  assert.match(html, /id="backtick-heading-alpha"/)
+  assert.match(html, /id="backtick-heading-alpha-1"/)
 })
 
 test("inline HTML tags render in preview after sanitizing", () => {

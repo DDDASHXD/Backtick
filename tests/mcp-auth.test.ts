@@ -38,7 +38,7 @@ test("validateAuthorizeRequest accepts ChatGPT redirect and S256", () => {
 })
 
 test("validateAuthorizeRequest accepts public MCP resource for request origin", () => {
-  const publicOrigin = "https://whackmd.skxv.dev"
+  const publicOrigin = "https://backtick.skxv.dev"
   const resource = `${publicOrigin}/api/mcp`
   const result = validateAuthorizeRequest(
     {

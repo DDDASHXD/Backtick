@@ -4,7 +4,7 @@ import { normalizePublicOrigin } from "@/lib/normalize-public-origin"
 import type { AppRole } from "@/lib/types"
 import { httpOrigin } from "@/lib/upload-path"
 
-export const SESSION_COOKIE = "whackmd_session"
+export const SESSION_COOKIE = "backtick_session"
 
 export type SessionPayload = {
   sid: string
@@ -18,7 +18,7 @@ export const sessionSecret = () => {
   if (process.env.NODE_ENV === "production") {
     throw new Error("SESSION_SECRET is required.")
   }
-  return "whackmd-dev-session-secret"
+  return "backtick-dev-session-secret"
 }
 
 export const appUrl = () => {

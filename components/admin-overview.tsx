@@ -47,7 +47,7 @@ export const AdminOverview = ({
     >
       <SettingsGroup
         title="Activity"
-        description="Usage across your WhackMD instance."
+        description="Usage across your Backtick instance."
       >
         <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {cards.map(([label, count]) => (

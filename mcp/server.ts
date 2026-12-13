@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server"
 import { serveStdio } from "@modelcontextprotocol/server/stdio"
 
-import { registerWhackmdTools } from "@/lib/mcp/register"
+import { registerBacktickTools } from "@/lib/mcp/register"
 import { verifyApiToken } from "@/lib/server/api-tokens"
 import { setFallbackAuth } from "@/lib/server/request-user"
 
@@ -31,14 +31,14 @@ const loadEnvFile = async () => {
 
 const main = async () => {
   await loadEnvFile()
-  const token = process.env.WHACKMD_API_TOKEN?.trim()
+  const token = (process.env.BACKTICK_API_TOKEN ?? process.env.WHACKMD_API_TOKEN)?.trim()
   if (!token) {
-    console.error("Set WHACKMD_API_TOKEN to a WhackMD API token (Settings → Developer).")
+    console.error("Set BACKTICK_API_TOKEN to a Backtick API token (Settings → Developer).")
     process.exit(1)
   }
   const auth = await verifyApiToken(token)
   if (!auth) {
-    console.error("WHACKMD_API_TOKEN is invalid, expired, or revoked.")
+    console.error("BACKTICK_API_TOKEN is invalid, expired, or revoked.")
     process.exit(1)
   }
   setFallbackAuth({ user: auth.user, scopes: auth.scopes })
@@ -46,10 +46,10 @@ const main = async () => {
   serveStdio(
     () => {
       const server = new McpServer({
-        name: "whackmd",
+        name: "backtick",
         version: "0.1.0",
       })
-      registerWhackmdTools(server)
+      registerBacktickTools(server)
       return server
     },
     {

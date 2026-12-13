@@ -234,7 +234,7 @@ export const generateMetadata = async ({
     (isSiteHome && resolved.site?.siteDescription) ||
     note?.publicationDescription?.trim() ||
     (note
-      ? `${title} is published with WhackMD.`
+      ? `${title} is published with Backtick.`
       : `Browse the published pages in ${title}.`)
   const metadataBase = new URL(appUrl())
   const url = new URL(resolved.canonicalPath, metadataBase)
@@ -254,7 +254,7 @@ export const generateMetadata = async ({
       title,
       description,
       url,
-      siteName: resolved.site?.siteTitle || resolved.site?.name || "WhackMD",
+      siteName: resolved.site?.siteTitle || resolved.site?.name || "Backtick",
       ...(note
         ? {
             type: "article",

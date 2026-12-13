@@ -2,8 +2,8 @@ import { SignJWT, jwtVerify } from "jose"
 
 import { sessionSecret } from "@/lib/cookie"
 
-const issuer = "whackmd-collab"
-const audience = "whackmd-collab"
+const issuer = "backtick-collab"
+const audience = "backtick-collab"
 const ttl = "15m"
 
 export type CollabTokenPayload = {

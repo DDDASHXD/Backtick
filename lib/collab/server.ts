@@ -202,7 +202,7 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
         stopDefault()
       }
       if (request.method === "POST" && url.pathname === "/internal/apply-content") {
-        const auth = request.headers["x-whackmd-collab-secret"]
+        const auth = request.headers["x-backtick-collab-secret"]
         if (auth !== sessionSecret()) {
           response.writeHead(401)
           response.end("unauthorized")
@@ -319,7 +319,7 @@ export const applyNoteContent = async (noteId: string, content: string) => {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          "x-whackmd-collab-secret": sessionSecret(),
+          "x-backtick-collab-secret": sessionSecret(),
         },
         body: JSON.stringify({ noteId, content }),
       })

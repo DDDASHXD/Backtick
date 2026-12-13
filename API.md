@@ -1,4 +1,4 @@
-# WhackMD
+# Backtick
 
 Self-hosted markdown workspaces. The app is a Next.js 16 App Router project with shadcn/ui, Tailwind CSS 4, MongoDB, and Hugeicons. Package manager is npm. React components in the app are arrow functions and use `React.useState` / `React.useEffect`. New files use dash-case names.
 
@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Copy `.env.example` to `.env` first. Without `SESSION_SECRET`, development falls back to `whackmd-dev-session-secret`. Production refuses to start signing sessions without `SESSION_SECRET`.
+Copy `.env.example` to `.env` first. Without `SESSION_SECRET`, development falls back to `backtick-dev-session-secret`. Production refuses to start signing sessions without `SESSION_SECRET`.
 
 Docker development (source mounted, MongoDB on port 27017):
 
@@ -21,7 +21,7 @@ Docker development (source mounted, MongoDB on port 27017):
 docker compose -f docker-compose.dev.yml up --build
 ```
 
-Production image `whackmd` (no host port, for a reverse proxy such as Coolify):
+Production image `backtick` (no host port, for a reverse proxy such as Coolify):
 
 ```bash
 docker compose up --build
@@ -35,7 +35,7 @@ docker compose up --build
 | --- | --- | --- |
 | `MONGODB_URI` | yes in Docker | Default locally is `mongodb://whackmd:whackmd@127.0.0.1:27017/whackmd?authSource=admin`. |
 | `SESSION_SECRET` | yes in production | HMAC key for the session cookie. |
-| `APP_URL` | required in production | Public HTTPS origin for invite links, OAuth/MCP metadata, and absolute URLs, for example `https://whackmd.skxv.dev`. Coolify’s `COOLIFY_URL` / `COOLIFY_FQDN` are used as fallbacks. OAuth discovery also follows `X-Forwarded-Host` / `X-Forwarded-Proto`. |
+| `APP_URL` | required in production | Public HTTPS origin for invite links, OAuth/MCP metadata, and absolute URLs, for example `https://backtick.skxv.dev`. Coolify’s `COOLIFY_URL` / `COOLIFY_FQDN` are used as fallbacks. OAuth discovery also follows `X-Forwarded-Host` / `X-Forwarded-Proto`. |
 | `UPLOAD_DIR` | no | Local note image files (including legacy uploads). Default `uploads`. Docker production uses `/data/uploads`. |
 | `SMTP_HOST` | no | When set, invites are emailed. Otherwise the UI shows a copyable link. |
 | `SMTP_PORT` | no | Default `587`. Port `465` or `SMTP_SECURE=true` uses TLS. |
@@ -45,7 +45,7 @@ There is no `ADMIN_PASSWORD`. The first boot creates the admin in the browser.
 
 ### S3 image storage
 
-Create a **private** bucket and grant WhackMD S3 `GetObject`, `PutObject`, and `DeleteObject` on `whackmd/images/*` and `whackmd/probes/*`. A bucket-wide list permission or public read access is not needed. An instance admin can enter the settings under **Admin → Storage** and test the connection before enabling it. For R2, enter the account's S3 API endpoint and use region `auto`. For MinIO, enter its S3 API endpoint (not the console), and enable path-style URLs if needed.
+Create a **private** bucket and grant Backtick S3 `GetObject`, `PutObject`, and `DeleteObject` on `whackmd/images/*` and `whackmd/probes/*`. A bucket-wide list permission or public read access is not needed. An instance admin can enter the settings under **Admin → Storage** and test the connection before enabling it. For R2, enter the account's S3 API endpoint and use region `auto`. For MinIO, enter its S3 API endpoint (not the console), and enable path-style URLs if needed.
 
 | Name | Purpose |
 | --- | --- |
@@ -62,7 +62,7 @@ After setup, **Admin → Storage** shows the saved connection and its status. Us
 
 The Compose services load `.env` at runtime. Environment connection settings take precedence and are read-only in the admin UI. For an environment-only connection, keep its bucket and endpoint configured when disabling writes. Changing an environment-only destination requires keeping an equivalent saved connection for the old destination, or migrating its files and metadata; replacing the variables alone does not move or reconnect existing objects. A failed S3 write returns an error; it never silently writes to disk. When S3 is disabled or removed, new note images use disk. Keep the disk volume for legacy images.
 
-New cover uploads use S3 when enabled. Publishing or updating a live page also copies a WhackMD cover that was previously stored on disk to S3 without changing its URL. If the copy fails, the page's publication settings are not changed. Published pages and covers are still served by WhackMD; S3 objects stay private.
+New cover uploads use S3 when enabled. Publishing or updating a live page also copies a Backtick cover that was previously stored on disk to S3 without changing its URL. If the copy fails, the page's publication settings are not changed. Published pages and covers are still served by Backtick; S3 objects stay private.
 
 Under **Admin → Storage → Upload limits**, set the per-file limit to 1–50 MB (MiB), default 5. This setting applies to new note images, publication covers, profile icons, and workspace logos, even if S3 is managed by environment variables or disabled. It doesn't affect existing images. A reverse proxy or hosting provider may impose a lower request size limit; allow enough room for multipart headers.
 
@@ -76,7 +76,7 @@ Public registration is off by default. An admin can enable it in Admin → Setti
 - `/admin` loads the session from MongoDB and redirects non-admins home.
 - When registration is enabled, `/sign-in` links to `/register`. A successful registration creates a member account, starts a session, and opens the personal workspace or the requested local page.
 
-The cookie is `whackmd_session`. Its value is `base64url(json).hmac`. The JSON is `{ sid, role, exp }`. `sid` is the session document id, not the user id. The cookie is httpOnly, SameSite lax, and a month long. Pages still load the session and user from MongoDB. A disabled user has no session and cannot sign in.
+The cookie is `backtick_session`. Its value is `base64url(json).hmac`. The JSON is `{ sid, role, exp }`. `sid` is the session document id, not the user id. The cookie is httpOnly, SameSite lax, and a month long. Pages still load the session and user from MongoDB. A disabled user has no session and cannot sign in.
 
 Passwords are `scrypt` strings: `scrypt$<salt>$<hash>`.
 
@@ -193,7 +193,7 @@ Creating a note or folder happens in the folder that is open. Creating a note na
 
 ## GET and PATCH `/api/account/appearance`
 
-Returns `{ userId, snapshot: { revision, preferences } }` for the signed-in account. PATCH requires `X-WhackMD-Account` to match that account ID and updates only the fields in its JSON body. Account preferences are cached per account in localStorage and rechecked while the app is visible.
+Returns `{ userId, snapshot: { revision, preferences } }` for the signed-in account. PATCH requires `X-Backtick-Account` to match that account ID and updates only the fields in its JSON body. Account preferences are cached per account in localStorage and rechecked while the app is visible.
 
 Editor options apply to the Markdown source, not the rendered preview. `editorTheme` accepts `app`, `light`, `dark`, or `sepia`; `editorFontSize` accepts `app`, `small`, `default`, `large`, or `extra-large`. `app` follows the app's theme or text scale. `editorLineNumbers`, `editorLineWrap`, `editorHighlightActiveLine`, and `editorSpellcheck` are booleans. Existing accounts keep their line-number choice and inherit the defaults for new settings.
 
@@ -211,7 +211,7 @@ Use `addressType=share` or `addressType=publication` and `slug=<slug>` to check 
 
 JSON body. `revision` is required. Send at least one of `content`, `title`, `tags`, `share`, or `publication`. The update matches that revision and increments it. A revision mismatch is `409` with `{ error, revision }`. Success includes `{ revision, updatedAt, title, autoTitle }`. A share or publication update also returns the saved `shareSlug`, `shareView`, `readPermission`, `writePermission`, `commentsEnabled`, `published`, `publicationSlug`, `publicationDescription`, `publicationCover`, `publicationTopics`, `publicationCommentsEnabled`, `publicationTitle`, `publicationIndexable`, `publicationShowAuthor`, `publicationShowTopics`, `publicationCommentAudience`, `publicPath`, `workspaceNotePath`, and `tags`. `publicPath` is the calculated canonical publication path; it is `null` for drafts and notes in offline sites. A calculated path can still fail to resolve for legacy collisions.
 
-For a signed-in editor outside the note's workspace who is not the author, send `X-WhackMD-Share: <current-share-slug>` to update `content`, `title`, or `tags`. The server also requires the current link to open in Edit and the note to grant link write access. A stale slug or a read-only link does not authorize edits; the header does not replace the session or grant permission to manage sharing or publication. Workspace members still need normal write permission but do not need this header.
+For a signed-in editor outside the note's workspace who is not the author, send `X-Backtick-Share: <current-share-slug>` to update `content`, `title`, or `tags`. The server also requires the current link to open in Edit and the note to grant link write access. A stale slug or a read-only link does not authorize edits; the header does not replace the session or grant permission to manage sharing or publication. Workspace members still need normal write permission but do not need this header.
 
 New regular and quick notes derive their title from an opening Markdown heading (`#` through `######`, or a heading underlined with `=` or `-`), ignoring leading YAML frontmatter. In automatic mode, a note without an opening heading is `Untitled`. Sending `title` explicitly makes the title manual, even if it matches the heading. Existing notes without `autoTitle` and duplicates keep their saved titles.
 
@@ -252,7 +252,7 @@ Saved notes join a Yjs room after `POST /api/notes/[noteId]/collab-token`. Conte
 
 ### Collaboration
 
-- `POST /api/notes/[noteId]/collab-token` — `{ token, room, wsUrl, canWrite, user }`. Optional `{ shareSlug }` / `x-whackmd-share` for edit-link writers.
+- `POST /api/notes/[noteId]/collab-token` — `{ token, room, wsUrl, canWrite, user }`. Optional `{ shareSlug }` / `x-backtick-share` for edit-link writers.
 - Browser connects to `ws(s)://<host>/_collab` (override with `NEXT_PUBLIC_COLLAB_WS_URL` in local next-dev).
 - Production Docker runs Next on `:3001`, Hocuspocus on `:1234`, and a gateway on `:3000` that upgrades `/_collab`. Reuses `MONGODB_URI` and `SESSION_SECRET`.
 
@@ -266,7 +266,7 @@ Saved notes join a Yjs room after `POST /api/notes/[noteId]/collab-token`. Conte
 
 ## Uploads
 
-`POST /api/uploads` accepts multipart `file` (PNG, JPEG, GIF, or WebP). Files above the instance upload limit return `413`. Use `noteId` to attach it to a writable note. An external Edit-link editor also sends the current `shareSlug`. An unsaved quick note sends `draftNoteId` so its upload belongs to that draft even if it finishes after the first save. The response is `{ url: "/api/uploads/<id>" }`. Store that bare path or its absolute equivalent on `APP_URL` in Markdown or as the publication `coverPath`, without reader query parameters. A newly selected cover must belong to the note. Set `APP_URL` to the canonical WhackMD origin for absolute URLs on image drops; without it, drops insert a relative path.
+`POST /api/uploads` accepts multipart `file` (PNG, JPEG, GIF, or WebP). Files above the instance upload limit return `413`. Use `noteId` to attach it to a writable note. An external Edit-link editor also sends the current `shareSlug`. An unsaved quick note sends `draftNoteId` so its upload belongs to that draft even if it finishes after the first save. The response is `{ url: "/api/uploads/<id>" }`. Store that bare path or its absolute equivalent on `APP_URL` in Markdown or as the publication `coverPath`, without reader query parameters. A newly selected cover must belong to the note. Set `APP_URL` to the canonical Backtick origin for absolute URLs on image drops; without it, drops insert a relative path.
 
 Readers append at most one context to `GET /api/uploads/<id>`:
 
@@ -348,19 +348,19 @@ Export of markdown or other formats is not started.
 
 ### Webhooks
 
-Workspace owners and admins can create signed webhooks scoped to an entire workspace or one folder (including subfolders). When a note or folder in scope changes, WhackMD `POST`s a small JSON event (no Markdown body) to your HTTPS URL.
+Workspace owners and admins can create signed webhooks scoped to an entire workspace or one folder (including subfolders). When a note or folder in scope changes, Backtick `POST`s a small JSON event (no Markdown body) to your HTTPS URL.
 
 | Header | Purpose |
 | --- | --- |
-| `X-WhackMD-Event` | Event type (`ping`, `note.created`, `note.updated`, `note.trashed`, `note.restored`, `folder.created`, `folder.updated`, `folder.trashed`, `folder.restored`) |
-| `X-WhackMD-Delivery` | Delivery id |
-| `X-WhackMD-Signature` | `sha256=` + HMAC-SHA256 hex of the raw body using the webhook secret |
+| `X-Backtick-Event` | Event type (`ping`, `note.created`, `note.updated`, `note.trashed`, `note.restored`, `folder.created`, `folder.updated`, `folder.trashed`, `folder.restored`) |
+| `X-Backtick-Delivery` | Delivery id |
+| `X-Backtick-Signature` | `sha256=` + HMAC-SHA256 hex of the raw body using the webhook secret |
 
 The signing secret is shown once at creation. Scope cannot be changed afterward—delete and recreate. Recent deliveries are kept for 30 days. Point the URL at a receiver you control (not Slack/Discord directly).
 
 ## MCP and AI clients
 
-WhackMD hosts a permission-scoped MCP server so ChatGPT, Cursor, Claude, Codex, and other MCP clients can use the same workspaces and notes as the signed-in user.
+Backtick hosts a permission-scoped MCP server so ChatGPT, Cursor, Claude, Codex, and other MCP clients can use the same workspaces and notes as the signed-in user.
 
 ### Endpoints
 
@@ -378,7 +378,7 @@ Set `APP_URL` to the public HTTPS origin clients will use. Optional `OAUTH_ACCES
 ### Auth
 
 - **OAuth 2.1** (ChatGPT custom MCP / plugins): authorization code + PKCE, CIMD-friendly (`token_endpoint_auth_methods_supported: ["none"]`). Scopes: `notes:read`, `notes:write`.
-- **API tokens** (Settings → Developer): prefix `wmd_`, hashed at rest, revocable, optional expiry. Send as `Authorization: Bearer wmd_…`.
+- **API tokens** (Settings → Developer): prefix `bt_`, hashed at rest, revocable, optional expiry. Send as `Authorization: Bearer bt_…`.
 
 ### Tools
 
@@ -386,4 +386,4 @@ Set `APP_URL` to the public HTTPS origin clients will use. Optional `OAUTH_ACCES
 
 ### Local stdio
 
-`npm run mcp` loads `.env`, verifies `WHACKMD_API_TOKEN` against MongoDB, and serves the same tools over stdio. Example Cursor config: [.cursor/mcp.json.example](.cursor/mcp.json.example).
+`npm run mcp` loads `.env`, verifies `BACKTICK_API_TOKEN` against MongoDB, and serves the same tools over stdio. Example Cursor config: [.cursor/mcp.json.example](.cursor/mcp.json.example).

@@ -247,7 +247,7 @@ export const AppShell = ({
   )
 
   return (
-    <ActionHost value={context} catalogue={data} historyKey={`whackmd:palette:${data.user.id}`}>
+    <ActionHost value={context} catalogue={data} historyKey={`backtick:palette:${data.user.id}`}>
       <div
         className={cn(
           "flex h-svh flex-col gap-1 overflow-hidden bg-sidebar px-1 pt-[max(0.25rem,env(safe-area-inset-top))] pb-[max(0.25rem,env(safe-area-inset-bottom))] md:flex-row md:p-2.5 lg:p-3",

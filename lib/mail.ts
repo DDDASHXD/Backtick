@@ -21,9 +21,9 @@ export const sendInviteEmail = async (to: string, link: string) => {
       : undefined,
   })
   await transporter.sendMail({
-    from: process.env.SMTP_FROM ?? "whackmd@localhost",
+    from: process.env.SMTP_FROM ?? "backtick@localhost",
     to,
-    subject: "You are invited to WhackMD",
+    subject: "You are invited to Backtick",
     text: `Open this link to join:\n\n${link}\n`,
   })
   return true

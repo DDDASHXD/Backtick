@@ -11,7 +11,9 @@ import {
 } from "@/lib/db"
 import { MCP_SCOPES, parseScopes, type McpScope } from "@/lib/mcp/scopes"
 
-const TOKEN_PREFIX = "wmd_"
+const TOKEN_PREFIX = "bt_"
+export const isApiToken = (token: string) =>
+  token.startsWith(TOKEN_PREFIX) || token.startsWith("wmd_")
 
 export type PublicApiToken = {
   id: string
@@ -97,7 +99,7 @@ export type BearerAuth = {
 }
 
 export const verifyApiToken = async (token: string): Promise<BearerAuth | null> => {
-  if (!token.startsWith(TOKEN_PREFIX)) return null
+  if (!isApiToken(token)) return null
   const doc = await (
     await apiTokens()
   ).findOne({

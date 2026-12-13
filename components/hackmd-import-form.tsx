@@ -264,7 +264,7 @@ export const HackmdImportForm = (props: Props) => {
         >
           Get a token from HackMD
         </a>
-        . WhackMD doesn’t store it.
+        . Backtick doesn’t store it.
       </p>
     </div>
   )

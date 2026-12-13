@@ -1,4 +1,4 @@
-# WhackMD
+# Backtick
 
 Self-hosted markdown workspaces: nested folders, a split markdown editor with synchronized scrolling, sharing, publishing, and an admin account. The stack is Next.js, shadcn/ui, Tailwind, MongoDB, and Hugeicons.
 
@@ -38,6 +38,12 @@ Details: [API.md](API.md#developer-settings), [chatgpt-plugin/README.md](chatgpt
 
 ## Image storage
 
-WhackMD stores note images on disk by default. To use AWS S3 or a compatible service such as Cloudflare R2 or MinIO, create a private bucket and open **Admin → Storage**, or set `S3_BUCKET` and the connection settings in [.env.example](.env.example). The connection test writes, reads, and deletes a small probe. See [S3 configuration and bucket permissions](API.md#s3-image-storage).
+Backtick stores note images on disk by default. To use AWS S3 or a compatible service such as Cloudflare R2 or MinIO, create a private bucket and open **Admin → Storage**, or set `S3_BUCKET` and the connection settings in [.env.example](.env.example). The connection test writes, reads, and deletes a small probe. See [S3 configuration and bucket permissions](API.md#s3-image-storage).
 
-With S3 enabled, you can change your profile icon in **Account settings**. Workspace owners and admins can change the logo in **Workspace → General**. Drop images into the Markdown editor to upload them and insert Markdown at the drop position. Set `APP_URL` to your public WhackMD origin to insert full URLs. Images are served through WhackMD, so private notes and revoked share links retain their access controls.
+With S3 enabled, you can change your profile icon in **Account settings**. Workspace owners and admins can change the logo in **Workspace → General**. Drop images into the Markdown editor to upload them and insert Markdown at the drop position. Set `APP_URL` to your public Backtick origin to insert full URLs. Images are served through Backtick, so private notes and revoked share links retain their access controls.
+
+## Upgrading to Backtick
+
+Keep your existing MongoDB URI, S3 paths, and encryption secrets. The database defaults and object prefixes retain their original names so existing installations can still access their data.
+
+Sign in again after upgrading. Browser preferences may reset, and saved links to individual headings now use the `#backtick-heading-` prefix. Update API clients and webhook receivers to use the [Backtick headers](API.md). Existing API tokens remain valid. For local MCP clients, use `BACKTICK_API_TOKEN`.

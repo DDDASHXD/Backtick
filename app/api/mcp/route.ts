@@ -1,7 +1,7 @@
 import { createMcpHandler, withMcpAuth } from "mcp-handler"
 
 import { oid, users } from "@/lib/db"
-import { registerWhackmdTools } from "@/lib/mcp/register"
+import { registerBacktickTools } from "@/lib/mcp/register"
 import { publicProtectedResourceMetadataUrl } from "@/lib/mcp/resource"
 import { NOTES_READ, parseScopes } from "@/lib/mcp/scopes"
 import { verifyMcpBearerToken } from "@/lib/server/bearer"
@@ -9,11 +9,11 @@ import { runAsUser } from "@/lib/server/request-user"
 
 const mcpHandler = createMcpHandler(
   (server) => {
-    registerWhackmdTools(server)
+    registerBacktickTools(server)
   },
   {
     serverInfo: {
-      name: "whackmd",
+      name: "backtick",
       version: "0.1.0",
     },
   },

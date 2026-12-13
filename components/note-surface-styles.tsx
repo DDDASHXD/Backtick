@@ -9,7 +9,7 @@ export const NoteSurfaceStyles = ({ css }: { css: string }) => {
   const scoped = React.useMemo(() => scopeNoteCss(css), [css])
   if (!scoped.trim()) return null
   return (
-    <style data-whackmd-note-css suppressHydrationWarning>
+    <style data-backtick-note-css suppressHydrationWarning>
       {scoped}
     </style>
   )

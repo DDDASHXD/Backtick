@@ -28,7 +28,7 @@ export const headingSlug = (label: string) =>
 type OutlineHeading = { id: string; label: string; level: number }
 export type ReaderOutline = "inline" | "sidebar"
 
-const headingPrefix = "whackmd-heading-"
+const headingPrefix = "backtick-heading-"
 const fragment = (id: string) => `#${encodeURIComponent(id)}`
 
 const outlineList = (headings: OutlineHeading[]) =>

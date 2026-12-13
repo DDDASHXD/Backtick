@@ -6,7 +6,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.dev
-    image: whackmd-dev
+    image: backtick-dev
     ports:
       - "3000:3000"
       # Browser WebSocket for live collaboration (Next does not proxy WS in next-dev).
@@ -21,7 +21,7 @@ services:
       HOSTNAME: "0.0.0.0"
       PORT: "3000"
       MONGODB_URI: mongodb://whackmd:${MONGO_INITDB_ROOT_PASSWORD:-whackmd}@mongodb:27017/whackmd?authSource=admin
-      SESSION_SECRET: ${SESSION_SECRET:-whackmd-dev-session-secret}
+      SESSION_SECRET: ${SESSION_SECRET:-backtick-dev-session-secret}
       APP_URL: ${APP_URL:-http://localhost:3000}
       UPLOAD_DIR: /app/uploads
       COLLAB_PATH: ${COLLAB_PATH:-/_collab}
