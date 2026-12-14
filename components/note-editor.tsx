@@ -106,6 +106,7 @@ import {
   type PersonalAppearance
 } from "@/lib/personal-appearance";
 import { hasQuickNoteText } from "@/lib/quick-note";
+import { todoEnterKeymap } from "@/lib/todo-enter";
 import { todoWidget } from "./todo-widget";
 import type { Person } from "@/lib/todos";
 import { richMarkdown } from "@/lib/rich-markdown";
@@ -1178,6 +1179,7 @@ export const NoteEditor = ({
         if (update.geometryChanged) splitScroll.current?.invalidate();
       })
     ];
+    const todoEnter = todoEnterKeymap(todoCommands);
     const sharedKeys = [
       ...orderedListIndentKeymap,
       ...completionKeymap,
@@ -1192,6 +1194,7 @@ export const NoteEditor = ({
         // Modal keymaps must precede default/search bindings.
         sourceKeymapCompartment.of(sourceEditorKeymap(editorKeymap)),
         sourceCollabCompartment.of([history(), keymap.of(historyKeymap)]),
+        todoEnter,
         yamlFrontmatter({ content: markdown({ codeLanguages: languages }) }),
         keymap.of([...sharedKeys, ...searchKeymap]),
         EditorView.contentAttributes.of({ "aria-label": "Markdown editor" }),
@@ -1203,6 +1206,7 @@ export const NoteEditor = ({
       extensions: [
         common,
         richSettingsCompartment.of(currentRichSettings()),
+        todoEnter,
         richLanguageCompartment.of(currentRichLanguage()),
         EditorView.contentAttributes.of({
           "aria-label": "Visual Markdown editor"

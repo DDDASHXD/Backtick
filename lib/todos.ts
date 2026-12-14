@@ -1,5 +1,7 @@
 import { isEmail, normalizeEmail } from "./slug"
 
+export const todoPrefix = "- [{} ] "
+
 export type Person = { id: string; name: string; email: string }
 export type Todo = {
   title: string
