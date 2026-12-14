@@ -8,6 +8,7 @@ import {
   SettingsPage,
   SettingsRow,
 } from "@/components/settings-layout"
+import { Frame, FrameHeader, FrameTitle, FrameDescription, FramePanel } from "@/components/ui/frame"
 import { McpConnections } from "@/components/mcp-connections"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -460,23 +461,30 @@ export const DeveloperSettings = ({
         )}
       </SettingsGroup>
 
-      <McpConnections {...mcpAccess} />
-      <SettingsGroup
-        title="MCP"
-        description="Model Context Protocol endpoint for ChatGPT, Cursor, and other MCP clients. Uses OAuth or an API token above."
-      >
-        <SettingsRow title="Server URL">
-          <code className="block break-all rounded-lg border bg-muted/40 px-3 py-2 text-xs">
-            {mcpUrl}
-          </code>
-        </SettingsRow>
-        <p className="px-1 text-sm text-muted-foreground">
-          ChatGPT: Plugins → Add custom MCP server → paste the URL → OAuth.
-          Local stdio: <code className="text-xs">npm run mcp</code> with{" "}
-          <code className="text-xs">BACKTICK_API_TOKEN</code>. See{" "}
-          <code className="text-xs">.cursor/mcp.json.example</code>.
-        </p>
-      </SettingsGroup>
+      <Frame className="bg-settings-navigation">
+        <FrameHeader>
+          <FrameTitle role="heading" aria-level={2}>MCP</FrameTitle>
+          <FrameDescription>
+            Connect ChatGPT, Cursor or another MCP client using OAuth or an API token.
+          </FrameDescription>
+        </FrameHeader>
+        <FramePanel className="min-w-0 bg-card p-3 sm:p-4">
+          <SettingsRow title="Server URL">
+            <code className="block break-all rounded-lg border bg-muted/40 px-3 py-2 text-xs">
+              {mcpUrl}
+            </code>
+          </SettingsRow>
+          <div className="space-y-1 pt-3 text-sm text-muted-foreground">
+            <p>For OAuth, paste the server URL into your MCP client and sign in to Backtick.</p>
+            <p>
+              For local stdio, run <code className="text-xs">npm run mcp</code> with{" "}
+              <code className="text-xs">BACKTICK_API_TOKEN</code>. See{" "}
+              <code className="text-xs">.cursor/mcp.json.example</code>.
+            </p>
+          </div>
+        </FramePanel>
+        <McpConnections {...mcpAccess} />
+      </Frame>
     </SettingsPage>
   )
 }

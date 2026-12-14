@@ -71,7 +71,7 @@ export const approveOAuthConsent = async (formData: FormData): Promise<void> => 
   )
 }
 
-export const manageMcpConnection = async (_previous: string, form: FormData) => {
+export const manageMcpConnection = async (form: FormData) => {
   const user = await getCurrentUser()
   const id = oid(String(form.get("connection_id")))
   if (!user || !id) return "Connection unavailable."
@@ -88,5 +88,5 @@ export const manageMcpConnection = async (_previous: string, form: FormData) => 
     { $set: remove ? { revokedAt: new Date() } : { workspaceIds, scopes: selectedScopes(form) } },
   )
   revalidatePath("/settings/developer")
-  return result.matchedCount ? "Access saved." : "Connection unavailable."
+  return result.matchedCount ? null : "Connection unavailable."
 }
