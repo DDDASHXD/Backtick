@@ -1,10 +1,15 @@
 "use server"
 
+import { revalidatePath } from "next/cache"
+import { oid, oauthRefreshTokens } from "@/lib/db"
+import { selectedScopes } from "@/lib/mcp/scopes"
 import { redirect } from "next/navigation"
 
 import { publicOriginFromHeaders } from "@/lib/mcp/resource"
 import {
   buildAuthorizeRedirect,
+  consentWorkspaces,
+  validWorkspaceIds,
   issueAuthorizationCode,
   validateAuthorizeRequest,
 } from "@/lib/server/oauth"
@@ -42,7 +47,7 @@ export const approveOAuthConsent = async (formData: FormData): Promise<void> => 
     redirect("/settings/developer")
   }
 
-  const request = validated.request
+  const request = { ...validated.request, scopes: selectedScopes(formData) }
   const decision = String(formData.get("decision") ?? "")
   const ids = [...new Set(formData.getAll("workspace_id").map(String))]
   const code = decision === "allow" ? await issueAuthorizationCode(user, request, ids) : null
@@ -64,4 +69,24 @@ export const approveOAuthConsent = async (formData: FormData): Promise<void> => 
       iss: origin,
     }),
   )
+}
+
+export const manageMcpConnection = async (_previous: string, form: FormData) => {
+  const user = await getCurrentUser()
+  const id = oid(String(form.get("connection_id")))
+  if (!user || !id) return "Connection unavailable."
+  const remove = form.get("decision") === "remove"
+  const workspaceIds = [...new Set(form.getAll("workspace_id").map(String))]
+  if (!remove) {
+    const available = new Set((await consentWorkspaces(user)).map(({ id }) => id))
+    if (!validWorkspaceIds(workspaceIds) || workspaceIds.some((id) => !available.has(id))) {
+      return "Select at least one available workspace."
+    }
+  }
+  const result = await (await oauthRefreshTokens()).updateOne(
+    { _id: id, userId: user._id, revokedAt: null, expiresAt: { $gt: new Date() } },
+    { $set: remove ? { revokedAt: new Date() } : { workspaceIds, scopes: selectedScopes(form) } },
+  )
+  revalidatePath("/settings/developer")
+  return result.matchedCount ? "Access saved." : "Connection unavailable."
 }

@@ -386,6 +386,7 @@ const ensureIndexes = async (database: Db) => {
     database.collection("api_tokens").createIndex({ userId: 1, revokedAt: 1, createdAt: -1 }),
     database.collection("oauth_auth_codes").createIndex({ codeHash: 1 }, { unique: true }),
     database.collection("oauth_auth_codes").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+    database.collection("oauth_refresh_tokens").createIndex({ userId: 1, revokedAt: 1, createdAt: -1 }),
     database.collection("oauth_refresh_tokens").createIndex({ tokenHash: 1 }, { unique: true }),
     database.collection("oauth_refresh_tokens").createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
     database.collection("webhooks").createIndex({ workspaceId: 1, createdAt: -1 }),

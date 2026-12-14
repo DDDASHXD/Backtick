@@ -19,7 +19,7 @@ import {
   publicMcpResourceUrl,
   publicOAuthIssuerUrl,
 } from "@/lib/mcp/resource"
-import { MCP_SCOPES, parseScopes, type McpScope } from "@/lib/mcp/scopes"
+import { MCP_SCOPES, NOTES_READ, NOTES_WRITE, parseScopes, type McpScope } from "@/lib/mcp/scopes"
 import {
   configuredOrigins,
   mcpResourceForOrigin,
@@ -53,15 +53,6 @@ export type ValidAuthorizeRequest = {
   state: string | null
   codeChallenge: string
   resource: string
-}
-
-const isHttpUrl = (value: string) => {
-  try {
-    const url = new URL(value)
-    return url.protocol === "https:" || url.protocol === "http:"
-  } catch {
-    return false
-  }
 }
 
 const isAllowedRedirect = (redirectUri: string, clientId: string) => {
@@ -185,17 +176,17 @@ const pkceChallenge = (verifier: string) =>
   createHash("sha256").update(verifier).digest("base64url")
 
 const signAccessToken = async (input: {
-  workspaceIds: string[]
+  connectionId: string
+  readOnly?: boolean
   userId: string
   clientId: string
-  scopes: readonly string[]
   resource: string
 }) => {
   const ttl = accessTokenTtlSeconds()
   const token = await new SignJWT({
-    scope: input.scopes.join(" "),
+    connectionId: input.connectionId,
+    readOnly: input.readOnly,
     typ: "access",
-    workspaceIds: input.workspaceIds,
     client_id: input.clientId,
   })
     .setProtectedHeader({ alg: "HS256" })
@@ -217,10 +208,9 @@ const issueRefreshToken = async (input: {
 }) => {
   const token = randomBytes(32).toString("base64url")
   const now = new Date()
-  await (
-    await oauthRefreshTokens()
-  ).insertOne({
-    _id: new ObjectId(),
+  const id = new ObjectId()
+  await (await oauthRefreshTokens()).insertOne({
+    _id: id,
     tokenHash: hashValue(token),
     workspaceIds: input.workspaceIds,
     userId: input.userId,
@@ -231,7 +221,7 @@ const issueRefreshToken = async (input: {
     expiresAt: new Date(now.getTime() + REFRESH_TTL_MS),
     revokedAt: null,
   })
-  return token
+  return { refreshToken: token, connectionId: id.toString() }
 }
 
 export const exchangeAuthorizationCode = async (input: {
@@ -268,18 +258,17 @@ export const exchangeAuthorizationCode = async (input: {
   if (!user) {
     return { ok: false as const, error: "invalid_grant", description: "User unavailable." }
   }
-  const access = await signAccessToken({
-    userId: user._id.toString(),
+  const { refreshToken, connectionId } = await issueRefreshToken({
+    userId: user._id,
     clientId: doc.clientId,
     scopes: doc.scopes,
     workspaceIds: doc.workspaceIds,
     resource: doc.resource,
   })
-  const refreshToken = await issueRefreshToken({
-    userId: user._id,
+  const access = await signAccessToken({
+    connectionId,
+    userId: user._id.toString(),
     clientId: doc.clientId,
-    scopes: doc.scopes,
-    workspaceIds: doc.workspaceIds,
     resource: doc.resource,
   })
   return {
@@ -317,14 +306,11 @@ export const exchangeRefreshToken = async (input: {
   let scopes = doc.scopes as McpScope[]
   if (input.scope?.trim()) {
     const requested = parseScopes(input.scope)
-    if (requested.some((scope) => !doc.scopes.includes(scope as ApiTokenScope))) {
+    if (!requested.length || requested.some((scope) => !doc.scopes.includes(scope as ApiTokenScope))) {
       return { ok: false as const, error: "invalid_scope", description: "Cannot expand scopes." }
     }
     scopes = requested
   }
-  await (
-    await oauthRefreshTokens()
-  ).updateOne({ _id: doc._id }, { $set: { revokedAt: new Date() } })
   if (!validWorkspaceIds(doc.workspaceIds)) {
     return { ok: false as const, error: "invalid_grant", description: "Reconnect to choose workspaces." }
   }
@@ -332,20 +318,27 @@ export const exchangeRefreshToken = async (input: {
   if (!user) {
     return { ok: false as const, error: "invalid_grant", description: "User unavailable." }
   }
+  // Keep the connection stable across rotations. Reject concurrent refreshes or edits.
+  const connectionId = doc._id.toString()
+  const refreshToken = randomBytes(32).toString("base64url")
   const access = await signAccessToken({
+    // A client may narrow this access token without rewriting the user's grant.
+    readOnly: Boolean(input.scope?.trim()) && !scopes.includes(NOTES_WRITE),
+    connectionId,
     userId: user._id.toString(),
     clientId: doc.clientId,
-    scopes,
-    workspaceIds: doc.workspaceIds,
     resource: doc.resource,
   })
-  const refreshToken = await issueRefreshToken({
-    userId: user._id,
-    clientId: doc.clientId,
-    scopes: scopes as ApiTokenScope[],
-    workspaceIds: doc.workspaceIds,
-    resource: doc.resource,
-  })
+  const rotation = await (await oauthRefreshTokens()).updateOne(
+    {
+      _id: doc._id, tokenHash: doc.tokenHash, revokedAt: null, expiresAt: { $gt: new Date() },
+      scopes: doc.scopes, workspaceIds: doc.workspaceIds,
+    },
+    { $set: { tokenHash: hashValue(refreshToken), expiresAt: new Date(Date.now() + REFRESH_TTL_MS) } },
+  )
+  if (!rotation.matchedCount) {
+    return { ok: false as const, error: "invalid_grant", description: "Connection changed." }
+  }
   return {
     ok: true as const,
     accessToken: access.token,
@@ -371,19 +364,23 @@ export const verifyOAuthAccessToken = async (token: string): Promise<BearerAuth 
     }
     if (typeof payload.sub !== "string" || !ObjectId.isValid(payload.sub)) return null
     const clientId = typeof payload.client_id === "string" ? payload.client_id : null
-    if (!clientId || !validWorkspaceIds(payload.workspaceIds)) return null
-    const scopes = parseScopes(typeof payload.scope === "string" ? payload.scope : "")
-    if (!scopes.length) return null
+    const id = payload.connectionId
+    if (!clientId || typeof id !== "string" || !ObjectId.isValid(id)) return null
+    const grant = await (await oauthRefreshTokens()).findOne({
+      _id: new ObjectId(id), userId: new ObjectId(payload.sub), clientId,
+      resource: audience, revokedAt: null, expiresAt: { $gt: new Date() },
+    })
+    if (!grant || !validWorkspaceIds(grant.workspaceIds) || !grant.scopes.length) return null
     const user = await (
       await users()
     ).findOne({ _id: new ObjectId(payload.sub), disabled: { $ne: true } })
     if (!user) return null
     return {
       user,
-      scopes,
+      scopes: payload.readOnly === true ? [NOTES_READ] : grant.scopes,
       clientId,
       kind: "oauth",
-      workspaceIds: payload.workspaceIds,
+      workspaceIds: grant.workspaceIds,
       expiresAt: typeof payload.exp === "number" ? payload.exp : undefined,
     }
   } catch {
@@ -429,4 +426,14 @@ export const buildAuthorizeRedirect = (
     if (value != null && value !== "") url.searchParams.set(key, value)
   }
   return url.toString()
+}
+
+export const listMcpConnections = async (user: UserDoc) => {
+  const grants = await (await oauthRefreshTokens())
+    .find({ userId: user._id, revokedAt: null, expiresAt: { $gt: new Date() } })
+    .sort({ createdAt: -1 }).toArray()
+  return grants.map(({ _id, clientId, scopes, workspaceIds, createdAt }) => ({
+    id: _id.toString(), clientId, scopes, workspaceIds: workspaceIds ?? [],
+    connectedAt: createdAt.toISOString(),
+  }))
 }

@@ -7,6 +7,7 @@ import {
 import { mcpResourceForOrigin } from "@/lib/public-origin"
 import { publicOriginFromHeaders } from "@/lib/mcp/resource"
 import { listApiTokensForUser } from "@/lib/server/api-tokens"
+import { consentWorkspaces, listMcpConnections } from "@/lib/server/oauth"
 import { getShellData } from "@/lib/server/queries"
 import { getCurrentUser } from "@/lib/server/session"
 import { listWebhooksForUser } from "@/lib/server/webhooks"
@@ -18,9 +19,11 @@ const DeveloperPage = async () => {
     publicOriginFromHeaders(),
   ])
   if (!shell || !user) redirect("/sign-in")
-  const [tokens, webhooks] = await Promise.all([
+  const [tokens, webhooks, connections, options] = await Promise.all([
     listApiTokensForUser(user._id),
     listWebhooksForUser(user),
+    listMcpConnections(user),
+    consentWorkspaces(user),
   ])
   const workspaces: DeveloperWorkspaceOption[] = shell.workspaces
     .filter((workspace) => workspace.role === "owner" || workspace.role === "admin")
@@ -40,6 +43,7 @@ const DeveloperPage = async () => {
 
   return (
     <DeveloperSettings
+      mcpAccess={{ connections, options }}
       tokens={tokens}
       webhooks={webhooks}
       workspaces={workspaces}

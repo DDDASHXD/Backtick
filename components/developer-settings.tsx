@@ -8,6 +8,7 @@ import {
   SettingsPage,
   SettingsRow,
 } from "@/components/settings-layout"
+import { McpConnections } from "@/components/mcp-connections"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -43,10 +44,12 @@ export const DeveloperSettings = ({
   webhooks,
   workspaces,
   mcpUrl,
+  mcpAccess,
 }: {
   tokens: PublicApiToken[]
   webhooks: PublicWebhook[]
   workspaces: DeveloperWorkspaceOption[]
+  mcpAccess: React.ComponentProps<typeof McpConnections>
   mcpUrl: string
 }) => {
   const router = useRouter()
@@ -65,10 +68,6 @@ export const DeveloperSettings = ({
   const [deliveryPending, setDeliveryPending] = React.useState<string | null>(null)
 
   const selectedWorkspace = workspaces.find((row) => row.slug === workspaceSlug) ?? null
-
-  React.useEffect(() => {
-    setFolderId("workspace")
-  }, [workspaceSlug])
 
   return (
     <SettingsPage
@@ -264,7 +263,10 @@ export const DeveloperSettings = ({
               <Select
                 value={workspaceSlug || null}
                 onValueChange={(value) => {
-                  if (value) setWorkspaceSlug(value)
+                  if (value && value !== workspaceSlug) {
+                    setWorkspaceSlug(value)
+                    setFolderId("workspace")
+                  }
                 }}
               >
                 <SelectTrigger className="w-full" aria-label="Webhook workspace">
@@ -458,6 +460,7 @@ export const DeveloperSettings = ({
         )}
       </SettingsGroup>
 
+      <McpConnections {...mcpAccess} />
       <SettingsGroup
         title="MCP"
         description="Model Context Protocol endpoint for ChatGPT, Cursor, and other MCP clients. Uses OAuth or an API token above."

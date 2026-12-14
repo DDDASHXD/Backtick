@@ -25,3 +25,6 @@ export const scopeLabels: Record<McpScope, string> = {
   [NOTES_READ]: "Read workspaces and notes",
   [NOTES_WRITE]: "Create and edit notes and folders",
 }
+
+export const selectedScopes = (form: FormData): McpScope[] =>
+  form.get("write") === NOTES_WRITE ? [...MCP_SCOPES] : [NOTES_READ]

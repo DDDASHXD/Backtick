@@ -62,7 +62,7 @@ const requireAuth = (needed: McpScope) => {
   if (!hasScope(auth.scopes, needed)) {
     return {
       ok: false as const,
-      error: `Missing scope ${needed}. Reconnect with the required permissions.`,
+      error: `Missing scope ${needed}. Review access in Settings → Developer → Connected MCP apps or use an API token with this permission.`,
     }
   }
   return { ok: true as const, user: auth.user, scopes: auth.scopes }

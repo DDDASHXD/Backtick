@@ -2,10 +2,10 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import { test } from "node:test"
 
-import { hasScope, parseScopes, NOTES_READ, NOTES_WRITE } from "../lib/mcp/scopes"
-import { validateAuthorizeRequest } from "../lib/server/oauth"
+import { selectedScopes, hasScope, parseScopes, NOTES_READ, NOTES_WRITE } from "../lib/mcp/scopes"
+import { exchangeRefreshToken, verifyOAuthAccessToken, validateAuthorizeRequest } from "../lib/server/oauth"
 import { runAsUser, getRequestAuth, setFallbackAuth } from "../lib/server/request-user"
-import type { UserDoc } from "../lib/db"
+import { getClient, type UserDoc } from "../lib/db"
 import { ObjectId } from "mongodb"
 
 test("parseScopes defaults to read and write and expands write", () => {
@@ -112,4 +112,62 @@ test("runAsUser and fallback auth expose the current user", () => {
   assert.equal(getRequestAuth()?.user.email, "ada@example.com")
   setFallbackAuth(null)
   assert.equal(getRequestAuth(), null)
+})
+
+test("write access requires an explicit checkbox even when both scopes were requested", () => {
+  const form = new FormData()
+  form.set("scope", "notes:read notes:write")
+  assert.deepEqual(selectedScopes(form), [NOTES_READ])
+  form.set("scope", "notes:read")
+  form.set("write", NOTES_WRITE)
+  assert.deepEqual(selectedScopes(form), [NOTES_READ, NOTES_WRITE])
+})
+
+test("a refreshed OAuth token follows workspace edits, permission changes and disconnect", async (t) => {
+  const grant = {
+    _id: new ObjectId(), userId: new ObjectId(), clientId: "test",
+    resource: "https://example.com/api/mcp",
+    expiresAt: new Date(Date.now() + 60000),
+    tokenHash: createHash("sha256").update("original").digest("hex"),
+    scopes: [NOTES_READ] as string[],
+    workspaceIds: [new ObjectId().toString()],
+    revokedAt: null as Date | null,
+  }
+  const tokens = {
+    async findOne(query: { tokenHash?: string; _id?: ObjectId; revokedAt: Date | null }) {
+      if (query.revokedAt !== grant.revokedAt) return null
+      return (query._id?.equals(grant._id) || query.tokenHash === grant.tokenHash) ? grant : null
+    },
+    async updateOne(filter: { tokenHash: string }, update: { $set: object }) {
+      assert.equal(filter.tokenHash, grant.tokenHash)
+      Object.assign(grant, update.$set)
+      return { matchedCount: 1 }
+    },
+  }
+  t.mock.method(getClient(), "db", () => ({
+    collection: (name: string) => ({
+      createIndex: async () => "",
+      ...(name === "oauth_refresh_tokens" ? tokens : { findOne: async () => ({ _id: grant.userId }) }),
+    }),
+  }))
+  const input = { refreshToken: "original", clientId: grant.clientId }
+  assert.equal((await exchangeRefreshToken({ ...input, scope: NOTES_WRITE })).ok, false)
+  const result = await exchangeRefreshToken(input)
+  assert.ok(result.ok)
+  assert.equal((await exchangeRefreshToken(input)).ok, false)
+  const verify = () => verifyOAuthAccessToken(result.accessToken)
+  assert.deepEqual((await verify())?.scopes, [NOTES_READ])
+  grant.scopes = [NOTES_READ, NOTES_WRITE]
+  grant.workspaceIds = [new ObjectId().toString()]
+  assert.deepEqual((await verify())?.workspaceIds, grant.workspaceIds)
+  assert.deepEqual((await verify())?.scopes, grant.scopes)
+  const narrowed = await exchangeRefreshToken({
+    ...input, refreshToken: result.refreshToken, scope: NOTES_READ,
+  })
+  assert.ok(narrowed.ok)
+  assert.deepEqual((await verifyOAuthAccessToken(narrowed.accessToken))?.scopes, [NOTES_READ])
+  assert.deepEqual(grant.scopes, [NOTES_READ, NOTES_WRITE])
+  grant.revokedAt = new Date()
+  assert.equal(await verify(), null)
+  assert.equal((await exchangeRefreshToken({ ...input, refreshToken: narrowed.refreshToken })).ok, false)
 })

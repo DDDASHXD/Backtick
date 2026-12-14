@@ -2,10 +2,11 @@
 
 import { useState } from "react"
 
+import { McpPermissions } from "@/components/mcp-permissions"
 import { AccountFrame } from "@/components/account-frame"
 import { Button } from "@/components/ui/button"
 import { approveOAuthConsent } from "@/lib/server/oauth-actions"
-import { scopeLabels, type McpScope } from "@/lib/mcp/scopes"
+import { NOTES_WRITE, type McpScope } from "@/lib/mcp/scopes"
 
 export const OAuthConsentForm = ({
   clientId,
@@ -56,11 +57,8 @@ export const OAuthConsentForm = ({
         <input type="hidden" name="user_id" value={userId} />
         <div className="min-w-0">
           <p className="break-all font-medium">{clientId}</p>
-          <p className="mt-1 text-muted-foreground">This client requests permission to</p>
-          <ul className="mt-1 list-disc ps-5">
-            {scopes.map((scope) => <li key={scope}>{scopeLabels[scope]}</li>)}
-          </ul>
         </div>
+        <McpPermissions write={scopes.includes(NOTES_WRITE)} />
         <fieldset className="min-w-0">
           <legend className="sr-only">Workspace access</legend>
           <div className="mb-2 flex items-center justify-between">
