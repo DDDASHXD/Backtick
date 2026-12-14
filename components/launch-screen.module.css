@@ -1,0 +1,41 @@
+.screen {
+  display: none;
+}
+
+@media (display-mode: standalone) {
+  .screen {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 2147483647;
+    pointer-events: none;
+    background: #000 url("/backtick.svg") center / 120px 120px no-repeat;
+    /* Reveal the server-rendered page even if hydration fails. */
+    animation: dismiss 0s 5s forwards;
+  }
+
+  .screen[data-ready] {
+    animation:
+      dismiss 0s 5s forwards,
+      fade 220ms ease-out forwards;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .screen[data-ready] {
+      display: none;
+    }
+  }
+}
+
+@keyframes dismiss {
+  to {
+    visibility: hidden;
+  }
+}
+
+@keyframes fade {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
