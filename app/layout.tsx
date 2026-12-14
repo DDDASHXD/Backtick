@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     statusBarStyle: "black",
     startupImage: startupImages.map(({ url, media }) => ({ url, media })),
   },
-  icons: { icon: "/backtick.svg", apple: "/apple-touch-icon.png" },
+  icons: { apple: "/apple-touch-icon.png" },
   title: { default: "Backtick", template: "%s · Backtick" },
   description: "Self-hosted markdown workspaces.",
 }
