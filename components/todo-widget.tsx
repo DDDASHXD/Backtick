@@ -28,6 +28,8 @@ class TodoWidget extends WidgetType {
   }
   toDOM(view: EditorView) {
     const element = view.dom.ownerDocument.createElement("div")
+    // Keep card margins inside the border box CodeMirror measures for clicks.
+    element.style.display = "flow-root"
     this.root = createRoot(element)
     const change = (index: number, insert: string) => {
       if (
@@ -46,6 +48,10 @@ class TodoWidget extends WidgetType {
     }
     this.root.render(
       <TodoCards
+        ref={(node) => {
+          // React can mount the cards after CodeMirror measures the empty root.
+          if (node) view.requestMeasure()
+        }}
         todos={this.todos}
         people={this.people}
         change={view.state.readOnly ? undefined : change}

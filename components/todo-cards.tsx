@@ -259,16 +259,18 @@ function Editor({
 }
 
 export function TodoCards({
+  ref,
   todos,
   people = [],
   change,
 }: {
+  ref?: React.Ref<HTMLDivElement>
   todos: Todo[]
   people?: Person[]
   change?: (index: number, line: string) => void
 }) {
   return (
-    <div className="not-prose my-2 grid gap-2 font-sans text-sm leading-5 text-foreground whitespace-normal">
+    <div ref={ref} className="not-prose my-2 grid gap-2 font-sans text-sm leading-5 text-foreground whitespace-normal">
       {todos.map((source, index) => {
         const todo = resolveAssignees(source, people)
         const save = (next: Todo) => change?.(index, formatTodo(next))
