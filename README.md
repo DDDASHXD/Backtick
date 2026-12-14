@@ -47,3 +47,11 @@ With S3 enabled, you can change your profile icon in **Account settings**. Works
 Keep your existing MongoDB URI, S3 paths, and encryption secrets. The database defaults and object prefixes retain their original names so existing installations can still access their data.
 
 Sign in again after upgrading. Browser preferences may reset, and saved links to individual headings now use the `#backtick-heading-` prefix. Update API clients and webhook receivers to use the [Backtick headers](API.md). Existing API tokens remain valid. For local MCP clients, use `BACKTICK_API_TOKEN`.
+
+### Web Push notifications
+
+Serve Backtick over HTTPS and set `APP_URL` to its public HTTPS origin. Optionally set `VAPID_SUBJECT` to a contact URI such as `mailto:admin@example.org`. Backtick generates its VAPID key pair on first use. Keep the MongoDB `push_keys` collection private and include it in backups.
+
+Open **Settings → Notifications** on each device and enable push. On iOS or iPadOS 16.4 or newer, add Backtick to the Home Screen and launch it there first. On Android, use Chrome or Firefox. Signing out or letting the session expire stops delivery. Enable push again after signing back in.
+
+To verify delivery, use another account to invite the first account, then open the alert and accept the invitation. Create, rename, move, trash and restore a shared note from the other account. Check that muted events and your own changes produce no alerts.

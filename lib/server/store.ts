@@ -44,6 +44,7 @@ import { discardIdentityImage } from "@/lib/server/identity-images"
 import { imageWriter, movePublicationCoverToS3, selectImageWriteConfig, storeImage, type ParsedImage } from "@/lib/server/image-storage"
 import { newNoteDocument } from "@/lib/server/new-note"
 import { canWriteFromContext, loadDiscussionNote, loadPostingNote, uploadBelongsToNote } from "@/lib/server/note-surfaces"
+import { pushActivity } from "@/lib/server/push"
 import { deliverNotification } from "@/lib/server/notifications"
 import { withPublicAddressLock } from "@/lib/server/publication-lock"
 import { endSession, getCurrentUser, startSession } from "@/lib/server/session"
@@ -722,6 +723,7 @@ const createFolderWithAddress = async (
     updatedAt: now,
     deletedAt: null,
   })
+  pushActivity(loaded.workspace, user, "created", { name: trimmed.slice(0, 120) })
   emitFolderWebhook("folder.created", loaded.workspace, {
     _id: id,
     parentId: parent,
@@ -754,6 +756,7 @@ const renameFolderWithAddress = async (slug: string, folderId: string, name: str
     { _id: folder._id },
     { $set: { name: trimmed.slice(0, 120), slug: nextSlug, updatedAt: new Date() } }
   )
+  pushActivity(loaded.workspace, user, "renamed", { name: trimmed.slice(0, 120) }, folder.name)
   emitFolderWebhook("folder.updated", loaded.workspace, {
     _id: folder._id,
     parentId: folder.parentId,
@@ -811,6 +814,7 @@ export const deleteFolderFor = async (slug: string, folderId: string) => {
     { workspaceId: loaded.workspace._id, folderId: { $in: ids }, deletedAt: null },
     { $set: { deletedAt: now, updatedAt: now } }
   )
+  pushActivity(loaded.workspace, user, "trashed", target)
   emitFolderWebhook("folder.trashed", loaded.workspace, {
     _id: target._id,
     parentId: target.parentId,
@@ -878,6 +882,7 @@ const restoreFolderWithAddress = async (slug: string, folderId: string) => {
     { folderId: { $in: ids }, deletedAt: stamp },
     { $set: { deletedAt: null, updatedAt: new Date() } }
   )
+  pushActivity(loaded.workspace, user, "restored", target)
   emitFolderWebhook("folder.restored", loaded.workspace, {
     _id: target._id,
     parentId: target.parentId,
@@ -1080,6 +1085,7 @@ export const createNoteFor = async (slug: string, folderId: string | null) => {
   const id = new ObjectId()
   const document = newNoteDocument(id, loaded.workspace._id, user._id, parent)
   await (await notes()).insertOne(document)
+  pushActivity(loaded.workspace, user, "created", document)
   emitNoteWebhook("note.created", loaded.workspace, document)
   refresh()
   return { ok: true as const, id: id.toString() }
@@ -1113,9 +1119,7 @@ export const duplicateNoteFor = async (slug: string, noteId: string) => {
     ? (await (await uploads()).find({ _id: { $in: referenced } }).toArray())
       .filter((upload) => uploadBelongsToNote(upload, note)).map((upload) => upload._id)
     : []
-  await (
-    await notes()
-  ).insertOne({
+  const copy: NoteDoc = {
     ...note,
     _id: id,
     title: `Copy of ${note.title}`.slice(0, 200),
@@ -1131,7 +1135,9 @@ export const duplicateNoteFor = async (slug: string, noteId: string) => {
     commentsEnabled: false,
     publication: null,
     attachmentIds: inherited,
-  })
+  }
+  await (await notes()).insertOne(copy)
+  pushActivity(loaded.workspace, user, "created", copy)
   refresh()
   return { ok: true as const, id: id.toString() }
 }
@@ -1153,6 +1159,7 @@ export const deleteNoteFor = async (slug: string, noteId: string) => {
   await (
     await notes()
   ).updateOne({ _id: note._id }, { $set: { deletedAt: new Date(), updatedAt: new Date() } })
+  pushActivity(loaded.workspace, user, "trashed", note)
   emitNoteWebhook("note.trashed", loaded.workspace, note)
   refresh()
   return { ok: true as const }
@@ -1179,6 +1186,7 @@ const restoreNoteWithAddress = async (slug: string, noteId: string) => {
   await (
     await notes()
   ).updateOne({ _id: note._id }, { $set: { deletedAt: null, updatedAt: new Date() } })
+  pushActivity(loaded.workspace, user, "restored", note)
   emitNoteWebhook("note.restored", loaded.workspace, note)
   refresh()
   return { ok: true as const }
@@ -1271,6 +1279,7 @@ const moveNoteWithAddress = async (
       },
     }
   )
+  pushActivity(loaded.workspace, user, "moved", note)
   emitNoteWebhook("note.updated", loaded.workspace, {
     ...note,
     folderId: parent,
@@ -1431,7 +1440,7 @@ export const createQuickNoteFor = async (user: UserDoc, noteId: string, input: u
   }
   try {
     // Retrying the first save can match the original insert, but must never overwrite a note.
-    const saved = await (await notes()).findOneAndUpdate(
+    const result = await (await notes()).findOneAndUpdate(
       {
         _id: id,
         workspaceId: note.workspaceId,
@@ -1445,8 +1454,10 @@ export const createQuickNoteFor = async (user: UserDoc, noteId: string, input: u
         tags: note.tags,
       },
       { $setOnInsert: note },
-      { upsert: true, returnDocument: "after" }
+      { upsert: true, returnDocument: "after", includeResultMetadata: true }
     )
+    const saved = result.value
+    if (result.lastErrorObject?.upserted) pushActivity(loaded.workspace, user, "created", note)
     if (!saved) throw new Error("Quick note creation did not return a note.")
     const referenced = [...markdownAttachmentIds(saved.content, uploadOrigin())].map((value) => oid(value)!)
     if (referenced.length) {
@@ -1684,6 +1695,7 @@ const patchNoteWithAddress = async (
   const settings = managing ? await noteSettingsResult(updated, Boolean(membership)) : undefined
   if (writing) {
     const workspace = await (await workspaces()).findOne({ _id: updated.workspaceId })
+    if (workspace && patch.title !== undefined) pushActivity(workspace, user, "renamed", updated, note.title)
     if (workspace) emitNoteWebhook("note.updated", workspace, updated)
   }
   refresh()

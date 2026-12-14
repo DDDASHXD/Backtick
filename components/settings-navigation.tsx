@@ -5,6 +5,7 @@ import {
   Database01Icon,
   Folder01Icon,
   GithubIcon,
+  Notification01Icon,
   PaintBoardIcon,
   Setting07Icon,
   SourceCodeIcon,
@@ -33,6 +34,7 @@ import { cn } from "@/lib/utils"
 const personal = [
   { href: "/settings", label: "Appearance", icon: PaintBoardIcon },
   { href: "/settings/editor", label: "Editor", icon: SourceCodeIcon },
+  { href: "/settings/notifications", label: "Notifications", icon: Notification01Icon },
   { href: "/settings/account", label: "Account", icon: UserCircleIcon },
   { href: "/settings/developer", label: "Developer", icon: ApiIcon },
 ]

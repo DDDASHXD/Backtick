@@ -67,6 +67,7 @@ export type GithubConnectionDoc = {
 }
 
 export type SessionDoc = {
+  push?: import("@/lib/push").DevicePush
   _id: ObjectId
   userId: ObjectId
   expiresAt: Date
@@ -338,6 +339,7 @@ export const getDb = async () => {
 const ensureIndexes = async (database: Db) => {
   await Promise.all([
     database.collection("users").createIndex({ email: 1 }, { unique: true }),
+    database.collection("sessions").createIndex({ "push.endpoint": 1 }, { sparse: true, unique: true }),
     database.collection("sessions").createIndex({ expiresAt: 1 }),
     database.collection("workspaces").createIndex({ slug: 1 }, { unique: true }),
     database

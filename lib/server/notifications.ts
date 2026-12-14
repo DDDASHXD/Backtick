@@ -9,6 +9,7 @@ import {
   workspaces,
   type NotificationDoc,
 } from "@/lib/db"
+import { pushInvitation } from "@/lib/server/push"
 import { getCurrentUser } from "@/lib/server/session"
 import type { NotificationRecord } from "@/lib/types"
 
@@ -21,7 +22,7 @@ export const deliverNotification = async (
   >,
   dedupeKey: string
 ) => {
-  await (
+  const result = await (
     await notifications()
   ).updateOne(
     { dedupeKey },
@@ -35,6 +36,7 @@ export const deliverNotification = async (
     },
     { upsert: true }
   )
+  if (result.upsertedCount) pushInvitation(notification)
 }
 
 const countUnread = async (recipientId: ObjectId) =>
