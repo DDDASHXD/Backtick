@@ -20,7 +20,7 @@ import { linkedEditors } from "../lib/linked-editors"
 import { findColorBlockRanges } from "../lib/markdown-color-blocks"
 import { expandEmojiShortcodes } from "../lib/markdown-emoji"
 import { richImageAttributes, richMarkdown } from "../lib/rich-markdown"
-import { fencedCodeLineDecorations } from "../lib/vendor/codemirror-rich-markdoc/rich-edit"
+import RichEditPlugin, { fencedCodeLineDecorations } from "../lib/vendor/codemirror-rich-markdoc/rich-edit"
 
 const peer = (initialState: EditorState) => ({
   state: initialState,
@@ -292,4 +292,26 @@ test("rich cards use individual top-level bullets alongside normal tasks", () =>
     }),
   })
   assert.deepEqual(seen, ["- [{} ] First", "- [ ] Normal", "- [{}x] Second"])
+})
+
+test("editing a card keeps the email array visible outside the cursor", () => {
+  const card = '- [{"people":["ada@example.org"],"remind":"2026-12-14T12:17:00.000Z"} ] Test'
+  const doc = card + "\n\n[Site](https://example.org)"
+  const state = EditorState.create({
+    doc,
+    selection: { anchor: card.length },
+    extensions: richMarkdown({}),
+  })
+  const plugin = new RichEditPlugin({
+    state,
+    visibleRanges: [{ from: 0, to: doc.length }],
+  })
+  const hidden: string[] = []
+  plugin.decorations.between(0, doc.length, (from, to, decoration) => {
+    if (decoration.spec.class === "cm-markdoc-hidden")
+      hidden.push(state.sliceDoc(from, to))
+  })
+  assert.ok(hidden.includes("https://example.org"))
+  assert.ok(!hidden.includes("ada@example.org"))
+  assert.ok(plugin.decorations.iter().from >= card.length)
 })

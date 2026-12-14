@@ -46,10 +46,12 @@ export const fencedCodeLineDecorations = (
   return lines
 }
 
+type VisibleEditor = Pick<EditorView, "state" | "visibleRanges">
+
 export default class RichEditPlugin implements PluginValue {
   decorations: DecorationSet
 
-  constructor(view: EditorView) {
+  constructor(view: VisibleEditor) {
     this.decorations = this.process(view)
   }
 
@@ -63,7 +65,7 @@ export default class RichEditPlugin implements PluginValue {
       this.decorations = this.process(update.view)
   }
 
-  process(view: EditorView): DecorationSet {
+  process(view: VisibleEditor): DecorationSet {
     const widgets: Range<Decoration>[] = []
     const { state } = view
 
@@ -72,6 +74,16 @@ export default class RichEditPlugin implements PluginValue {
         from,
         to,
         enter(node) {
+          // GFM parses ["name@example.org"] as a link. Keep the entire
+          // card source visible, even while its JSON is being edited.
+          if (
+            node.name === "ListItem" &&
+            state.sliceDoc(node.from, node.from + 4) === "- [{"
+          ) {
+            const line = state.doc.lineAt(node.from)
+            if (node.from === line.from && node.to === line.to) return false
+          }
+
           // Images have their own widget (or are left completely as source).
           if (node.name === "Image") return false
 
