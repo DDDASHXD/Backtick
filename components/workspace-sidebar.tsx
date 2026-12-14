@@ -217,7 +217,7 @@ export const WorkspaceSidebar = ({
         <NotificationsLink
           unread={unreadNotifications}
           active={pathname === "/notifications"}
-          className="h-9 ps-(--sidebar-icon-inset)"
+          className="h-9 md:ps-(--sidebar-icon-inset)"
           onNavigate={onNavigate}
         />
         <SidebarSettingsLink href={settingsHref} active={settingsActive} onNavigate={onNavigate} />
@@ -275,7 +275,7 @@ const SidebarSettingsLink = ({ href, active, onNavigate, compact = false }: {
       className={cn(
         buttonVariants({ variant: "ghost", size: compact ? "icon-lg" : "lg" }),
         "hover:bg-sidebar-accent",
-        compact ? "workspace-sidebar-icon-button" : cn(navigationRow, "w-full justify-start ps-(--sidebar-icon-inset)"),
+        compact ? "workspace-sidebar-icon-button" : cn(navigationRow, "w-full justify-start px-3 md:ps-(--sidebar-icon-inset)"),
       )}
     >
       <HugeiconsIcon icon={Setting07Icon} aria-hidden="true" className={navigationIcon} />
