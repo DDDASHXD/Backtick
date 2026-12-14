@@ -266,6 +266,15 @@ class HtmlWidget extends WidgetType {
   }
 }
 
+// CodeMirror measures the widget's border box. Keep child margins inside
+// that box so clicks below a rendered block map to the right line.
+function wrapRenderedBlock(block: HTMLElement) {
+  const wrapper = block.ownerDocument.createElement("div")
+  wrapper.style.display = "flow-root"
+  wrapper.appendChild(block)
+  return wrapper
+}
+
 class ColorBlockWidget extends WidgetType {
   constructor(
     private readonly type: ColorBlockType,
@@ -299,7 +308,7 @@ class ColorBlockWidget extends WidgetType {
     } catch {
       aside.textContent = this.inner
     }
-    return aside
+    return wrapRenderedBlock(aside)
   }
 
   ignoreEvent() {
@@ -328,7 +337,7 @@ class AlertWidget extends WidgetType {
     const aside = view.dom.ownerDocument.createElement("aside")
     aside.className = `cm-markdoc-renderBlock md-alert md-alert-${this.type}`
     aside.dataset.alert = this.type
-    if (!this.inner.trim()) return aside
+    if (!this.inner.trim()) return wrapRenderedBlock(aside)
     try {
       const source = expandEmojiShortcodes(this.inner)
       renderRichBlock(
@@ -342,7 +351,7 @@ class AlertWidget extends WidgetType {
     } catch {
       aside.textContent = this.inner
     }
-    return aside
+    return wrapRenderedBlock(aside)
   }
 
   ignoreEvent() {
@@ -366,7 +375,7 @@ class TimeQuoteWidget extends WidgetType {
     time.className = "md-time-stamp"
     time.textContent = this.stamp
     quote.append(time)
-    return quote
+    return wrapRenderedBlock(quote)
   }
 
   ignoreEvent() {
@@ -402,7 +411,7 @@ class TocWidget extends WidgetType {
       empty.className = "md-toc-empty"
       empty.textContent = "No headings yet"
       nav.append(empty)
-      return nav
+      return wrapRenderedBlock(nav)
     }
     const list = view.dom.ownerDocument.createElement("ul")
     list.className = "md-toc-list"
@@ -430,7 +439,7 @@ class TocWidget extends WidgetType {
       list.append(item)
     }
     nav.append(list)
-    return nav
+    return wrapRenderedBlock(nav)
   }
 
   ignoreEvent() {
