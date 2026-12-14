@@ -34,6 +34,7 @@ export type UserDoc = {
   emailUnverified?: boolean
   passwordHash: string
   role: AppRole
+  remindersEnabled?: boolean
   disabled: boolean
   createdAt: Date
   themeMode?: ThemeMode
@@ -193,7 +194,7 @@ export type NotificationDoc = {
   body: string
   createdAt: Date
   readAt: Date | null
-  event: { type: "invitation"; inviteId: ObjectId }
+  event: { type: "invitation"; inviteId: ObjectId } | { type: "reminder"; href: string }
 }
 
 export type BookmarkDoc = {

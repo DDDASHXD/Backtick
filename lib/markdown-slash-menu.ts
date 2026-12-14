@@ -6,7 +6,7 @@ import {
   snippet,
 } from "@codemirror/autocomplete"
 import { syntaxTree } from "@codemirror/language"
-import { Facet, type EditorState } from "@codemirror/state"
+import { Facet, EditorState } from "@codemirror/state"
 import {
   Decoration,
   EditorView,
@@ -127,6 +127,7 @@ const item = (
   apply,
 })
 
+const todoCompletion = item("todo", "To-do card", applyText("> [{} ] "), 7)
 const slashCompletions: readonly Completion[] = [
   item("bold", "**bold**", applySnippet("**${}**"), 10),
   item("italic", "*italic*", applySnippet("*${}*"), 9),
@@ -209,7 +210,8 @@ const inBlockedNode = (context: CompletionContext) => {
 
 /** IntelliSense-style Markdown inserts activated by typing `/`. */
 export const markdownSlashCompletion = (
-  context: CompletionContext
+  context: CompletionContext,
+  todos = false
 ): CompletionResult | null => {
   const match = context.matchBefore(slashQuery)
   if (!match) return null
@@ -221,9 +223,18 @@ export const markdownSlashCompletion = (
   return {
     from: match.from,
     to: match.to,
-    options: slashCompletions,
+    options: todos && match.from === context.state.doc.lineAt(match.from).from
+      ? [todoCompletion, ...slashCompletions]
+      : slashCompletions,
     validFor: /^\/[\w-]*$/,
   }
 }
 
 export const slashMenuCompletions = slashCompletions
+
+// CodeMirror matches pending results by source identity across transactions.
+export function slashMenuLanguageData(todosEnabled: () => boolean) {
+  const autocomplete = (context: CompletionContext) =>
+    markdownSlashCompletion(context, todosEnabled())
+  return EditorState.languageData.of(() => [{ autocomplete }])
+}

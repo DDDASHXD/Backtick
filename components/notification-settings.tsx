@@ -8,16 +8,22 @@ import {
   SettingsSwitch,
 } from "@/components/settings-layout"
 import { pushTopics, type PushTopic } from "@/lib/push"
-import { saveDevice } from "@/lib/server/push-actions"
+import { useExperimentals } from "./experimentals"
+import { saveDevice, saveReminderPreference } from "@/lib/server/push-actions"
 
 const all = Object.keys(pushTopics) as PushTopic[]
 export function NotificationSettings({
+  remindersEnabled,
   publicKey,
   device,
 }: {
+  remindersEnabled: boolean
   publicKey: string
   device: { endpoint: string; topics: PushTopic[] } | null
 }) {
+  const { todos } = useExperimentals()
+  const [reminders, setReminders] = useState(remindersEnabled)
+  const [reminderError, setReminderError] = useState(false)
   const [registration, setRegistration] = useState<ServiceWorkerRegistration>()
   const [subscription, setSubscription] = useState<PushSubscription | null>(
     null
@@ -112,6 +118,31 @@ export function NotificationSettings({
       title="Notifications"
       description="Choose which alerts to receive on this device."
     >
+      {todos && (
+        <SettingsGroup title="Reminders">
+          <SettingsSwitch
+            title="To-do reminders"
+            description="Receive reminders for cards assigned to you in your inbox. Turning this off also stops reminder pushes on all devices."
+            checked={reminders}
+            disabled={busy}
+            onCheckedChange={async (value) => {
+              setBusy(true)
+              try {
+                const saved = await saveReminderPreference(value)
+                if (saved) setReminders(value)
+                setReminderError(!saved)
+              } catch {
+                setReminderError(true)
+              } finally {
+                setBusy(false)
+              }
+            }}
+          />
+          {reminderError && (
+            <p role="alert">Could not save your reminder preference.</p>
+          )}
+        </SettingsGroup>
+      )}
       <SettingsGroup
         title="Push notifications"
         description="On iPhone or iPad, use Share → Add to Home Screen in Safari, then open Backtick from the Home Screen."
@@ -130,28 +161,34 @@ export function NotificationSettings({
         )}
       </SettingsGroup>
       <SettingsGroup
-        title="Activity"
-        description="Get alerts for invitations and changes other people make in your workspaces."
+        title="Push alerts on this device"
+        description="Choose which workspace notifications appear on this device."
         footer={
           <Link className="text-sm underline" href="/notifications">
-            Review invitations
+            Open inbox
           </Link>
         }
       >
-        {all.map((topic) => (
-          <SettingsSwitch
-            key={topic}
-            title={pushTopics[topic]}
-            checked={topics.includes(topic)}
-            disabled={!subscription || busy}
-            onCheckedChange={(value) =>
-              void change(
-                true,
-                value ? [...topics, topic] : topics.filter((t) => t !== topic)
-              )
-            }
-          />
-        ))}
+        {all
+          .filter((topic) => topic !== "reminders" || todos)
+          .map((topic) => (
+            <SettingsSwitch
+              key={topic}
+              title={pushTopics[topic]}
+              checked={
+                topics.includes(topic) && (topic !== "reminders" || reminders)
+              }
+              disabled={
+                !subscription || busy || (topic === "reminders" && !reminders)
+              }
+              onCheckedChange={(value) =>
+                void change(
+                  true,
+                  value ? [...topics, topic] : topics.filter((t) => t !== topic)
+                )
+              }
+            />
+          ))}
       </SettingsGroup>
     </SettingsPage>
   )

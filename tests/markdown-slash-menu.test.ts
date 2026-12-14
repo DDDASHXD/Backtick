@@ -12,6 +12,7 @@ import {
   slashCommandPlaceholderDecorations,
   slashCommandPlaceholderText,
   slashMenuCompletions,
+  slashMenuLanguageData,
   slashMenuOpenImage,
 } from "../lib/markdown-slash-menu"
 
@@ -32,6 +33,17 @@ const query = (doc: string) => {
   const { state, pos } = stateAt(doc)
   return markdownSlashCompletion(new CompletionContext(state, pos, false))
 }
+
+test("to-do insertion requires the experiment and a line start", () => {
+  const hasTodo = (doc: string, enabled: boolean) => {
+    const { state, pos } = stateAt(doc)
+    const result = markdownSlashCompletion(new CompletionContext(state, pos, false), enabled)
+    return result?.options.some(option => option.label === "/todo")
+  }
+  assert.ok(hasTodo("/to|", true))
+  assert.ok(!hasTodo("/to|", false))
+  assert.ok(!hasTodo("text /to|", true))
+})
 
 const applyAt = (doc: string, label: string) => {
   const completion = slashMenuCompletions.find((option) => option.label === label)
@@ -151,4 +163,22 @@ test("picking image opens the upload handler and clears the slash query", async 
   await Promise.resolve()
   assert.equal(editor.state.doc.toString(), "")
   assert.equal(opened, 1)
+})
+
+test("slash completion stays active across edits and reads the current experiment", () => {
+  let enabled = false
+  const initial = EditorState.create({
+    doc: "/",
+    extensions: [slashMenuLanguageData(() => enabled)],
+  })
+  const source = (state: EditorState) =>
+    state.languageDataAt<typeof markdownSlashCompletion>("autocomplete", state.doc.length)[0]
+  const labels = (state: EditorState) =>
+    source(state)(new CompletionContext(state, state.doc.length, false))?.options.map(item => item.label)
+  assert.ok(labels(initial)?.includes("/bold"))
+  assert.ok(!labels(initial)?.includes("/todo"))
+  enabled = true
+  const typed = initial.update({ changes: { from: 1, insert: "to" } }).state
+  assert.equal(source(initial), source(typed))
+  assert.ok(labels(typed)?.includes("/todo"))
 })

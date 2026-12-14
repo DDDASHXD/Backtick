@@ -22,6 +22,7 @@ const date = new Intl.DateTimeFormat("en", {
   timeZone: "UTC",
 })
 const states: Record<Exclude<NotificationRecord["event"]["status"], "pending">, string> = {
+  reminder: "Reminder",
   accepted: "Accepted",
   declined: "Declined",
   expired: "Expired",
@@ -50,6 +51,7 @@ const NotificationRow = ({ item }: { item: NotificationRecord }) => {
   const accept = () => act(() => respondToInvitation(item.id, "accept"))
   const decline = () => act(() => respondToInvitation(item.id, "decline"))
   const markRead = () => act(() => markNotificationRead(item.id))
+  const openLabel = event.type === "reminder" ? "Open note" : "Open workspace"
   const menu: MenuAction[] = []
   if (event.status === "pending") {
     menu.push(
@@ -57,7 +59,7 @@ const NotificationRow = ({ item }: { item: NotificationRecord }) => {
       { label: "Decline invitation", disabled: pending, onSelect: decline }
     )
   }
-  if (event.href) menu.push({ label: "Open workspace", href: event.href })
+  if (event.href) menu.push({ label: openLabel, href: event.href })
   if (!item.readAt) {
     menu.push({
       label: "Mark as read",
@@ -114,7 +116,7 @@ const NotificationRow = ({ item }: { item: NotificationRecord }) => {
               nativeButton={false}
               render={<Link href={event.href} />}
             >
-              Open workspace
+              {openLabel}
             </Button>
           ) : null}
           {!item.readAt ? (
@@ -182,7 +184,7 @@ export const NotificationInbox = ({
               </p>
               {!isOlderPage ? (
                 <p className="text-sm text-muted-foreground">
-                  Workspace invitations and account updates will appear here.
+                  Reminders, workspace invitations and account updates will appear here.
                 </p>
               ) : null}
             </div>

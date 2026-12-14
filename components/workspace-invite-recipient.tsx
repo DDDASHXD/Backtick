@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { PersonOption } from "./person-option"
 import {
   Combobox,
   ComboboxContent,
@@ -21,15 +21,6 @@ export type InviteRecipient = { text: string; person: PersonMatch | null }
 export const emptyInviteRecipient: InviteRecipient = { text: "", person: null }
 
 const noMatches: PersonMatch[] = []
-const getInitials = (name: string) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => Array.from(part)[0] ?? "")
-    .join("")
-    .toUpperCase()
-
 export const WorkspaceInviteRecipient = ({
   id,
   label,
@@ -137,15 +128,7 @@ export const WorkspaceInviteRecipient = ({
         <ComboboxList>
           {(person: PersonMatch) => (
             <ComboboxItem key={person.id} value={person}>
-              <Avatar aria-hidden="true">
-                <AvatarFallback className="bg-primary/10 text-xs font-medium text-foreground">
-                  {getInitials(person.name)}
-                </AvatarFallback>
-              </Avatar>
-              <span className="grid min-w-0 flex-1">
-                <span className="truncate font-medium">{person.name}</span>
-                <span className="truncate text-xs text-muted-foreground">{person.email}</span>
-              </span>
+              <PersonOption person={person} />
             </ComboboxItem>
           )}
         </ComboboxList>

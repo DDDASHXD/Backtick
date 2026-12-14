@@ -17,6 +17,7 @@ import { parseAlertBlockquote } from "@/lib/markdown-alerts"
 import { parseTimeBlockquote } from "@/lib/markdown-time"
 
 export type BlockOptions = {
+  quoteWidget?: (source: string, from: number) => WidgetType | null
   render: (node: RenderableTreeNode, parent: HTMLElement) => void
 }
 
@@ -82,7 +83,8 @@ function replaceBlocks(state: EditorState, options: BlockOptions) {
       if (touchesSelection(state, from, to)) return false
       decorations.push(
         Decoration.replace({
-          widget: new RenderBlockWidget(state.sliceDoc(from, to), options),
+          widget: (node.name === "Blockquote" && options.quoteWidget?.(state.sliceDoc(from, to), from)) ||
+            new RenderBlockWidget(state.sliceDoc(from, to), options),
           block: true,
         }).range(from, to),
       )

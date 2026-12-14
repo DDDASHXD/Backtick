@@ -1,4 +1,5 @@
 export const defaultExperimentals = {
+  todos: false,
   github: false,
   workspaceBanner: true,
 }

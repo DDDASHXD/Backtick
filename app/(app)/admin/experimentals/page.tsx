@@ -8,6 +8,11 @@ import { setExperimental } from "@/lib/server/experimental-actions"
 
 const features = [
   {
+    key: "todos",
+    title: "To-do cards",
+    description: "Turn > [{} ] Task into an editable card with workspace assignees and scheduled reminders. Turning this off pauses reminders.",
+  },
+  {
     key: "github",
     title: "GitHub integration",
     description: "Show GitHub in admin settings and allow users to sync notes and folders with GitHub repositories.",

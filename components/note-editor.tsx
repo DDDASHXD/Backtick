@@ -56,7 +56,7 @@ import { NOTE_MD_SURFACE } from "@/lib/markdown-html";
 import { orderedListIndentKeymap } from "@/lib/markdown-ordered-lists";
 import { markdownEmojiCompletion } from "@/lib/markdown-emoji-menu";
 import {
-  markdownSlashCompletion,
+  slashMenuLanguageData,
   slashCommandPlaceholder,
   slashMenuOpenImage
 } from "@/lib/markdown-slash-menu";
@@ -106,6 +106,8 @@ import {
   type PersonalAppearance
 } from "@/lib/personal-appearance";
 import { hasQuickNoteText } from "@/lib/quick-note";
+import { todoWidget } from "./todo-widget";
+import type { Person } from "@/lib/todos";
 import { richMarkdown } from "@/lib/rich-markdown";
 import { safeNextPath } from "@/lib/slug";
 import { connectSplitScroll } from "@/lib/split-scroll";
@@ -411,6 +413,7 @@ const noteHeaders = (shareContext?: string): HeadersInit => ({
 });
 
 export const NoteEditor = ({
+  people,
   noteId,
   initialTitle,
   initialAutoTitle,
@@ -484,6 +487,7 @@ export const NoteEditor = ({
   quickNote?: boolean;
   initialAuthorTab?: NoteAuthorTab;
   canManage: boolean;
+  people?: Person[];
   workspace?: { slug: string; name: string };
   gitSync?: NoteGitSync;
 }) => {
@@ -668,7 +672,7 @@ export const NoteEditor = ({
       });
     }
   });
-  const { github } = useExperimentals();
+  const { github, todos } = useExperimentals();
   const { refresh, replace } = useRouter();
   const workspaceSlug = workspace?.slug;
   const initialManualTitle = initialAutoTitle ? undefined : initialTitle;
@@ -751,8 +755,11 @@ export const NoteEditor = ({
     : persisted
       ? `note=${encodeURIComponent(noteId)}`
       : undefined;
+  const todoCommands = React.useEffectEvent(() => todos && Boolean(people));
   const currentRichLanguage = React.useEffectEvent(() =>
-    richMarkdown({ assetQuery, uploadOrigin })
+    richMarkdown({ assetQuery, uploadOrigin,
+      quoteWidget: todos && people ? (source, from) => todoWidget(source, from, people) : undefined
+    })
   );
   const site = authorDialog ? publicationSite(folders, folderId) : undefined;
   const publicationPrefix = `${(site && folderId && publicFolderPath(folders, site, folderId)) || "/p"}/`;
@@ -1124,10 +1131,8 @@ export const NoteEditor = ({
       bracketMatching(),
       autocompletion(),
       slashMenuOpenImage.of((view) => openImageDialogRef.current(view)),
-      EditorState.languageData.of(() => [
-        { autocomplete: markdownSlashCompletion },
-        { autocomplete: markdownEmojiCompletion },
-      ]),
+      slashMenuLanguageData(todoCommands),
+      EditorState.languageData.of(() => [{ autocomplete: markdownEmojiCompletion }]),
       slashCommandPlaceholder,
       highlightSelectionMatches(),
       EditorView.updateListener.of((update) => {
@@ -1414,7 +1419,7 @@ export const NoteEditor = ({
     richView.current?.dispatch({
       effects: richLanguageCompartment.reconfigure(currentRichLanguage())
     });
-  }, [assetQuery, uploadOrigin]);
+  }, [assetQuery, uploadOrigin, todos, people]);
 
   React.useEffect(() => {
     sourceView.current?.requestMeasure();
@@ -1970,6 +1975,12 @@ export const NoteEditor = ({
                         content={bookContent}
                         assetQuery={assetQuery}
                         uploadOrigin={uploadOrigin}
+                        people={people}
+                        onTodoChange={(from, to, insert) => {
+                          const view = sourceView.current;
+                          if (!view || view.state.readOnly || contentRef.current !== content) return;
+                          view.dispatch({ changes: { from, to, insert }, annotations: isolateHistory.of("full") });
+                        }}
                         onTaskToggle={toggleTask}
                         className="markdown prose prose-neutral dark:prose-invert mx-auto max-w-2xl px-6 py-8 prose-headings:tracking-tight prose-h1:font-semibold prose-h2:font-semibold prose-hr:my-8 @md:px-8 @md:py-10"
                       />

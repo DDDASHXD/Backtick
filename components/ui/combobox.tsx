@@ -20,22 +20,25 @@ import {
 const Combobox = ComboboxPrimitive.Root
 
 const ComboboxInput = ({
+  clearable = true,
   className,
   ...props
-}: ComboboxPrimitive.Input.Props) => (
+}: ComboboxPrimitive.Input.Props & { clearable?: boolean }) => (
   <InputGroup className={cn("gap-1", className)}>
     <InputGroupAddon>
       <HugeiconsIcon icon={SearchIcon} aria-hidden="true" />
     </InputGroupAddon>
     <ComboboxPrimitive.Input render={<InputGroupInput />} {...props} />
     <InputGroupAddon align="inline-end">
-      <ComboboxPrimitive.Clear
-        aria-label="Clear recipient"
-        data-slot="combobox-clear"
-        render={<InputGroupButton size="icon-xs" />}
-      >
-        <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" />
-      </ComboboxPrimitive.Clear>
+      {clearable && (
+        <ComboboxPrimitive.Clear
+          aria-label="Clear recipient"
+          data-slot="combobox-clear"
+          render={<InputGroupButton size="icon-xs" />}
+        >
+          <HugeiconsIcon icon={Cancel01Icon} aria-hidden="true" />
+        </ComboboxPrimitive.Clear>
+      )}
       <ComboboxPrimitive.Trigger
         aria-label="Toggle suggestions"
         className="group-has-data-[slot=combobox-clear]/input-group:hidden"

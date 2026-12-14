@@ -5,10 +5,10 @@ import { FolderTrail } from "@/components/folder-trail"
 import { NoteEditor } from "@/components/note-editor"
 import { MarkdownView } from "@/components/markdown-view"
 import { uploadOrigin } from "@/lib/cookie"
-import { readImageUploadLimit } from "@/lib/db"
+import { memberships, users, readExperimentals, readImageUploadLimit, oid } from "@/lib/db"
 import { renderRecipe } from "@/lib/markdown-recipe"
 import { markdownBody } from "@/lib/markdown-frontmatter"
-import { canManageNote, canWriteNote } from "@/lib/permissions"
+import { canReadNote, canManageNote, canWriteNote } from "@/lib/permissions"
 import { getNoteForUser, getShellData } from "@/lib/server/queries"
 import { restoreNote } from "@/lib/server/mutations"
 import { tagsForNotes } from "@/lib/workspace-notes"
@@ -55,6 +55,19 @@ const NotePage = async ({
     )
   }
 
+  const people = []
+  if ((await readExperimentals()).todos) {
+    const members = await (await memberships()).find({ workspaceId: oid(loaded.workspace.id)! }).toArray()
+    const ids = members.filter(member =>
+      canReadNote({ id: member.userId.toString() }, loaded.note, member)
+    ).map(member => member.userId)
+    const readers = await (await users()).find(
+      { _id: { $in: ids }, disabled: { $ne: true } },
+      { projection: { name: 1, email: 1 } }
+    ).sort({ name: 1 }).toArray()
+    for (const reader of readers) people.push({ id: reader._id.toString(), name: reader.name, email: reader.email })
+  }
+
   if (!writable) {
     return (
       <div className="workspace-page">
@@ -68,6 +81,7 @@ const NotePage = async ({
           />
           <h1 className="workspace-title mt-3 wrap-anywhere">{loaded.note.title}</h1>
           <MarkdownView
+            people={people}
             content={markdownBody(renderRecipe(loaded.note.content))}
             hideFrontmatter={false}
             assetQuery={`note=${encodeURIComponent(noteId)}`}
@@ -86,6 +100,7 @@ const NotePage = async ({
 
   return (
     <NoteEditor
+      people={people}
       key={loaded.note.id}
       noteId={loaded.note.id}
       uploadOrigin={assetOrigin}

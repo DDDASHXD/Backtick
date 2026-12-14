@@ -13,15 +13,15 @@ import remarkGfm from "remark-gfm"
 
 import { remarkAlphabeticalLists } from "@/lib/markdown-alpha-lists"
 import { remarkQuoteAlerts } from "@/lib/markdown-alerts"
-import { remarkCodeFenceOptions, rehypeCodeFence } from "@/lib/markdown-code-fence"
+import {
+  remarkCodeFenceOptions,
+  rehypeCodeFence,
+} from "@/lib/markdown-code-fence"
 import { remarkColorBlocks } from "@/lib/markdown-color-blocks"
 import { remarkEmoji } from "@/lib/markdown-emoji"
 import { recipeSourceOffset, renderRecipe } from "@/lib/markdown-recipe"
 import { maskMarkdownFrontmatter } from "@/lib/markdown-frontmatter"
-import {
-  markdownHtmlSchema,
-  NOTE_MD_SURFACE,
-} from "@/lib/markdown-html"
+import { markdownHtmlSchema, NOTE_MD_SURFACE } from "@/lib/markdown-html"
 import { remarkInlineMarkup } from "@/lib/markdown-inline"
 import { remarkTimeQuotes } from "@/lib/markdown-time"
 import {
@@ -34,6 +34,9 @@ import {
   rehypeReaderHeadings,
   type ReaderOutline,
 } from "@/lib/reader-markdown"
+import { parseTodoBlock, type Person } from "@/lib/todos"
+import { useExperimentals } from "./experimentals"
+import { TodoCards } from "./todo-cards"
 import { cn } from "@/lib/utils"
 
 import "highlight.js/styles/github-dark.css"
@@ -117,7 +120,7 @@ const rehypeTaskMarkers =
 
     const markTask = (item: MarkdownElement) => {
       const first = item.children.find(
-        (child) => child.type !== "text" || child.value.trim(),
+        (child) => child.type !== "text" || child.value.trim()
       )
       const children =
         first?.type === "element" && first.tagName === "p"
@@ -199,6 +202,47 @@ const MarkdownCheckbox = ({
   )
 }
 
+type TodoChange = (from: number, to: number, insert: string) => void
+const TodoContext = React.createContext<{
+  source: string
+  people?: Person[]
+  change?: TodoChange
+} | null>(null)
+
+function Quote({
+  node,
+  ...props
+}: React.ComponentProps<"blockquote"> & { node?: MarkdownElement }) {
+  const context = React.useContext(TodoContext)
+  const position = node?.position
+  if (context && position && position.start.column === 1) {
+    const bom = context.source.startsWith("\uFEFF") ? 1 : 0
+    const start = (position.start.offset ?? 0) + bom
+    const block = context.source.slice(start, (position.end.offset ?? 0) + bom)
+    const todos = parseTodoBlock(block)
+    if (todos)
+      return (
+        <TodoCards
+          todos={todos}
+          people={context.people}
+          change={
+            context.change &&
+            ((index, line) => {
+              const lines = block.split("\n")
+              const from =
+                start +
+                lines
+                  .slice(0, index)
+                  .reduce((sum, text) => sum + text.length + 1, 0)
+              context.change?.(from, from + lines[index].trimEnd().length, line)
+            })
+          }
+        />
+      )
+  }
+  return <blockquote {...props} />
+}
+
 const markdownComponents: Options["components"] = {
   a: ({ node, href, ...props }) => {
     const newTab =
@@ -221,6 +265,7 @@ const markdownComponents: Options["components"] = {
       referrerPolicy="no-referrer"
     />
   ),
+  blockquote: Quote,
   input: MarkdownCheckbox,
 }
 
@@ -235,6 +280,8 @@ export const MarkdownView = ({
   uploadOrigin,
   headingAnchors = false,
   outline,
+  people,
+  onTodoChange,
   onTaskToggle,
 }: {
   content: string
@@ -245,6 +292,8 @@ export const MarkdownView = ({
   uploadOrigin?: string
   headingAnchors?: boolean
   outline?: ReaderOutline
+  people?: Person[]
+  onTodoChange?: TodoChange
   onTaskToggle?: TaskToggle
 }) => {
   const plugins: Options["rehypePlugins"] = [
@@ -255,34 +304,54 @@ export const MarkdownView = ({
     plugins.push([rehypeReaderHeadings, { outline }])
   // Expand [toc] after reader headings so permalink IDs stay aligned.
   plugins.push(rehypeTableOfContents)
-  const toggle: TaskToggle | undefined = onTaskToggle && hideFrontmatter
-    ? (marker, checked) => {
-        const from = recipeSourceOffset(content, marker.from)
-        onTaskToggle({ ...marker, from, to: from + marker.to - marker.from }, checked)
-      }
-    : onTaskToggle
+  const toggle: TaskToggle | undefined =
+    onTaskToggle && hideFrontmatter
+      ? (marker, checked) => {
+          const from = recipeSourceOffset(content, marker.from)
+          onTaskToggle(
+            { ...marker, from, to: from + marker.to - marker.from },
+            checked
+          )
+        }
+      : onTaskToggle
+  const source = hideFrontmatter
+    ? maskMarkdownFrontmatter(renderRecipe(content))
+    : content
+  const change: TodoChange | undefined =
+    onTodoChange && hideFrontmatter
+      ? (from, to, insert) =>
+          onTodoChange(
+            recipeSourceOffset(content, from),
+            recipeSourceOffset(content, to),
+            insert
+          )
+      : onTodoChange
   return (
-    <TaskToggleContext.Provider value={toggle}>
-      <div className={cn(NOTE_MD_SURFACE, className)}>
-        <ReactMarkdown
-          remarkPlugins={remarkPlugins}
-          remarkRehypeOptions={footnoteOptions}
-          rehypePlugins={plugins}
-          components={markdownComponents}
-          urlTransform={
-            assetQuery || uploadOrigin
-              ? (url, key, node) => {
-                  const safe = defaultUrlTransform(url)
-                  return key === "src" && node.tagName === "img"
-                    ? withReaderAssetQuery(safe, assetQuery, uploadOrigin)
-                    : safe
-                }
-              : undefined
-          }
-        >
-          {hideFrontmatter ? maskMarkdownFrontmatter(renderRecipe(content)) : content}
-        </ReactMarkdown>
-      </div>
-    </TaskToggleContext.Provider>
+    <TodoContext.Provider
+      value={useExperimentals().todos ? { source, people, change } : null}
+    >
+      <TaskToggleContext.Provider value={toggle}>
+        <div className={cn(NOTE_MD_SURFACE, className)}>
+          <ReactMarkdown
+            remarkPlugins={remarkPlugins}
+            remarkRehypeOptions={footnoteOptions}
+            rehypePlugins={plugins}
+            components={markdownComponents}
+            urlTransform={
+              assetQuery || uploadOrigin
+                ? (url, key, node) => {
+                    const safe = defaultUrlTransform(url)
+                    return key === "src" && node.tagName === "img"
+                      ? withReaderAssetQuery(safe, assetQuery, uploadOrigin)
+                      : safe
+                  }
+                : undefined
+            }
+          >
+            {source}
+          </ReactMarkdown>
+        </div>
+      </TaskToggleContext.Provider>
+    </TodoContext.Provider>
   )
 }

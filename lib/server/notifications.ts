@@ -9,7 +9,7 @@ import {
   workspaces,
   type NotificationDoc,
 } from "@/lib/db"
-import { pushInvitation } from "@/lib/server/push"
+import { pushInbox } from "@/lib/server/push"
 import { getCurrentUser } from "@/lib/server/session"
 import type { NotificationRecord } from "@/lib/types"
 
@@ -36,7 +36,7 @@ export const deliverNotification = async (
     },
     { upsert: true }
   )
-  if (result.upsertedCount) pushInvitation(notification)
+  if (result.upsertedCount) pushInbox(notification)
 }
 
 const countUnread = async (recipientId: ObjectId) =>
@@ -68,7 +68,7 @@ export const getNotificationInbox = async (before?: string) => {
   )
     .find({
       recipientId,
-      _id: { $in: page.map((item) => item.event.inviteId) },
+      _id: { $in: page.flatMap(({ event }) => event.type === "invitation" ? [event.inviteId] : []) },
     })
     .toArray()
   const byId = new Map(
@@ -96,6 +96,15 @@ export const getNotificationInbox = async (before?: string) => {
   )
   const now = new Date()
   const items = page.map((item): NotificationRecord => {
+    const common = {
+      id: item._id.toString(),
+      title: item.title,
+      body: item.body,
+      createdAt: item.createdAt.toISOString(),
+      readAt: item.readAt?.toISOString() ?? null,
+    }
+    if (item.event.type === "reminder")
+      return { ...common, event: { ...item.event, status: "reminder" } }
     const invite = byId.get(item.event.inviteId.toString())
     let status: NotificationRecord["event"]["status"] = "unavailable"
     if (invite?.acceptedAt) status = "accepted"
@@ -105,11 +114,7 @@ export const getNotificationInbox = async (before?: string) => {
       ? workspaceSlugs.get(invite.workspaceId.toString())
       : null
     return {
-      id: item._id.toString(),
-      title: item.title,
-      body: item.body,
-      createdAt: item.createdAt.toISOString(),
-      readAt: item.readAt?.toISOString() ?? null,
+      ...common,
       event: {
         type: item.event.type,
         status,

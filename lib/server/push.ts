@@ -132,23 +132,27 @@ function schedule(task: () => Promise<void>) {
   }
 }
 
-export function pushInvitation({
+export function pushInbox({
   recipientId,
   title,
   body,
+  event,
 }: MessageWithoutUrl) {
   schedule(() =>
-    send([recipientId], "invitations", { title, body, url: "/notifications" })
+    event.type === "reminder"
+      ? send([recipientId], "reminders", { title, body, url: event.href })
+      : send([recipientId], "invitations", { title, body, url: "/notifications" })
   )
 }
 type MessageWithoutUrl = Pick<Message, "title" | "body"> & {
   recipientId: ObjectId
+  event: import("@/lib/db").NotificationDoc["event"]
 }
 
 export function pushActivity(
   workspace: WorkspaceDoc,
   actor: UserDoc,
-  topic: Exclude<PushTopic, "invitations">,
+  topic: Exclude<PushTopic, "invitations" | "reminders">,
   item: NoteDoc | { name: string },
   previous?: string
 ) {

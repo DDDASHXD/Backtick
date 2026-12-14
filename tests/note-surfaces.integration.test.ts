@@ -23,6 +23,11 @@ import { GET as getImage } from "../app/api/uploads/[id]/route"
 import { POST as postImage } from "../app/api/uploads/route"
 import { GET as checkSiteAddress } from "../app/api/workspaces/[workspace]/folders/[folderId]/address/route"
 import PublicPage, { generateMetadata } from "../app/p/[site]/[[...path]]/page"
+import { saveReminderPreference } from "../lib/server/push-actions"
+import { runReminders } from "../lib/server/todo-reminders"
+import { getNotificationInbox } from "../lib/server/notifications"
+import { formatTodo } from "../lib/todos"
+import { writeExperimental } from "../lib/db"
 import { encodeSession, SESSION_COOKIE } from "../lib/cookie"
 import {
   getClient,
@@ -224,6 +229,36 @@ test(
       }
       return new NextRequest(`http://localhost:3000${path}`, { ...init, headers })
     }
+
+    await t.test("to-do reminders respect the flag, membership and note access and deduplicate", async () => {
+      const content = formatTodo({
+        title: "Check proofs", done: false, remind: now.toISOString(),
+        people: [member, manager, outsider].map(person => person.email),
+      })
+      const note = page("proofs", null, { content, readPermission: "owner", writePermission: "owner" })
+      await notes.insertOne(note)
+      const inbox = db.collection("notifications")
+      await runReminders(+now)
+      assert.equal(await inbox.countDocuments(), 0)
+      await writeExperimental("todos", true)
+      try {
+        const toggle = (enabled: boolean) => requestScope(request("/settings/notifications", manager), () => saveReminderPreference(enabled))
+        assert.ok(await toggle(false))
+        await runReminders(+now)
+        assert.equal(await inbox.countDocuments(), 0)
+        assert.ok(await toggle(true))
+        await runReminders(+now)
+        await runReminders(+now + 60000)
+        assert.equal(await inbox.countDocuments(), 1)
+        const result = await requestScope(request("/notifications", manager), () => getNotificationInbox())
+        assert.equal(result?.unread, 1)
+        assert.equal(result?.items[0].event.href, `/w/${workspace}/note/${note._id}`)
+        assert.equal(result?.items[0].event.type, "reminder")
+      } finally {
+        await writeExperimental("todos", false)
+        await notes.deleteOne({ _id: note._id })
+      }
+    })
 
     await t.test("account appearance is private and concurrent patches to different settings merge", async () => {
       const path = "/api/account/appearance"

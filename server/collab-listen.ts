@@ -1,3 +1,4 @@
+import { startReminders } from "../lib/server/todo-reminders"
 import { DEFAULT_COLLAB_DEV_PORT } from "../lib/collab/config"
 import { createCollabServer } from "../lib/collab/server"
 
@@ -7,6 +8,7 @@ const hostname = process.env.COLLAB_HOSTNAME || "0.0.0.0"
 const main = async () => {
   const collab = await createCollabServer()
   await collab.listen(port, hostname)
+  startReminders()
   console.info(`[collab] listening on ${hostname}:${port}`)
 }
 
