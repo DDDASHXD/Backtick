@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto"
 import { revalidatePath } from "next/cache"
 
 import {
+  readExperimentals,
   readInstanceGithub,
   removeInstanceGithub,
   writeInstanceGithub,
@@ -24,6 +25,7 @@ export const changeInstanceGithub = async (
 ) => {
   if ((await getCurrentUser())?.role !== "admin")
     return errorResult("Instance admin access is required.")
+  if (!(await readExperimentals()).github) return errorResult("GitHub integration is disabled.")
   if (!["save", "remove"].includes(operation) || !(form instanceof FormData)) {
     return errorResult("Invalid GitHub settings action.")
   }

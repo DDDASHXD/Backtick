@@ -1,3 +1,4 @@
+import { defaultExperimentals, type Experimentals } from "@/lib/experimentals"
 import { Binary, MongoClient, ObjectId, type Collection, type Db } from "mongodb"
 import type { InstanceAppearance, ThemeMode } from "@/lib/appearance"
 import type { PersonalAppearance } from "@/lib/personal-appearance"
@@ -47,6 +48,7 @@ type InstanceSettingsDoc = {
   appearance?: InstanceAppearance
   storage?: SavedS3Config
   storageArchive?: Record<string, SavedS3Connection>
+  experimentals?: Partial<Experimentals>
   github?: SavedGithubOAuth
   imageUploadLimitMb?: number
   /** One-shot: old owner/owner notes opened to workspace members. */
@@ -432,6 +434,22 @@ export const readInstanceAppearance = async () =>
 
 export const readInstanceStorage = async () =>
   (await (await instanceSettings()).findOne({ _id: "instance" }, { projection: { storage: 1 } }))?.storage
+
+export const readExperimentals = async (): Promise<Experimentals> => {
+  const settings = await (await instanceSettings()).findOne(
+    { _id: "instance" },
+    { projection: { experimentals: 1 } },
+  )
+  return { ...defaultExperimentals, ...settings?.experimentals }
+}
+
+export const writeExperimental = async (feature: keyof Experimentals, enabled: boolean) => {
+  await (await instanceSettings()).updateOne(
+    { _id: "instance" },
+    { $set: { [`experimentals.${feature}`]: enabled } },
+    { upsert: true },
+  )
+}
 
 export const readInstanceGithub = async () =>
   (await (await instanceSettings()).findOne({ _id: "instance" }, { projection: { github: 1 } }))?.github

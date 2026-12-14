@@ -1,10 +1,12 @@
 "use client"
 
+import { useExperimentals } from "@/components/experimentals"
 import {
   ApiIcon,
   Database01Icon,
   Folder01Icon,
   GithubIcon,
+  TestTubeIcon,
   Notification01Icon,
   PaintBoardIcon,
   Setting07Icon,
@@ -39,11 +41,12 @@ const personal = [
   { href: "/settings/developer", label: "Developer", icon: ApiIcon },
 ]
 
-const administration = [
+const adminSections = [
   { href: "/admin", label: "Overview", icon: Setting07Icon },
   { href: "/admin/users", label: "Users", icon: UserGroupIcon },
   { href: "/admin/appearance", label: "Appearance", icon: PaintBoardIcon },
   { href: "/admin/storage", label: "Storage", icon: Database01Icon },
+  { href: "/admin/experimentals", label: "Experimentals", icon: TestTubeIcon },
   { href: "/admin/github", label: "GitHub", icon: GithubIcon },
 ]
 
@@ -56,6 +59,8 @@ export const SettingsNavigation = ({
   admin?: boolean
   workspace?: string
 }) => {
+  const { github } = useExperimentals()
+  const administration = adminSections.filter(({ href }) => github || href !== "/admin/github")
   const pathname = usePathname()
   const router = useRouter()
   const title = workspace ? "Workspace" : "Settings"

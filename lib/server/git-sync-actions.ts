@@ -1,5 +1,6 @@
 "use server"
 
+import { readExperimentals } from "@/lib/db"
 import { revalidatePath } from "next/cache"
 
 import {
@@ -33,6 +34,7 @@ const errorResult = (error: string) => ({ ok: false as const, error })
 const requireUser = async () => {
   const user = await getCurrentUser()
   if (!user) return null
+  if (!(await readExperimentals()).github) return null
   return user
 }
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { useExperimentals } from "@/components/experimentals"
 import {
   Bookmark01Icon,
   File01Icon,
@@ -73,6 +74,7 @@ const FolderBrowserContent = ({
   view,
   tag,
 }: FolderBrowserProps) => {
+  const { github, workspaceBanner } = useExperimentals()
   const [siteTargetId, setSiteTargetId] = React.useState<string | null>(null)
   const [tagTarget, setTagTarget] = React.useState<NoteRecord | null>(null)
   const [selectedTags, setSelectedTags] = React.useState<TagKey[]>([])
@@ -88,7 +90,7 @@ const FolderBrowserContent = ({
   )
   const currentFolder = chain.at(-1)
   React.useEffect(() => {
-    if (!currentFolder?.gitSync?.autoSync) return
+    if (!github || !currentFolder?.gitSync?.autoSync) return
     let cancelled = false
     void import("@/lib/server/git-sync-actions").then(({ runFolderGitPull }) =>
       runFolderGitPull(workspace.slug, currentFolder.id).then((result) => {
@@ -99,7 +101,7 @@ const FolderBrowserContent = ({
     return () => {
       cancelled = true
     }
-  }, [currentFolder?.id, currentFolder?.gitSync?.autoSync, workspace.slug])
+  }, [github, currentFolder?.id, currentFolder?.gitSync?.autoSync, workspace.slug])
   const inQuickNotes = view === quickNotesView
   const inTrash = view === "trash"
   const title = inTrash
@@ -165,6 +167,7 @@ const FolderBrowserContent = ({
 
   const menuForFolder = (folder: FolderRecord) =>
     folderActions({
+      github,
       id: folder.id,
       name: folder.name,
       href: folder.deletedAt ? undefined : hrefFor(folder.id),
@@ -180,7 +183,7 @@ const FolderBrowserContent = ({
         actions={inFiles ? createFileActions(folderId) : []}
       >
         <header className="mb-7 flex flex-wrap items-end justify-between gap-3 @xl:mb-9">
-          {inFiles && !folderId && workspace.bannerUrl ? (
+          {workspaceBanner && inFiles && !folderId && workspace.bannerUrl ? (
             <WorkspaceBanner key={workspace.bannerUrl} src={workspace.bannerUrl} name={workspace.name} />
           ) : (
             <div className="grid min-w-0 gap-2">
@@ -302,6 +305,7 @@ const FolderBrowserContent = ({
                       isList={isList}
                       showCreated={preferences.sortBy === "created"}
                       menuActions={noteActions({
+                        github,
                         id: note.id,
                         href,
                         bookmarked,

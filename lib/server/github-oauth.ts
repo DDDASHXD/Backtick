@@ -5,6 +5,7 @@ import { cookies } from "next/headers"
 import { appUrl } from "@/lib/cookie"
 import {
   githubConnections,
+  readExperimentals,
   readInstanceGithub,
   type GithubConnectionDoc,
   type UserDoc,
@@ -49,6 +50,7 @@ export const githubCallbackUrl = async () => {
 }
 
 export const startGithubOAuth = async (user: UserDoc, returnTo: string) => {
+  if (!(await readExperimentals()).github) throw new Error("GitHub integration is disabled.")
   const credentials = resolveGithubOAuth(await readInstanceGithub())
   if (!credentials) throw new Error("GitHub OAuth is not configured on this instance.")
 
@@ -90,6 +92,7 @@ export const finishGithubOAuth = async (input: {
     throw new Error("GitHub authorization was started by a different account.")
   }
 
+  if (!(await readExperimentals()).github) throw new Error("GitHub integration is disabled.")
   const credentials = resolveGithubOAuth(await readInstanceGithub())
   if (!credentials) throw new Error("GitHub OAuth is not configured on this instance.")
 

@@ -5,6 +5,7 @@ import { ObjectId } from "mongodb"
 
 import {
   memberships,
+  readExperimentals,
   readImageUploadLimit,
   users,
   workspaces,
@@ -30,6 +31,7 @@ export const mayEditIdentityImage = async (
   kind: IdentityImageKind,
   ownerId: ObjectId,
 ) => {
+  if (kind === "banner" && !(await readExperimentals()).workspaceBanner) return false
   if (kind === "account") return viewer._id.equals(ownerId)
   const member = await (
     await memberships()
@@ -46,6 +48,7 @@ export const loadIdentityImage = async (
   ownerId: ObjectId,
   imageId: ObjectId,
 ) => {
+  if (kind === "banner" && !(await readExperimentals()).workspaceBanner) return null
   const members = await memberships()
   if (kind !== "account") {
     const field = workspaceImageField(kind)

@@ -9,6 +9,7 @@ import {
   type NoteGitSync,
 } from "@/lib/git-sync-types"
 import {
+  readExperimentals,
   folders,
   notes,
   oid,
@@ -878,6 +879,7 @@ export const maybeAutoPushNote = async (noteId: ObjectId) => {
   try {
     const note = await (await notes()).findOne({ _id: noteId, deletedAt: null })
     if (!note?.gitSync?.autoSync || note.gitSync.conflict) return
+    if (!(await readExperimentals()).github) return
     const auth = await getGithubAccessToken(note.createdBy)
     if (!auth) return
     const { users, workspaces } = await import("@/lib/db")

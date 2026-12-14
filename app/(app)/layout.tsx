@@ -1,6 +1,8 @@
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 
+import { ExperimentalsContext } from "@/components/experimentals"
+import { readExperimentals } from "@/lib/db"
 import { AppAppearance } from "@/components/app-appearance"
 import { AppShell } from "@/components/app-shell"
 import { resolvePersonalAppearance } from "@/lib/personal-appearance"
@@ -13,11 +15,12 @@ import { lastWorkspaceCookieName } from "@/lib/workspace-preference"
 export const dynamic = "force-dynamic"
 
 const AppLayout = async ({ children }: { children: React.ReactNode }) => {
-  const [data, cookieStore, user, appearance] = await Promise.all([
+  const [data, cookieStore, user, appearance, experimentals] = await Promise.all([
     getShellData(),
     cookies(),
     getRenderUser(),
     getInstanceAppearance(),
+    readExperimentals(),
   ])
   if (!data || !user) redirect("/sign-in")
   return (
@@ -28,17 +31,19 @@ const AppLayout = async ({ children }: { children: React.ReactNode }) => {
       defaultMode={appearance.defaultMode}
       initialSnapshot={resolvePersonalAppearance(user)}
     >
-      <AppShell
-        data={data}
-        initialSidebarCollapsed={
-          cookieStore.get(sidebarCookieName)?.value === "collapsed"
-        }
-        initialWorkspaceId={
-          cookieStore.get(lastWorkspaceCookieName(data.user.id))?.value
-        }
-      >
-        {children}
-      </AppShell>
+      <ExperimentalsContext value={experimentals}>
+        <AppShell
+          data={data}
+          initialSidebarCollapsed={
+            cookieStore.get(sidebarCookieName)?.value === "collapsed"
+          }
+          initialWorkspaceId={
+            cookieStore.get(lastWorkspaceCookieName(data.user.id))?.value
+          }
+        >
+          {children}
+        </AppShell>
+      </ExperimentalsContext>
     </AppAppearance>
   )
 }

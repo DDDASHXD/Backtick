@@ -1,5 +1,6 @@
 "use client";
 
+import { useExperimentals } from "@/components/experimentals";
 import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import {
   defaultKeymap,
@@ -667,6 +668,7 @@ export const NoteEditor = ({
       });
     }
   });
+  const { github } = useExperimentals();
   const { refresh, replace } = useRouter();
   const workspaceSlug = workspace?.slug;
   const initialManualTitle = initialAutoTitle ? undefined : initialTitle;
@@ -1026,7 +1028,7 @@ export const NoteEditor = ({
   }, [flush, noteId]);
 
   React.useEffect(() => {
-    if (!workspace || !initialGitSync?.autoSync || initialGitSync.conflict) return;
+    if (!github || !workspace || !initialGitSync?.autoSync || initialGitSync.conflict) return;
     let cancelled = false;
     void import("@/lib/server/git-sync-actions").then(({ runNoteGitPull }) =>
       runNoteGitPull(workspace.slug, noteId).then((result) => {
@@ -1040,7 +1042,7 @@ export const NoteEditor = ({
     return () => {
       cancelled = true;
     };
-  }, [initialGitSync?.autoSync, initialGitSync?.conflict, noteId, workspace]);
+  }, [github, initialGitSync?.autoSync, initialGitSync?.conflict, noteId, workspace]);
 
   React.useEffect(() => {
     if (!sourceHost.current || !richHost.current) return;
@@ -1810,7 +1812,7 @@ export const NoteEditor = ({
                   <HugeiconsIcon icon={PaintBrush01Icon} />
                   Custom CSS
                 </DropdownMenuItem>
-                {workspace && persisted ? (
+                {github && workspace && persisted ? (
                   <>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem

@@ -1,5 +1,6 @@
 "use client"
 
+import { useExperimentals } from "@/components/experimentals"
 import {
   Cancel01Icon,
   Menu01Icon,
@@ -65,6 +66,7 @@ export const AppShell = ({
   initialWorkspaceId?: string
   children: React.ReactNode
 }) => {
+  const { github } = useExperimentals()
   const pathname = usePathname()
   const router = useRouter()
   const { preferences: { autoCollapseSidebar } } = usePersonalAppearance()
@@ -371,7 +373,7 @@ export const AppShell = ({
         </div>
       </div>
       <NewWorkspaceDialog open={workspaceOpen} onOpenChange={setWorkspaceOpen} />
-      {activeWorkspace && tree ? (
+      {github && activeWorkspace && tree ? (
         <GitSyncHost
           workspaceSlug={workspaceSlug}
           folders={tree.folders}

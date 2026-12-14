@@ -32,6 +32,7 @@ export const folderActions = ({
   onNavigate,
   leaveActiveView = false,
   publishing = [],
+  github,
   gitSync,
 }: {
   id: string
@@ -40,6 +41,7 @@ export const folderActions = ({
   onNavigate?: () => void
   leaveActiveView?: boolean
   publishing?: MenuAction[]
+  github: boolean
   gitSync?: FolderGitSync
 }): MenuAction[] =>
   href
@@ -51,13 +53,13 @@ export const folderActions = ({
         })),
         { label: "Rename", onSelect: () => void actions.file.renameFolder(id, name) },
         ...publishing,
-        {
+        ...(github ? [{
           label: gitSync ? "Git sync settings" : "Sync with repo",
           icon: gitSync ? Settings01Icon : FolderSyncIcon,
           separatorBefore: true,
           onSelect: () => openGitSyncUi({ type: "folder-settings", folderId: id }),
-        },
-        ...(gitSync && !gitSync.autoSync
+        }] : []),
+        ...(github && gitSync && !gitSync.autoSync
           ? [
               {
                 label: "Pull from GitHub",
@@ -88,6 +90,7 @@ export const noteActions = ({
   canTrash,
   onNavigate,
   onEditTags,
+  github,
   gitSync,
 }: {
   id: string
@@ -96,6 +99,7 @@ export const noteActions = ({
   canTrash: boolean
   onNavigate?: () => void
   onEditTags?: () => void
+  github: boolean
   gitSync?: NoteGitSync
 }): MenuAction[] =>
   href
@@ -113,7 +117,7 @@ export const noteActions = ({
           onSelect: () => void actions.file.bookmark(id),
         },
         ...(onEditTags ? [{ label: "Edit tags", icon: Tag01Icon, onSelect: onEditTags }] : []),
-        {
+        ...(github ? [{
           label: gitSync ? "Git sync settings" : "Sync with Git",
           icon: gitSync ? Settings01Icon : FolderSyncIcon,
           separatorBefore: true,
@@ -122,8 +126,8 @@ export const noteActions = ({
               type: gitSync ? "note-settings" : "note-sync",
               noteId: id,
             }),
-        },
-        ...(gitSync && !gitSync.autoSync
+        }] : []),
+        ...(github && gitSync && !gitSync.autoSync
           ? [
               {
                 label: "Pull from GitHub",
@@ -137,7 +141,7 @@ export const noteActions = ({
               },
             ]
           : []),
-        ...(gitSync?.conflict
+        ...(github && gitSync?.conflict
           ? [
               {
                 label: "Resolve Git conflict",

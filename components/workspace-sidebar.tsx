@@ -1,5 +1,6 @@
 "use client"
 
+import { useExperimentals } from "@/components/experimentals"
 import {
   ArrowDown01Icon,
   Bookmark01Icon,
@@ -69,6 +70,7 @@ export const WorkspaceSidebar = ({
   unreadNotifications: number
   onNavigate?: () => void
 }) => {
+  const { github } = useExperimentals()
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const liveFolders = folders.filter((folder) => !folder.deletedAt)
@@ -140,6 +142,7 @@ export const WorkspaceSidebar = ({
   }
   const menuForFolder = (folder: Pick<FolderRecord, "id" | "name" | "gitSync">) =>
     folderActions({
+      github,
       id: folder.id,
       name: folder.name,
       href: hrefFor(folder.id),

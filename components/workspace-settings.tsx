@@ -1,5 +1,6 @@
 "use client"
 
+import { useExperimentals } from "@/components/experimentals"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import * as React from "react"
@@ -48,6 +49,7 @@ export const WorkspaceSettings = ({
   uploadsEnabled: boolean
   imageUploadLimitMb: number
 }) => {
+  const { workspaceBanner } = useExperimentals()
   const router = useRouter()
   const [workspaceName, setWorkspaceName] = React.useState(name)
   const [error, setError] = React.useState<string | null>(null)
@@ -145,8 +147,10 @@ export const WorkspaceSettings = ({
       </form>
       <IdentityImageSettings name={name} kind="workspace" ownerId={id} imageUrl={logoUrl}
         uploadsEnabled={uploadsEnabled} imageUploadLimitMb={imageUploadLimitMb} canEdit={canRename} />
-      <IdentityImageSettings name={name} kind="banner" ownerId={id} imageUrl={bannerUrl}
-        uploadsEnabled={uploadsEnabled} imageUploadLimitMb={imageUploadLimitMb} canEdit={canRename} />
+      {workspaceBanner && (
+        <IdentityImageSettings name={name} kind="banner" ownerId={id} imageUrl={bannerUrl}
+          uploadsEnabled={uploadsEnabled} imageUploadLimitMb={imageUploadLimitMb} canEdit={canRename} />
+      )}
       <SettingsGroup
         title="Import from HackMD"
         description="Add the folders and notes from a HackMD workspace without changing existing content."
