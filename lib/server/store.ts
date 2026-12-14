@@ -1,4 +1,6 @@
-import { canAccessWorkspace } from "@/lib/server/request-user"
+import { markdownState } from "@/lib/collab/document-state"
+import { notifyMcpEdit } from "@/lib/collab/notify-mcp"
+import { canAccessWorkspace, getRequestAuth, isStdioRequest } from "@/lib/server/request-user"
 import { randomBytes } from "node:crypto"
 
 import { ObjectId } from "mongodb"
@@ -68,7 +70,7 @@ export type Result<T extends object = Record<string, never>> =
 const fail = (error: string): Result<never> => ({ ok: false, error })
 
 const refresh = () => {
-  revalidatePath("/", "layout")
+  if (!isStdioRequest()) revalidatePath("/", "layout")
 }
 
 const duplicate = (error: unknown) =>
@@ -1543,8 +1545,8 @@ const patchNoteWithAddress = async (
       return { ok: false as const, status: 400, error: "This note is too long." }
     }
     $set.content = patch.content
-    // Non-collab Markdown writes must invalidate CRDT state or reconnects revive the old doc.
-    $unset.yjsState = ""
+    if (getRequestAuth()) $set.yjsState = markdownState(note, patch.content)
+    else $unset.yjsState = ""
     if (patch.title === undefined && note.autoTitle === true) {
       $set.title = noteTitleFromMarkdown(patch.content)
     }
@@ -1674,7 +1676,11 @@ const patchNoteWithAddress = async (
   let updated
   try {
     updated = await (await notes()).findOneAndUpdate(
-      { _id: note._id, revision: patch.revision, deletedAt: null },
+      {
+        _id: note._id, revision: patch.revision, deletedAt: null,
+        // A first room load can seed Yjs without advancing the revision.
+        ...($set.yjsState && !note.yjsState ? { yjsState: { $exists: false } } : {}),
+      },
       {
         $set,
         ...(Object.keys($unset).length ? { $unset } : {}),
@@ -1695,6 +1701,7 @@ const patchNoteWithAddress = async (
       revision: current?.revision,
     }
   }
+  if (getRequestAuth()) await notifyMcpEdit(noteId)
   const settings = managing ? await noteSettingsResult(updated, Boolean(membership)) : undefined
   if (writing) {
     const workspace = await (await workspaces()).findOne({ _id: updated.workspaceId })

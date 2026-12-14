@@ -12,13 +12,17 @@ import {
 import {
   encodeYjsState,
   hydrateNoteDocument,
+  markdownState,
+  mergeStoredState,
   readNoteMarkdown,
 } from "@/lib/collab/document-state"
+import { showMcpEditor } from "@/lib/collab/mcp-presence"
+import { mcpNotificationSecret } from "@/lib/collab/notify-mcp"
 import { setCollabRuntime } from "@/lib/collab/runtime"
 import { verifyCollabToken, type CollabTokenPayload } from "@/lib/collab/token"
 import { ensureVersionIndexes, insertNoteVersion } from "@/lib/collab/versions"
 import { sessionSecret } from "@/lib/cookie"
-import { notes, oid, workspaces } from "@/lib/db"
+import { notes, oid, workspaces, type NoteDoc } from "@/lib/db"
 import { noteTitleFromMarkdown } from "@/lib/note-title"
 import { emitNoteWebhook } from "@/lib/server/webhooks"
 
@@ -39,37 +43,44 @@ const roomMeta = (documentName: string) => {
   return meta
 }
 
-const flushNote = async (documentName: string, document: Y.Doc) => {
+const flushNote = async (
+  documentName: string,
+  document: Y.Doc,
+): Promise<Pick<NoteDoc, "content" | "revision"> | null> => {
   const noteId = noteIdFromRoom(documentName)
   const id = noteId ? oid(noteId) : null
   if (!id) return null
-  const content = readNoteMarkdown(document)
   const existing = await (await notes()).findOne(
     { _id: id, deletedAt: null },
-    { projection: { autoTitle: 1 } }
+    { projection: { autoTitle: 1, revision: 1, yjsState: 1, content: 1 } }
   )
   if (!existing) return null
+  // An MCP commit can beat its notification or race a debounced room save.
+  if (existing.yjsState) mergeStoredState(document, existing.yjsState)
+  const content = readNoteMarkdown(document)
+  const yjsState = encodeYjsState(document)
+  if (existing.content === content && existing.yjsState &&
+    Buffer.from(existing.yjsState.value()).equals(yjsState.value())) return existing
   const $set: Record<string, unknown> = {
     content,
-    yjsState: encodeYjsState(document),
+    yjsState,
     updatedAt: new Date(),
   }
   if (existing.autoTitle === true) {
     $set.title = noteTitleFromMarkdown(content)
   }
   const updated = await (await notes()).findOneAndUpdate(
-    { _id: id, deletedAt: null },
+    { _id: id, deletedAt: null, revision: existing.revision },
     { $set, $inc: { revision: 1 } },
     { returnDocument: "after" }
   )
-  if (updated) {
-    const workspace = await (await workspaces()).findOne({ _id: updated.workspaceId })
-    if (workspace) emitNoteWebhook("note.updated", workspace, updated)
-    if (updated.gitSync?.autoSync) {
-      void import("@/lib/server/git-sync").then(({ maybeAutoPushNote }) =>
-        maybeAutoPushNote(updated._id),
-      )
-    }
+  if (!updated) return flushNote(documentName, document)
+  const workspace = await (await workspaces()).findOne({ _id: updated.workspaceId })
+  if (workspace) emitNoteWebhook("note.updated", workspace, updated)
+  if (updated.gitSync?.autoSync) {
+    void import("@/lib/server/git-sync").then(({ maybeAutoPushNote }) =>
+      maybeAutoPushNote(updated._id),
+    )
   }
   return updated
 }
@@ -120,6 +131,7 @@ const stopDefault = () => {
 export type CollabServerHandles = {
   hocuspocus: Hocuspocus
   listen: (port: number, hostname?: string) => Promise<HttpServer>
+  syncMcpEdit: (noteId: string) => Promise<void>
   replaceLiveContent: (noteId: string, content: string) => Promise<void>
   destroy: () => Promise<void>
 }
@@ -159,15 +171,22 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
         { projection: { content: 1, yjsState: 1 } }
       )
       if (!note) return document
-      const hydrated = hydrateNoteDocument(document, note)
-      // First Markdown seed must persist CRDT item ids immediately; otherwise a
-      // reconnect before the first edit reseeds plain text and duplicates.
-      if (hydrated.source === "markdown") {
-        await (await notes()).updateOne(
-          { _id: id, deletedAt: null, yjsState: { $exists: false } },
-          { $set: { yjsState: encodeYjsState(document) } }
+      // Establish the shared item IDs before exposing the room to any client.
+      if (!note.yjsState && note.content) {
+        const state = markdownState({}, note.content)
+        const seeded = await (await notes()).updateOne(
+          { _id: id, deletedAt: null, content: note.content, yjsState: { $exists: false } },
+          { $set: { yjsState: state } }
         )
+        if (!seeded.matchedCount) {
+          const latest = await (await notes()).findOne({ _id: id, deletedAt: null })
+          if (!latest?.yjsState) throw new Error("Note changed during load. Reconnect.")
+          hydrateNoteDocument(document, latest)
+          return document
+        }
+        note.yjsState = state
       }
+      hydrateNoteDocument(document, note)
       return document
     },
     async onChange({ documentName, document }) {
@@ -201,9 +220,10 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
         response.end("ok")
         stopDefault()
       }
-      if (request.method === "POST" && url.pathname === "/internal/apply-content") {
+      if (request.method === "POST" && ["/internal/apply-content", "/internal/mcp-edit"].includes(url.pathname)) {
         const auth = request.headers["x-backtick-collab-secret"]
-        if (auth !== sessionSecret()) {
+        const mcp = url.pathname === "/internal/mcp-edit"
+        if (auth !== (mcp ? mcpNotificationSecret() : sessionSecret())) {
           response.writeHead(401)
           response.end("unauthorized")
           stopDefault()
@@ -213,12 +233,13 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
             noteId?: string
             content?: string
           }
-          if (!body.noteId || typeof body.content !== "string") {
+          if (typeof body.noteId !== "string" || !oid(body.noteId) || (!mcp && typeof body.content !== "string")) {
             response.writeHead(400)
             response.end("bad request")
             stopDefault()
           }
-          await replaceLiveContent(body.noteId!, body.content!)
+          if (mcp) await syncMcpEdit(body.noteId!)
+          else await replaceLiveContent(body.noteId!, body.content!)
           response.writeHead(200)
           response.end("ok")
         } catch (error) {
@@ -235,6 +256,19 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
   })
 
   const hocuspocus = server.hocuspocus
+
+  const syncMcpEdit = async (noteId: string) => {
+    const room = noteRoomName(noteId)
+    const document = hocuspocus.documents.get(room) ?? await hocuspocus.loadingDocuments.get(room)
+    if (!document || document.isDestroyed) return
+    const note = await (await notes()).findOne(
+      { _id: oid(noteId)!, deletedAt: null },
+      { projection: { yjsState: 1 } },
+    )
+    if (!note || document.isDestroyed) return
+    showMcpEditor(document.awareness)
+    if (note.yjsState) mergeStoredState(document, note.yjsState)
+  }
 
   replaceLiveContent = async (noteId: string, content: string) => {
     const documentName = noteRoomName(noteId)
@@ -272,6 +306,7 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
       await server.listen(port)
       return server.httpServer
     },
+    syncMcpEdit,
     replaceLiveContent,
     destroy: async () => {
       for (const meta of rooms.values()) {

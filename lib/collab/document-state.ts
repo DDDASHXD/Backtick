@@ -1,3 +1,4 @@
+import { simpleDiffString } from "lib0/diff"
 import { Binary } from "mongodb"
 import * as Y from "yjs"
 
@@ -44,3 +45,26 @@ export const hydrateNoteDocument = (
 
 export const readNoteMarkdown = (document: Y.Doc) =>
   document.getText(CONTENT_FIELD).toString()
+
+/** Preserve unchanged item IDs so an open editor can merge the persisted edit. */
+export const markdownState = (
+  note: Parameters<typeof hydrateNoteDocument>[1],
+  content: string,
+) => {
+  const doc = new Y.Doc()
+  try {
+    hydrateNoteDocument(doc, note)
+    const text = doc.getText(CONTENT_FIELD)
+    const change = simpleDiffString(text.toString(), content)
+    doc.transact(() => {
+      if (change.remove) text.delete(change.index, change.remove)
+      if (change.insert) text.insert(change.index, change.insert)
+    })
+    return encodeYjsState(doc)
+  } finally {
+    doc.destroy()
+  }
+}
+
+export const mergeStoredState = (document: Y.Doc, state: YjsStateBytes) =>
+  Y.applyUpdate(document, asUint8Array(state), { source: "local", context: { name: "MCP" } })

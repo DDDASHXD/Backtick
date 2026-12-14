@@ -15,6 +15,8 @@ let fallbackAuth: RequestAuth | null = null
 
 export const getRequestAuth = () => store.getStore() ?? fallbackAuth
 
+export const isStdioRequest = () => fallbackAuth !== null && !store.getStore()
+
 /** Used by the stdio MCP process for the lifetime of the connection. */
 export const setFallbackAuth = (auth: RequestAuth | null) => {
   fallbackAuth = auth
