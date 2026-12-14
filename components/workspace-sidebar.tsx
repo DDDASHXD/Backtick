@@ -168,15 +168,14 @@ export const WorkspaceSidebar = ({
       <div className="pt-1.5 pb-2 max-md:px-2 md:ps-10 md:pt-2.5 md:pb-2.5">
         <WorkspacePicker workspaces={workspaces} activeSlug={activeSlug} onNavigate={onNavigate} />
       </div>
-      <div className="hidden shrink-0 pb-2 md:block">
-        <CommandPaletteButton className="workspace-sidebar-expanded-action h-9 rounded-full border-transparent bg-sidebar-accent/70 px-3 hover:bg-sidebar-accent md:gap-2.5 dark:border-transparent dark:bg-sidebar-accent/70 dark:hover:bg-sidebar-accent [&_kbd]:rounded-full" />
-      </div>
-      <div className="shrink-0 pb-3 max-md:px-2">
+      <div className="shrink-0 pb-3 max-md:px-2 md:pb-2">
         <QuickNoteButton
-          variant="outline"
-          className="workspace-sidebar-expanded-action h-8 w-full justify-start gap-2 rounded-full border-sidebar-border bg-transparent px-3 text-sidebar-foreground hover:bg-sidebar-accent md:h-9 md:gap-2.5"
+          className="workspace-sidebar-quick-note workspace-sidebar-expanded-action h-8 w-full justify-start gap-2 rounded-full px-3 md:h-9 md:gap-2.5"
           size="default"
         />
+      </div>
+      <div className="hidden shrink-0 pb-3 md:block">
+        <CommandPaletteButton className="workspace-sidebar-expanded-action h-9 rounded-full border-transparent bg-sidebar-accent/70 px-3 hover:bg-sidebar-accent md:gap-2.5 dark:border-transparent dark:bg-sidebar-accent/70 dark:hover:bg-sidebar-accent [&_kbd]:rounded-full" />
       </div>
       <ActionContextMenu
         trigger={<div className="min-h-0 flex-1 pb-3 [scrollbar-width:thin] max-md:px-2 md:overflow-auto" />}
@@ -239,8 +238,8 @@ export const WorkspaceSidebar = ({
       >
         <div className="workspace-sidebar-rail-actions flex min-h-0 flex-1 flex-col items-start gap-0.5 overflow-y-auto [scrollbar-width:none]">
           <WorkspacePicker workspaces={workspaces} activeSlug={activeSlug} onNavigate={onNavigate} compact />
+          <QuickNoteButton compact variant="default" className="workspace-sidebar-quick-note rounded-full focus-visible:ring-inset" />
           <CommandPaletteButton compact className="workspace-sidebar-icon-button" />
-          <QuickNoteButton compact />
           <SidebarLink {...homeLink} current={here} compact onNavigate={onNavigate} />
           <Separator className="my-1 ms-1.5 w-6 bg-sidebar-border" />
           {libraryLinks.map((link) => (

@@ -837,6 +837,11 @@
   }
 }
 
+.workspace-sidebar-quick-note {
+  --primary: var(--instance-brand, var(--sidebar-primary));
+  --primary-foreground: var(--instance-brand-foreground, var(--sidebar-primary-foreground));
+}
+
 .workspace-sidebar-icon-button {
   @apply inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset aria-expanded:bg-sidebar-accent aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-accent-foreground;
 }

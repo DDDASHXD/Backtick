@@ -14,6 +14,8 @@ import {
   SettingsPage,
   SettingsSwitch,
 } from "@/components/settings-layout"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { mobileActionLabels, orderedMobileActions, replaceMobileAction, type MobileAction } from "@/lib/mobile-actions"
 import { ThemeOptions } from "@/components/theme-options"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -34,6 +36,10 @@ import {
 } from "@/lib/personal-appearance"
 import { saveInstanceAppearance } from "@/lib/server/appearance-actions"
 import { cn } from "@/lib/utils"
+
+const mobileActionOptions = (Object.keys(mobileActionLabels) as MobileAction[]).map(
+  (value) => ({ value, label: mobileActionLabels[value] })
+)
 
 const textPreviews = {
   small: { label: "Small", className: "text-base" },
@@ -88,7 +94,7 @@ export const PersonalAppearanceSettings = () => (
           </SettingsGroup>
           <SettingsGroup
             title="Mobile navigation button"
-            description="Choose which side the Navigation button sits on. Search and New quick note move to the opposite side."
+            description="Moving Navigation to the other side also reverses your quick actions."
           >
             <PreferenceOptions
               label="Mobile navigation button"
@@ -103,6 +109,7 @@ export const PersonalAppearanceSettings = () => (
                     <span className="flex gap-0.5">
                       <span className="size-1.5 rounded-full bg-muted-foreground" />
                       <span className="size-1.5 rounded-full bg-muted-foreground" />
+                      <span className="size-1.5 rounded-full bg-muted-foreground" />
                     </span>
                     <span
                       className={cn(
@@ -114,6 +121,41 @@ export const PersonalAppearanceSettings = () => (
                 ),
               })}
             />
+          </SettingsGroup>
+          <SettingsGroup
+            title="Mobile quick actions"
+            description="Choose the three buttons beside Navigation. Selecting a button already on the bar swaps their positions."
+          >
+            <div className="grid gap-3 @xl/settings:grid-cols-3">
+              {orderedMobileActions(value).map((action, index) => {
+                const position = ["Left", "Middle", "Right"][index]
+                const id = `mobile-action-${position}`
+                return (
+                  <div key={position} className="grid gap-2">
+                    <Label htmlFor={id}>{position}</Label>
+                    <Select<MobileAction>
+                      items={mobileActionOptions}
+                      value={action}
+                      disabled={pending}
+                      onValueChange={(next) => {
+                        if (next && next !== action) {
+                          change("mobileActions", replaceMobileAction(value.mobileActions, action, next))
+                        }
+                      }}
+                    >
+                      <SelectTrigger id={id} className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent alignItemWithTrigger={false}>
+                        {mobileActionOptions.map(({ value, label }) => (
+                          <SelectItem key={value} value={value}>{label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )
+              })}
+            </div>
           </SettingsGroup>
           <SettingsGroup title="Sidebar">
             <SettingsSwitch

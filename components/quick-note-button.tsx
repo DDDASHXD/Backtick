@@ -23,7 +23,7 @@ export const QuickNoteButton = ({
       type="button"
       size={size}
       variant={variant}
-      className={cn(compact && "workspace-sidebar-icon-button", className)}
+      className={cn(compact && variant === "ghost" && "workspace-sidebar-icon-button", className)}
       aria-label={compact ? "New quick note" : undefined}
       aria-busy={pending}
       disabled={pending}

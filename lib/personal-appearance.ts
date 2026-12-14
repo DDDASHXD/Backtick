@@ -1,3 +1,4 @@
+import { isMobileActions, type MobileActions } from "@/lib/mobile-actions"
 import {
   isThemeMode,
   isThemePreference,
@@ -21,6 +22,7 @@ export type InterfacePreferences = {
   theme: ThemePreference
   textSize: (typeof textSizes)[number]
   mobileNavigation: (typeof mobileNavigationPositions)[number]
+  mobileActions: MobileActions
   autoCollapseSidebar: boolean
   defaultDesktopEditorView: DefaultEditorView
   defaultMobileEditorView: DefaultEditorView
@@ -52,6 +54,7 @@ export const interfaceDefaults: InterfacePreferences = {
   theme: "inherit",
   textSize: "default",
   mobileNavigation: "right",
+  mobileActions: ["home", "newQuickNote", "search"],
   autoCollapseSidebar: true,
   defaultDesktopEditorView: "split",
   defaultMobileEditorView: "preview",
@@ -99,6 +102,7 @@ const validators: {
     isChoice(textSizes, value),
   mobileNavigation: (value): value is PersonalAppearance["mobileNavigation"] =>
     isChoice(mobileNavigationPositions, value),
+  mobileActions: isMobileActions,
   autoCollapseSidebar: isBoolean,
   defaultDesktopEditorView: isDefaultEditorView,
   defaultMobileEditorView: isDefaultEditorView,
@@ -238,6 +242,8 @@ export const getAppearanceChanges = (
     Object.entries(draft).filter(
       ([key, value]) =>
         value !== undefined &&
-        value !== current[key as keyof PersonalAppearance]
+        (key === "mobileActions" && Array.isArray(value)
+          ? value.some((action, index) => action !== current.mobileActions[index])
+          : value !== current[key as keyof PersonalAppearance])
     )
   )

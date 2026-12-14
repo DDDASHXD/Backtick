@@ -14,11 +14,10 @@ import { toast } from "sonner"
 
 import { ActionHost, type ActionHostValue } from "@/components/action-host"
 import { usePersonalAppearance } from "@/components/app-appearance"
-import { CommandPaletteButton } from "@/components/command-palette"
+import { MobileQuickActions } from "@/components/mobile-quick-actions"
 import { GitSyncHost } from "@/components/git-sync-host"
 import { MoveNoteDialog, type NoteLocation } from "@/components/move-note-dialog"
 import { NewWorkspaceDialog } from "@/components/new-workspace-dialog"
-import { QuickNoteButton } from "@/components/quick-note-button"
 import { useNotificationCount } from "@/hooks/use-notification-count"
 import { canManageNote } from "@/lib/permissions"
 import { getSidebarAutoCollapseScope, rememberSidebar } from "@/lib/sidebar-preference"
@@ -289,11 +288,7 @@ export const AppShell = ({
             Navigation
             <HugeiconsIcon icon={mobileOpen ? Cancel01Icon : Menu01Icon} aria-hidden="true" />
           </Button>
-          <QuickNoteButton
-            compact
-            className="size-11 min-h-[44px] min-w-[44px] rounded-full"
-          />
-          <CommandPaletteButton compact className="size-11 min-h-[44px] min-w-[44px] rounded-full" />
+          <MobileQuickActions workspaceSlug={workspaceSlug} onNavigate={closeNavigation} />
         </nav>
         <div
           data-nav-open={mobileOpen}
