@@ -1,12 +1,12 @@
 import { WidgetType, type EditorView } from "@codemirror/view"
 import { isolateHistory } from "@codemirror/commands"
 import { createRoot, type Root } from "react-dom/client"
-import { parseTodoBlock, type Person, type Todo } from "@/lib/todos"
+import { parseTodo, type Person, type Todo } from "@/lib/todos"
 import { TodoCards } from "./todo-cards"
 
 export function todoWidget(source: string, from: number, people: Person[]) {
-  const todos = parseTodoBlock(source)
-  return todos && new TodoWidget(source, from, people, todos)
+  const todo = parseTodo(source)
+  return todo && new TodoWidget(source, from, people, todo)
 }
 
 class TodoWidget extends WidgetType {
@@ -15,7 +15,7 @@ class TodoWidget extends WidgetType {
     readonly source: string,
     readonly from: number,
     readonly people: Person[],
-    readonly todos: Todo[]
+    readonly todo: Todo
   ) {
     super()
   }
@@ -31,18 +31,15 @@ class TodoWidget extends WidgetType {
     // Keep card margins inside the border box CodeMirror measures for clicks.
     element.style.display = "flow-root"
     this.root = createRoot(element)
-    const change = (index: number, insert: string) => {
+    const change = (_: number, insert: string) => {
       if (
         view.state.readOnly ||
         view.state.sliceDoc(this.from, this.from + this.source.length) !==
           this.source
       )
         return
-      const line = view.state.doc.line(
-        view.state.doc.lineAt(this.from).number + index
-      )
       view.dispatch({
-        changes: { from: line.from, to: line.to, insert },
+        changes: { from: this.from, to: this.from + this.source.length, insert },
         annotations: isolateHistory.of("full"),
       })
     }
@@ -52,7 +49,7 @@ class TodoWidget extends WidgetType {
           // React can mount the cards after CodeMirror measures the empty root.
           if (node) view.requestMeasure()
         }}
-        todos={this.todos}
+        todos={[this.todo]}
         people={this.people}
         change={view.state.readOnly ? undefined : change}
       />

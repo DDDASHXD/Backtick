@@ -278,3 +278,18 @@ test("rich images keep note/share context out of the stored URL", () => {
     undefined,
   )
 })
+
+test("rich cards use individual top-level bullets alongside normal tasks", () => {
+  const seen: string[] = []
+  const doc = "Start\n\n- [{} ] First\n- [ ] Normal\n- [{}x] Second\n\n> [{} ] Old"
+  EditorState.create({
+    doc,
+    extensions: richMarkdown({
+      listItemWidget(source) {
+        seen.push(source)
+        return null
+      },
+    }),
+  })
+  assert.deepEqual(seen, ["- [{} ] First", "- [ ] Normal", "- [{}x] Second"])
+})

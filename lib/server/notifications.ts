@@ -36,7 +36,7 @@ export const deliverNotification = async (
     },
     { upsert: true }
   )
-  if (result.upsertedCount) pushInbox(notification)
+  if (result.upsertedId) pushInbox(notification, result.upsertedId.toString())
 }
 
 const countUnread = async (recipientId: ObjectId) =>

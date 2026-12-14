@@ -17,17 +17,18 @@ const todo = {
 const line = formatTodo(todo)
 test("to-do syntax round trips and leaves ordinary tasks alone", () => {
   assert.deepEqual(parseTodo(line), todo)
-  assert.equal(formatTodo({ title: "Task", done: true }), "> [{}x] Task")
+  assert.equal(formatTodo({ title: "Task", done: true }), "- [{}x] Task")
   for (const invalid of [
     "- [ ] Task",
-    '> [{"people":true} ] Task',
-    '> [{"remind":"tomorrow"} ] Task',
-    "> [{bad} ] Task",
+    "> [{} ] Task",
+    '- [{"people":true} ] Task',
+    '- [{"remind":"tomorrow"} ] Task',
+    "- [{bad} ] Task",
   ])
     assert.equal(parseTodo(invalid), null)
 })
 test("adjacent cards render only when enabled and display text safely", () => {
-  const content = line + "\n> [{}x] <b>Done</b>"
+  const content = "- [ ] Ordinary task\n" + line + "\n- [{}x] <b>Done</b>"
   const render = (todos: boolean) =>
     renderToStaticMarkup(
       <ExperimentalsContext.Provider value={{ ...defaultExperimentals, todos }}>
@@ -46,6 +47,7 @@ test("adjacent cards render only when enabled and display text safely", () => {
     )
   assert.doesNotMatch(render(false), /role="checkbox"/)
   const html = render(true)
+  assert.match(html, /type="checkbox"/)
   assert.match(html, /aria-checked="false"/)
   assert.match(html, /aria-checked="true"/)
   assert.match(html, /&lt;b&gt;Done/)
@@ -61,6 +63,9 @@ test("reminders ignore examples, completed cards and future or expired times", (
     line,
     "~~~",
     "",
+    line.replace("-", ">"),
+    "",
+    "- [ ] Ordinary task",
     line,
     formatTodo({ ...todo, done: true }),
   ].join("\n")
@@ -79,5 +84,5 @@ test("legacy assignments convert to unique normalized emails on edit", () => {
     resolveAssignees(parsed, [{ id, email: "ada@example.org", name: "Ada" }]),
     todo
   )
-  assert.equal(parseTodo('> [{"people":["bad"]} ] Task'), null)
+  assert.equal(parseTodo('- [{"people":["bad"]} ] Task'), null)
 })

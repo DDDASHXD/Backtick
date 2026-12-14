@@ -34,7 +34,7 @@ import {
   rehypeReaderHeadings,
   type ReaderOutline,
 } from "@/lib/reader-markdown"
-import { parseTodoBlock, type Person } from "@/lib/todos"
+import { parseTodo, type Person } from "@/lib/todos"
 import { useExperimentals } from "./experimentals"
 import { TodoCards } from "./todo-cards"
 import { cn } from "@/lib/utils"
@@ -209,38 +209,31 @@ const TodoContext = React.createContext<{
   change?: TodoChange
 } | null>(null)
 
-function Quote({
+function ListItem({
   node,
   ...props
-}: React.ComponentProps<"blockquote"> & { node?: MarkdownElement }) {
+}: React.ComponentProps<"li"> & { node?: MarkdownElement }) {
   const context = React.useContext(TodoContext)
   const position = node?.position
-  if (context && position && position.start.column === 1) {
+  if (context && position?.start.column === 1) {
     const bom = context.source.startsWith("\uFEFF") ? 1 : 0
-    const start = (position.start.offset ?? 0) + bom
-    const block = context.source.slice(start, (position.end.offset ?? 0) + bom)
-    const todos = parseTodoBlock(block)
-    if (todos)
+    const from = (position.start.offset ?? 0) + bom
+    const to = (position.end.offset ?? 0) + bom
+    const todo = parseTodo(context.source.slice(from, to))
+    if (todo) {
+      const change = context.change
       return (
-        <TodoCards
-          todos={todos}
-          people={context.people}
-          change={
-            context.change &&
-            ((index, line) => {
-              const lines = block.split("\n")
-              const from =
-                start +
-                lines
-                  .slice(0, index)
-                  .reduce((sum, text) => sum + text.length + 1, 0)
-              context.change?.(from, from + lines[index].trimEnd().length, line)
-            })
-          }
-        />
+        <li className="list-none">
+          <TodoCards
+            todos={[todo]}
+            people={context.people}
+            change={change && ((_, line) => change(from, to, line))}
+          />
+        </li>
       )
+    }
   }
-  return <blockquote {...props} />
+  return <li {...props} />
 }
 
 const markdownComponents: Options["components"] = {
@@ -265,7 +258,7 @@ const markdownComponents: Options["components"] = {
       referrerPolicy="no-referrer"
     />
   ),
-  blockquote: Quote,
+  li: ListItem,
   input: MarkdownCheckbox,
 }
 

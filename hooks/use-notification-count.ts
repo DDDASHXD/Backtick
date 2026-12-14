@@ -46,12 +46,17 @@ export const useNotificationCount = (
       }
     }
 
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === "notification-read") void sync()
+    }
+    navigator.serviceWorker?.addEventListener("message", onMessage)
     void sync()
     const timer = window.setInterval(sync, 30_000)
     window.addEventListener("focus", sync)
     window.addEventListener(refreshEvent, sync)
     document.addEventListener("visibilitychange", sync)
     return () => {
+      navigator.serviceWorker?.removeEventListener("message", onMessage)
       request?.abort()
       window.clearInterval(timer)
       window.removeEventListener("focus", sync)

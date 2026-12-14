@@ -127,7 +127,7 @@ const item = (
   apply,
 })
 
-const todoCompletion = item("todo", "To-do card", applyText("> [{} ] "), 7)
+const todoCompletion = item("todo", "To-do card", applyText("- [{} ] "), 7)
 const slashCompletions: readonly Completion[] = [
   item("bold", "**bold**", applySnippet("**${}**"), 10),
   item("italic", "*italic*", applySnippet("*${}*"), 9),

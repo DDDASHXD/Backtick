@@ -11,7 +11,7 @@ export type Todo = {
 
 export function parseTodo(line: string): Todo | null {
   // Skip quoted strings so a description or title can contain the marker itself.
-  const match = /^> \[(\{(?:[^"{}]|"(?:[^"\\]|\\.)*")*\})([ x])\] +(.+)$/.exec(
+  const match = /^- \[(\{(?:[^"{}]|"(?:[^"\\]|\\.)*")*\})([ x])\] +(.+)$/.exec(
     line
   )
   if (!match || !match[3].trim()) return null
@@ -48,13 +48,8 @@ export function parseTodo(line: string): Todo | null {
   return { ...config, title: match[3].trim(), done: match[2] === "x" }
 }
 
-export function parseTodoBlock(source: string) {
-  const todos = source.split(/\r?\n/).map(parseTodo)
-  return todos.every((todo): todo is Todo => todo !== null) ? todos : null
-}
-
 export function formatTodo({ title, done, ...config }: Todo) {
-  return `> [${JSON.stringify(config)}${done ? "x" : " "}] ${title}`
+  return `- [${JSON.stringify(config)}${done ? "x" : " "}] ${title}`
 }
 
 // Resolve legacy IDs on edit without dropping unavailable assignees.

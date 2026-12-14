@@ -57,7 +57,7 @@ const language = yamlFrontmatter({
   content: markdown({ codeLanguages: languages, extensions: GFM }),
 })
 
-type AssetOptions = { quoteWidget?: (source: string, from: number) => WidgetType | null; assetQuery?: string; uploadOrigin?: string }
+type AssetOptions = { listItemWidget?: (source: string, from: number) => WidgetType | null; assetQuery?: string; uploadOrigin?: string }
 type ImageAttributes = { src: string; alt: string; title: string }
 
 export const richImageAttributes = (
@@ -890,7 +890,7 @@ const hackmdBlocks = (options: AssetOptions) =>
 
 export const richMarkdown = (options: AssetOptions) => [
   richMarkdoc(language, {
-    quoteWidget: options.quoteWidget,
+    listItemWidget: options.listItemWidget,
     render: (node, parent) => renderRichBlock(node, parent, options),
   }),
   hackmdBlocks(options),

@@ -23,7 +23,7 @@ import { GET as getImage } from "../app/api/uploads/[id]/route"
 import { POST as postImage } from "../app/api/uploads/route"
 import { GET as checkSiteAddress } from "../app/api/workspaces/[workspace]/folders/[folderId]/address/route"
 import PublicPage, { generateMetadata } from "../app/p/[site]/[[...path]]/page"
-import { saveReminderPreference } from "../lib/server/push-actions"
+import { POST as readNotification } from "../app/api/notifications/read/route"
 import { runReminders } from "../lib/server/todo-reminders"
 import { getNotificationInbox } from "../lib/server/notifications"
 import { formatTodo } from "../lib/todos"
@@ -242,11 +242,6 @@ test(
       assert.equal(await inbox.countDocuments(), 0)
       await writeExperimental("todos", true)
       try {
-        const toggle = (enabled: boolean) => requestScope(request("/settings/notifications", manager), () => saveReminderPreference(enabled))
-        assert.ok(await toggle(false))
-        await runReminders(+now)
-        assert.equal(await inbox.countDocuments(), 0)
-        assert.ok(await toggle(true))
         await runReminders(+now)
         await runReminders(+now + 60000)
         assert.equal(await inbox.countDocuments(), 1)
@@ -254,6 +249,20 @@ test(
         assert.equal(result?.unread, 1)
         assert.equal(result?.items[0].event.href, `/w/${workspace}/note/${note._id}`)
         assert.equal(result?.items[0].event.type, "reminder")
+        const open = (person: UserDoc) => {
+          const req = request("/api/notifications/read", person, {
+            method: "POST",
+            headers: { "X-Notification-Id": result!.items[0].id },
+          })
+          return requestScope(req, () => readNotification(req))
+        }
+        assert.equal((await open(outsider)).status, 404)
+        assert.equal(await inbox.countDocuments({ readAt: null }), 1)
+        assert.equal((await open(manager)).status, 200)
+        assert.equal((await open(manager)).status, 200)
+        const after = await requestScope(request("/notifications", manager), () => getNotificationInbox())
+        assert.equal(after?.unread, 0)
+        assert.ok(after?.items[0].readAt)
       } finally {
         await writeExperimental("todos", false)
         await notes.deleteOne({ _id: note._id })

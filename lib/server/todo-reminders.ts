@@ -11,7 +11,7 @@ import {
 } from "@/lib/db"
 import { maskMarkdownFrontmatter } from "@/lib/markdown-frontmatter"
 import { canReadNote } from "@/lib/permissions"
-import { parseTodoBlock, type Todo } from "@/lib/todos"
+import { parseTodo, type Todo } from "@/lib/todos"
 import { deliverNotification } from "./notifications"
 
 const parser = unified().use(remarkParse)
@@ -20,13 +20,12 @@ export function dueTodos(content: string, now: number) {
   const source = maskMarkdownFrontmatter(content).replace(/^\uFEFF/, "")
   const due: Todo[] = []
   for (const node of parser.parse(source).children) {
-    if (node.type !== "blockquote" || !node.position) continue
-    const block = source.slice(
-      node.position.start.offset,
-      node.position.end.offset
-    )
-    for (const todo of parseTodoBlock(block) ?? []) {
-      if (todo.done || !todo.remind || !todo.people?.length) continue
+    if (node.type !== "list" || node.ordered) continue
+    for (const item of node.children) {
+      const pos = item.position
+      if (!pos || pos.start.column !== 1) continue
+      const todo = parseTodo(source.slice(pos.start.offset, pos.end.offset))
+      if (!todo || todo.done || !todo.remind || !todo.people?.length) continue
       const age = now - Date.parse(todo.remind)
       if (age >= 0 && age < 86400000) due.push(todo)
     }
@@ -58,7 +57,6 @@ export async function runReminders(now = Date.now()) {
         {
           $or: [{ email: { $in: keys } }, { _id: { $in: legacyIds } }],
           disabled: { $ne: true },
-          remindersEnabled: { $ne: false },
         },
         { projection: { email: 1 } }
       )

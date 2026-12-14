@@ -17,7 +17,7 @@ import { parseAlertBlockquote } from "@/lib/markdown-alerts"
 import { parseTimeBlockquote } from "@/lib/markdown-time"
 
 export type BlockOptions = {
-  quoteWidget?: (source: string, from: number) => WidgetType | null
+  listItemWidget?: (source: string, from: number) => WidgetType | null
   render: (node: RenderableTreeNode, parent: HTMLElement) => void
 }
 
@@ -70,6 +70,19 @@ function replaceBlocks(state: EditorState, options: BlockOptions) {
   const decorations: Range<Decoration>[] = []
   syntaxTree(state).iterate({
     enter(node) {
+      if (node.name === "ListItem" && options.listItemWidget) {
+        const { from, to } = node
+        if (
+          node.node.parent?.name !== "BulletList" ||
+          node.node.parent.parent?.name !== "Document" ||
+          state.doc.lineAt(from).from !== from ||
+          touchesSelection(state, from, to)
+        ) return false
+        const widget = options.listItemWidget(state.sliceDoc(from, to), from)
+        if (widget)
+          decorations.push(Decoration.replace({ widget, block: true }).range(from, to))
+        return false
+      }
       if (node.name !== "Table" && node.name !== "Blockquote") return
       const { from, to } = node
       // Replacing a block inside a list or quote can hide that container's markup.
@@ -83,8 +96,7 @@ function replaceBlocks(state: EditorState, options: BlockOptions) {
       if (touchesSelection(state, from, to)) return false
       decorations.push(
         Decoration.replace({
-          widget: (node.name === "Blockquote" && options.quoteWidget?.(state.sliceDoc(from, to), from)) ||
-            new RenderBlockWidget(state.sliceDoc(from, to), options),
+          widget: new RenderBlockWidget(state.sliceDoc(from, to), options),
           block: true,
         }).range(from, to),
       )

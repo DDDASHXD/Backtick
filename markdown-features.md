@@ -64,14 +64,14 @@ Syntax: `- [ ] task`
 Enable **To-do cards** in **Admin → Experimentals**. Type `/todo` at the start of a line or write a card directly. Keep each card on one line and leave a blank line between cards and other text.
 
 ```markdown
-> [{} ] Review the draft
-> [{}x] Collect feedback
-> [{"people":["ada@example.org"],"remind":"2026-12-18T09:00:00Z","description":"Check the figures.\nInclude the appendix."} ] Send the report
+- [{} ] Review the draft
+- [{}x] Collect feedback
+- [{"people":["ada@example.org"],"remind":"2026-12-18T09:00:00Z","description":"Check the figures.\nInclude the appendix."} ] Send the report
 ```
 
 Move the cursor outside the block in rich view to see the cards. Select the circle to mark a card done or the pencil to edit it. The picker writes workspace members’ email addresses and converts your local reminder time to UTC. Anyone with access to the Markdown can see those addresses. The JSON options are optional. A reminder needs at least one assignee.
 
-The collaboration service checks saved notes once a minute and catches up on the last 24 hours. Only active assignees who can still read the note receive reminders. Completing a card or clearing its time before delivery cancels the reminder. **Settings → Notifications** controls inbox reminders and push alerts on each device.
+The collaboration service checks saved notes once a minute and catches up on the last 24 hours. Only active assignees who can still read the note receive reminders. Completing a card or clearing its time before delivery cancels the reminder. **Settings → Notifications** includes a **To-do reminders** switch under **Push alerts on this device**. Inbox reminders still arrive when push is off.
 
 ### Quote
 

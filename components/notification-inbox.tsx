@@ -51,6 +51,18 @@ const NotificationRow = ({ item }: { item: NotificationRecord }) => {
   const accept = () => act(() => respondToInvitation(item.id, "accept"))
   const decline = () => act(() => respondToInvitation(item.id, "decline"))
   const markRead = () => act(() => markNotificationRead(item.id))
+  const onOpen = () => {
+    if (item.readAt) return
+    // Keep the update alive across navigation, including opening a new tab.
+    void fetch("/api/notifications/read", {
+      method: "POST",
+      headers: { "X-Notification-Id": item.id },
+      keepalive: true,
+    }).then(response => {
+      if (response.ok) refreshNotificationCount()
+      else toast.error("Could not mark notification as read.")
+    }).catch(() => toast.error("Could not mark notification as read."))
+  }
   const openLabel = event.type === "reminder" ? "Open note" : "Open workspace"
   const menu: MenuAction[] = []
   if (event.status === "pending") {
@@ -59,7 +71,7 @@ const NotificationRow = ({ item }: { item: NotificationRecord }) => {
       { label: "Decline invitation", disabled: pending, onSelect: decline }
     )
   }
-  if (event.href) menu.push({ label: openLabel, href: event.href })
+  if (event.href) menu.push({ label: openLabel, href: event.href, onSelect: onOpen })
   if (!item.readAt) {
     menu.push({
       label: "Mark as read",
@@ -71,7 +83,7 @@ const NotificationRow = ({ item }: { item: NotificationRecord }) => {
 
   return (
     <ActionContextMenu
-      trigger={<li className="flex items-start gap-3 px-4 py-4 sm:px-5" />}
+      trigger={<li className={`relative flex items-start gap-3 px-4 py-4 sm:px-5 ${event.href ? "hover:bg-muted/50" : ""}`} />}
       actions={menu}
     >
       <div className="relative grid size-9 shrink-0 place-items-center rounded-lg border bg-muted text-muted-foreground">
@@ -89,7 +101,16 @@ const NotificationRow = ({ item }: { item: NotificationRecord }) => {
       <div className="grid min-w-0 flex-1 gap-1">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <h2 className={item.readAt ? "text-sm font-medium" : "text-sm font-semibold"}>
-            {item.title}
+            {event.href ? (
+              <Link
+                href={event.href}
+                onClick={onOpen}
+                onAuxClick={e => { if (e.button === 1) onOpen() }}
+                className="after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-ring"
+              >
+                {item.title}
+              </Link>
+            ) : item.title}
           </h2>
           <time dateTime={item.createdAt} className="text-xs text-muted-foreground">
             {date.format(new Date(item.createdAt))}
@@ -114,13 +135,14 @@ const NotificationRow = ({ item }: { item: NotificationRecord }) => {
               variant="outline"
               size="sm"
               nativeButton={false}
-              render={<Link href={event.href} />}
+              className="relative"
+              render={<Link href={event.href} onClick={onOpen} onAuxClick={e => { if (e.button === 1) onOpen() }} />}
             >
               {openLabel}
             </Button>
           ) : null}
           {!item.readAt ? (
-            <Button variant="ghost" size="sm" disabled={pending} onClick={markRead}>
+            <Button className="relative" variant="ghost" size="sm" disabled={pending} onClick={markRead}>
               Mark as read
             </Button>
           ) : null}

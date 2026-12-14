@@ -34,7 +34,6 @@ export type UserDoc = {
   emailUnverified?: boolean
   passwordHash: string
   role: AppRole
-  remindersEnabled?: boolean
   disabled: boolean
   createdAt: Date
   themeMode?: ThemeMode

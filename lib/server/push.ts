@@ -61,7 +61,7 @@ export function validDevice(device: DevicePush) {
   }
 }
 
-type Message = { title: string; body: string; url: string }
+type Message = { title: string; body: string; url: string; notificationId?: string }
 async function send(ids: ObjectId[], topic: PushTopic, message: Message) {
   if (!ids.length) return
   const collection = await sessions()
@@ -137,11 +137,11 @@ export function pushInbox({
   title,
   body,
   event,
-}: MessageWithoutUrl) {
+}: MessageWithoutUrl, notificationId: string) {
   schedule(() =>
     event.type === "reminder"
-      ? send([recipientId], "reminders", { title, body, url: event.href })
-      : send([recipientId], "invitations", { title, body, url: "/notifications" })
+      ? send([recipientId], "reminders", { title, body, url: event.href, notificationId })
+      : send([recipientId], "invitations", { title, body, url: "/notifications", notificationId })
   )
 }
 type MessageWithoutUrl = Pick<Message, "title" | "body"> & {

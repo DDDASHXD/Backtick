@@ -758,7 +758,7 @@ export const NoteEditor = ({
   const todoCommands = React.useEffectEvent(() => todos && Boolean(people));
   const currentRichLanguage = React.useEffectEvent(() =>
     richMarkdown({ assetQuery, uploadOrigin,
-      quoteWidget: todos && people ? (source, from) => todoWidget(source, from, people) : undefined
+      listItemWidget: todos && people ? (source, from) => todoWidget(source, from, people) : undefined
     })
   );
   const site = authorDialog ? publicationSite(folders, folderId) : undefined;

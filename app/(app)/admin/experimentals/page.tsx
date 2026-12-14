@@ -10,7 +10,7 @@ const features = [
   {
     key: "todos",
     title: "To-do cards",
-    description: "Turn > [{} ] Task into an editable card with workspace assignees and scheduled reminders. Turning this off pauses reminders.",
+    description: "Turn - [{} ] Task into an editable card with workspace assignees and scheduled reminders. Turning this off pauses reminders.",
   },
   {
     key: "github",

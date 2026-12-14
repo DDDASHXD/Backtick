@@ -1,19 +1,10 @@
 "use server"
 import { cookies } from "next/headers"
 import { decodeSession, SESSION_COOKIE } from "@/lib/cookie"
-import { oid, sessions, users } from "@/lib/db"
+import { oid, sessions } from "@/lib/db"
 import type { DevicePush } from "@/lib/push"
 import { getCurrentUser } from "@/lib/server/session"
 import { validDevice } from "@/lib/server/push"
-
-export async function saveReminderPreference(enabled: boolean) {
-  const user = await getCurrentUser()
-  if (!user || typeof enabled !== "boolean") return false
-  const result = await (await users()).updateOne(
-    { _id: user._id }, { $set: { remindersEnabled: enabled } }
-  )
-  return Boolean(result.matchedCount)
-}
 
 async function currentSession() {
   const user = await getCurrentUser()
