@@ -5,6 +5,7 @@ import { registerBacktickTools } from "@/lib/mcp/register"
 import { publicProtectedResourceMetadataUrl } from "@/lib/mcp/resource"
 import { NOTES_READ, parseScopes } from "@/lib/mcp/scopes"
 import { verifyMcpBearerToken } from "@/lib/server/bearer"
+import { validWorkspaceIds } from "@/lib/server/oauth"
 import { runAsUser } from "@/lib/server/request-user"
 
 const mcpHandler = createMcpHandler(
@@ -24,7 +25,11 @@ const authenticatedHandler = withMcpAuth(
     const authInfo = request.auth
     const userId = authInfo?.extra?.userId
     const challenge = `Bearer resource_metadata="${publicProtectedResourceMetadataUrl(request)}", scope="${NOTES_READ}"`
-    if (typeof userId !== "string") {
+    const ids = authInfo?.extra?.workspaceIds
+    const workspaceIds = authInfo?.extra?.kind === "api_token"
+      ? undefined
+      : validWorkspaceIds(ids) ? ids : null
+    if (typeof userId !== "string" || workspaceIds === null) {
       return new Response(JSON.stringify({ error: "Unauthorized" }), {
         status: 401,
         headers: {
@@ -47,7 +52,7 @@ const authenticatedHandler = withMcpAuth(
       })
     }
     const scopes = parseScopes((authInfo?.scopes ?? []).join(" "))
-    return runAsUser({ user, scopes }, () => mcpHandler(request))
+    return runAsUser({ user, scopes, workspaceIds }, () => mcpHandler(request))
   },
   verifyMcpBearerToken,
   {

@@ -1,9 +1,10 @@
 import { redirect } from "next/navigation"
 
+import { AccountFrame } from "@/components/account-frame"
 import { OAuthConsentForm } from "@/components/oauth-consent-form"
 import { mcpResourceForOrigin } from "@/lib/public-origin"
 import { publicOriginFromHeaders } from "@/lib/mcp/resource"
-import { validateAuthorizeRequest } from "@/lib/server/oauth"
+import { consentWorkspaces, validateAuthorizeRequest } from "@/lib/server/oauth"
 import { getCurrentUser } from "@/lib/server/session"
 
 const AuthorizePage = async ({
@@ -15,6 +16,16 @@ const AuthorizePage = async ({
   const read = (key: string) => {
     const value = query[key]
     return typeof value === "string" ? value : Array.isArray(value) ? value[0] : null
+  }
+
+  const user = await getCurrentUser()
+  if (!user) {
+    const next = new URLSearchParams()
+    for (const [key, value] of Object.entries(query)) {
+      if (typeof value === "string") next.set(key, value)
+      else if (Array.isArray(value) && value[0]) next.set(key, value[0])
+    }
+    redirect(`/sign-in?next=${encodeURIComponent(`/oauth/authorize?${next.toString()}`)}`)
   }
 
   const origin = await publicOriginFromHeaders()
@@ -36,23 +47,10 @@ const AuthorizePage = async ({
 
   if (!validated.ok) {
     return (
-      <main className="flex min-h-svh items-center justify-center bg-background px-4 py-10">
-        <div className="w-full max-w-md rounded-2xl border bg-card p-6">
-          <h1 className="text-xl font-semibold tracking-tight">Cannot authorize</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{validated.error}</p>
-        </div>
-      </main>
+      <AccountFrame title="Cannot authorize">
+        <p className="mt-4 text-sm text-muted-foreground">{validated.error}</p>
+      </AccountFrame>
     )
-  }
-
-  const user = await getCurrentUser()
-  if (!user) {
-    const next = new URLSearchParams()
-    for (const [key, value] of Object.entries(query)) {
-      if (typeof value === "string") next.set(key, value)
-      else if (Array.isArray(value) && value[0]) next.set(key, value[0])
-    }
-    redirect(`/sign-in?next=${encodeURIComponent(`/oauth/authorize?${next.toString()}`)}`)
   }
 
   return (
@@ -66,6 +64,8 @@ const AuthorizePage = async ({
       resource={validated.request.resource || mcpResourceForOrigin(origin)}
       responseType={read("response_type") ?? "code"}
       userName={user.name}
+      userId={user._id.toString()}
+      workspaces={await consentWorkspaces(user)}
     />
   )
 }

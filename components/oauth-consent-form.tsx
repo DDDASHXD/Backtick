@@ -1,4 +1,8 @@
-import { BacktickWordmark } from "@/components/backtick-wordmark"
+"use client"
+
+import { useState } from "react"
+
+import { AccountFrame } from "@/components/account-frame"
 import { Button } from "@/components/ui/button"
 import { approveOAuthConsent } from "@/lib/server/oauth-actions"
 import { scopeLabels, type McpScope } from "@/lib/mcp/scopes"
@@ -13,6 +17,8 @@ export const OAuthConsentForm = ({
   resource,
   responseType,
   userName,
+  userId,
+  workspaces,
 }: {
   clientId: string
   redirectUri: string
@@ -23,6 +29,8 @@ export const OAuthConsentForm = ({
   resource: string
   responseType: string
   userName: string
+  userId: string
+  workspaces: { id: string; name: string; slug: string }[]
 }) => {
   const fields = (
     <>
@@ -37,46 +45,67 @@ export const OAuthConsentForm = ({
     </>
   )
 
+  const [selected, setSelected] = useState<string[]>([])
+  const all = selected.length === workspaces.length
+
   return (
-    <main className="flex min-h-svh items-center justify-center bg-background px-4 py-10">
-      <div className="grid w-full max-w-md gap-5 rounded-2xl border bg-card p-6">
-        <div>
-          <BacktickWordmark />
-          <h1 className="mt-3 text-xl font-semibold tracking-tight">
-            Connect an AI client
-          </h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Signed in as {userName}. Allow this client to use your workspaces and
-            notes through MCP?
-          </p>
-        </div>
-        <div className="rounded-xl border bg-muted/40 px-4 py-3 text-sm">
-          <p className="font-medium">Client</p>
-          <p className="mt-1 break-all text-muted-foreground">{clientId}</p>
-          <p className="mt-3 font-medium">Permissions</p>
-          <ul className="mt-1 list-disc space-y-1 ps-5 text-muted-foreground">
-            {scopes.map((scope) => (
-              <li key={scope}>{scopeLabels[scope]}</li>
-            ))}
+    <AccountFrame title="Connect an AI client">
+      <p className="mt-3 break-words text-sm text-muted-foreground">Signed in as {userName}</p>
+      <form action={approveOAuthConsent} className="mt-6 grid gap-5 text-sm">
+        {fields}
+        <input type="hidden" name="user_id" value={userId} />
+        <div className="min-w-0">
+          <p className="break-all font-medium">{clientId}</p>
+          <p className="mt-1 text-muted-foreground">This client requests permission to</p>
+          <ul className="mt-1 list-disc ps-5">
+            {scopes.map((scope) => <li key={scope}>{scopeLabels[scope]}</li>)}
           </ul>
         </div>
-        <div className="flex gap-2">
-          <form action={approveOAuthConsent} className="flex-1">
-            {fields}
-            <input type="hidden" name="decision" value="allow" />
-            <Button type="submit" className="w-full">
-              Allow
-            </Button>
-          </form>
-          <form action={approveOAuthConsent} className="flex-1">
-            {fields}
-            <input type="hidden" name="decision" value="deny" />
-            <Button type="submit" variant="outline" className="w-full">
-              Deny
-            </Button>
-          </form>
+        <fieldset className="min-w-0">
+          <legend className="sr-only">Workspace access</legend>
+          <div className="mb-2 flex items-center justify-between">
+            <span className="font-medium">Workspaces ({selected.length} selected)</span>
+            {workspaces.length > 0 && (
+              <button
+                type="button"
+                className="cursor-pointer font-semibold underline-offset-4 hover:underline"
+                onClick={() => setSelected(all ? [] : workspaces.map(({ id }) => id))}
+              >
+                {all ? "Clear all" : "Select all"}
+              </button>
+            )}
+          </div>
+          <div className="max-h-56 divide-y overflow-y-auto rounded-xl border border-(--settings-field-border) bg-(--settings-field)">
+            {!workspaces.length && <p className="p-3 text-muted-foreground">No workspaces available.</p>}
+            {workspaces.map(({ id, name, slug }) => (
+              <label key={id} className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted">
+                <input
+                  className="size-4 shrink-0 accent-primary"
+                  type="checkbox"
+                  name="workspace_id"
+                  value={id}
+                  checked={selected.includes(id)}
+                  onChange={(event) => setSelected(event.target.checked
+                    ? [...selected, id]
+                    : selected.filter((item) => item !== id))}
+                />
+                <span className="min-w-0 break-words font-medium">
+                  {name}
+                  <span className="block text-xs font-normal text-muted-foreground">/w/{slug}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <div className="grid grid-cols-2 gap-3">
+          <Button type="submit" name="decision" value="deny" variant="outline" className="h-11 rounded-xl font-semibold">
+            Deny
+          </Button>
+          <Button type="submit" name="decision" value="allow" disabled={!selected.length} className="h-11 rounded-xl font-semibold">
+            Allow
+          </Button>
         </div>
-      </div>
-    </main>
+      </form>
+    </AccountFrame>
   )
 }

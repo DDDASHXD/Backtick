@@ -4,6 +4,7 @@ import type { UserDoc } from "@/lib/db"
 import type { McpScope } from "@/lib/mcp/scopes"
 
 export type RequestAuth = {
+  workspaceIds?: readonly string[]
   user: UserDoc
   scopes: readonly McpScope[]
 }
@@ -20,3 +21,8 @@ export const setFallbackAuth = (auth: RequestAuth | null) => {
 }
 
 export const runAsUser = <T>(auth: RequestAuth, fn: () => T) => store.run(auth, fn)
+
+export const canAccessWorkspace = (id: string) => {
+  const auth = getRequestAuth()
+  return auth?.workspaceIds === undefined || auth.workspaceIds.includes(id)
+}

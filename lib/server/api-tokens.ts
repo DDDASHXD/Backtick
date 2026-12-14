@@ -91,6 +91,7 @@ export const revokeApiTokenForUser = async (userId: ObjectId, tokenId: string) =
 }
 
 export type BearerAuth = {
+  workspaceIds?: readonly string[]
   user: UserDoc
   scopes: McpScope[]
   clientId: string

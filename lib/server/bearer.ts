@@ -28,6 +28,7 @@ export const toAuthInfo = (auth: BearerAuth, token: string, request?: Request): 
   extra: {
     userId: auth.user._id.toString(),
     kind: auth.kind,
+    workspaceIds: auth.workspaceIds,
   },
 })
 

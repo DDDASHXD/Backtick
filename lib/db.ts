@@ -229,6 +229,7 @@ export type ApiTokenDoc = {
 }
 
 export type OAuthAuthCodeDoc = {
+  workspaceIds: string[]
   _id: ObjectId
   codeHash: string
   userId: ObjectId
@@ -242,6 +243,7 @@ export type OAuthAuthCodeDoc = {
 }
 
 export type OAuthRefreshTokenDoc = {
+  workspaceIds: string[]
   _id: ObjectId
   tokenHash: string
   userId: ObjectId

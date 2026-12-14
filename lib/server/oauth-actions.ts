@@ -12,8 +12,15 @@ import { getCurrentUser } from "@/lib/server/session"
 
 export const approveOAuthConsent = async (formData: FormData): Promise<void> => {
   const user = await getCurrentUser()
-  if (!user) {
-    redirect("/sign-in")
+  if (!user || user._id.toString() !== formData.get("user_id")) {
+    const query = new URLSearchParams()
+    for (const key of ["response_type", "client_id", "redirect_uri", "scope", "state",
+      "code_challenge", "code_challenge_method", "resource"]) {
+      const value = formData.get(key)
+      if (typeof value === "string") query.set(key, value)
+    }
+    const next = `/oauth/authorize?${query}`
+    redirect(user ? next : `/sign-in?next=${encodeURIComponent(next)}`)
   }
   const origin = await publicOriginFromHeaders()
   const requestContext = new Request(`${origin}/oauth/authorize`)
@@ -37,18 +44,19 @@ export const approveOAuthConsent = async (formData: FormData): Promise<void> => 
 
   const request = validated.request
   const decision = String(formData.get("decision") ?? "")
-  if (decision === "deny") {
+  const ids = [...new Set(formData.getAll("workspace_id").map(String))]
+  const code = decision === "allow" ? await issueAuthorizationCode(user, request, ids) : null
+  if (!code) {
     redirect(
       buildAuthorizeRedirect(request.redirectUri, {
         error: "access_denied",
-        error_description: "The user denied the request.",
+        error_description: decision === "deny" ? "The user denied the request." : "Invalid workspace selection.",
         state: request.state,
         iss: origin,
       }),
     )
   }
 
-  const code = await issueAuthorizationCode(user, request)
   redirect(
     buildAuthorizeRedirect(request.redirectUri, {
       code,

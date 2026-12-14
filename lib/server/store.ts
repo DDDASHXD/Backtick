@@ -1,3 +1,4 @@
+import { canAccessWorkspace } from "@/lib/server/request-user"
 import { randomBytes } from "node:crypto"
 
 import { ObjectId } from "mongodb"
@@ -84,7 +85,7 @@ const requireUser = async () => {
 
 export const loadMembership = async (user: UserDoc, slug: string) => {
   const workspace = await (await workspaces()).findOne({ slug })
-  if (!workspace) return null
+  if (!workspace || !canAccessWorkspace(workspace._id.toString())) return null
   const membership = await (
     await memberships()
   ).findOne({ workspaceId: workspace._id, userId: user._id })
@@ -1499,7 +1500,9 @@ const patchNoteWithAddress = async (
     return { ok: false as const, status: 400, error: "Invalid note." }
   }
   const note = await (await notes()).findOne({ _id: noteObject, deletedAt: null })
-  if (!note) return { ok: false as const, status: 404, error: "Note not found." }
+  if (!note || !canAccessWorkspace(note.workspaceId.toString())) {
+    return { ok: false as const, status: 404, error: "Note not found." }
+  }
   const membership = await (
     await memberships()
   ).findOne({ workspaceId: note.workspaceId, userId: user._id })

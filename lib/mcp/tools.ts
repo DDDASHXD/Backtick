@@ -14,7 +14,7 @@ import {
 } from "@/lib/db"
 import { canReadNote } from "@/lib/permissions"
 import { hasScope, NOTES_READ, NOTES_WRITE, type McpScope } from "@/lib/mcp/scopes"
-import { getRequestAuth } from "@/lib/server/request-user"
+import { canAccessWorkspace, getRequestAuth } from "@/lib/server/request-user"
 import {
   createFolderFor,
   createNoteFor,
@@ -76,6 +76,7 @@ export const listWorkspacesTool = async () => {
   if (!auth.ok) return errorResult(auth.error)
   const membershipDocs = await (await memberships()).find({ userId: auth.user._id }).toArray()
   const workspaceIds = membershipDocs.map((row) => row.workspaceId)
+    .filter((id) => canAccessWorkspace(id.toString()))
   const workspaceDocs = await (await workspaces()).find({ _id: { $in: workspaceIds } }).toArray()
   const roleById = new Map(
     membershipDocs.map((row) => [row.workspaceId.toString(), row.role]),

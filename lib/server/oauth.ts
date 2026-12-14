@@ -5,6 +5,8 @@ import { SignJWT, jwtVerify } from "jose"
 
 import { sessionSecret } from "@/lib/cookie"
 import {
+  memberships,
+  workspaces,
   oauthAuthCodes,
   oauthRefreshTokens,
   users,
@@ -139,10 +141,26 @@ export const validateAuthorizeRequest = (
   }
 }
 
+export const consentWorkspaces = async (user: UserDoc) => {
+  const ids = await (await memberships()).distinct("workspaceId", { userId: user._id })
+  const docs = await (await workspaces()).find({ _id: { $in: ids } })
+    .project({ name: 1, slug: 1 }).sort({ name: 1 }).toArray()
+  return docs.map(({ _id, name, slug }) => ({ id: _id.toString(), name, slug }))
+}
+
+export const validWorkspaceIds = (ids: unknown): ids is string[] =>
+  Array.isArray(ids) && ids.length > 0 &&
+  ids.every((id) => typeof id === "string" && ObjectId.isValid(id))
+
 export const issueAuthorizationCode = async (
   user: UserDoc,
   request: ValidAuthorizeRequest,
+  workspaceIds: string[],
 ) => {
+  const available = new Set((await consentWorkspaces(user)).map(({ id }) => id))
+  if (!validWorkspaceIds(workspaceIds) || workspaceIds.some((id) => !available.has(id))) {
+    return null
+  }
   const code = randomBytes(32).toString("base64url")
   const now = new Date()
   await (
@@ -150,6 +168,7 @@ export const issueAuthorizationCode = async (
   ).insertOne({
     _id: new ObjectId(),
     codeHash: hashValue(code),
+    workspaceIds,
     userId: user._id,
     clientId: request.clientId,
     redirectUri: request.redirectUri,
@@ -166,6 +185,7 @@ const pkceChallenge = (verifier: string) =>
   createHash("sha256").update(verifier).digest("base64url")
 
 const signAccessToken = async (input: {
+  workspaceIds: string[]
   userId: string
   clientId: string
   scopes: readonly string[]
@@ -175,6 +195,7 @@ const signAccessToken = async (input: {
   const token = await new SignJWT({
     scope: input.scopes.join(" "),
     typ: "access",
+    workspaceIds: input.workspaceIds,
     client_id: input.clientId,
   })
     .setProtectedHeader({ alg: "HS256" })
@@ -188,6 +209,7 @@ const signAccessToken = async (input: {
 }
 
 const issueRefreshToken = async (input: {
+  workspaceIds: string[]
   userId: ObjectId
   clientId: string
   scopes: ApiTokenScope[]
@@ -200,6 +222,7 @@ const issueRefreshToken = async (input: {
   ).insertOne({
     _id: new ObjectId(),
     tokenHash: hashValue(token),
+    workspaceIds: input.workspaceIds,
     userId: input.userId,
     clientId: input.clientId,
     scopes: input.scopes,
@@ -238,6 +261,9 @@ export const exchangeAuthorizationCode = async (input: {
     return { ok: false as const, error: "invalid_target", description: "Resource mismatch." }
   }
   await (await oauthAuthCodes()).deleteOne({ _id: doc._id })
+  if (!validWorkspaceIds(doc.workspaceIds)) {
+    return { ok: false as const, error: "invalid_grant", description: "Reconnect to choose workspaces." }
+  }
   const user = await (await users()).findOne({ _id: doc.userId, disabled: { $ne: true } })
   if (!user) {
     return { ok: false as const, error: "invalid_grant", description: "User unavailable." }
@@ -246,12 +272,14 @@ export const exchangeAuthorizationCode = async (input: {
     userId: user._id.toString(),
     clientId: doc.clientId,
     scopes: doc.scopes,
+    workspaceIds: doc.workspaceIds,
     resource: doc.resource,
   })
   const refreshToken = await issueRefreshToken({
     userId: user._id,
     clientId: doc.clientId,
     scopes: doc.scopes,
+    workspaceIds: doc.workspaceIds,
     resource: doc.resource,
   })
   return {
@@ -297,6 +325,9 @@ export const exchangeRefreshToken = async (input: {
   await (
     await oauthRefreshTokens()
   ).updateOne({ _id: doc._id }, { $set: { revokedAt: new Date() } })
+  if (!validWorkspaceIds(doc.workspaceIds)) {
+    return { ok: false as const, error: "invalid_grant", description: "Reconnect to choose workspaces." }
+  }
   const user = await (await users()).findOne({ _id: doc.userId, disabled: { $ne: true } })
   if (!user) {
     return { ok: false as const, error: "invalid_grant", description: "User unavailable." }
@@ -305,12 +336,14 @@ export const exchangeRefreshToken = async (input: {
     userId: user._id.toString(),
     clientId: doc.clientId,
     scopes,
+    workspaceIds: doc.workspaceIds,
     resource: doc.resource,
   })
   const refreshToken = await issueRefreshToken({
     userId: user._id,
     clientId: doc.clientId,
     scopes: scopes as ApiTokenScope[],
+    workspaceIds: doc.workspaceIds,
     resource: doc.resource,
   })
   return {
@@ -338,7 +371,7 @@ export const verifyOAuthAccessToken = async (token: string): Promise<BearerAuth 
     }
     if (typeof payload.sub !== "string" || !ObjectId.isValid(payload.sub)) return null
     const clientId = typeof payload.client_id === "string" ? payload.client_id : null
-    if (!clientId) return null
+    if (!clientId || !validWorkspaceIds(payload.workspaceIds)) return null
     const scopes = parseScopes(typeof payload.scope === "string" ? payload.scope : "")
     if (!scopes.length) return null
     const user = await (
@@ -350,6 +383,7 @@ export const verifyOAuthAccessToken = async (token: string): Promise<BearerAuth 
       scopes,
       clientId,
       kind: "oauth",
+      workspaceIds: payload.workspaceIds,
       expiresAt: typeof payload.exp === "number" ? payload.exp : undefined,
     }
   } catch {
