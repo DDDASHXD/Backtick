@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react"
 import { McpPermissions } from "@/components/mcp-permissions"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -46,20 +47,21 @@ export const McpConnections = ({ connections, options }: Props) => (
     {!connections.length && (
       <FramePanel className="bg-card p-4 text-sm text-muted-foreground">No connected apps.</FramePanel>
     )}
-    {connections.map((connection) => (
-      <Connection key={connection.id} connection={connection} options={options} />
+    {connections.map((connection, index) => (
+      <Connection key={connection.id} connection={connection} options={options} latest={index === 0} />
     ))}
   </>
 )
 
-const Connection = ({ connection, options }: {
+const Connection = ({ connection, options, latest }: {
+  latest: boolean
   connection: Props["connections"][number]
   options: Props["options"]
 }) => {
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
-  const { id, clientId, scopes, workspaceIds, connectedAt } = connection
+  const { id, clientId, scopes, workspaceIds, connectedAt, lastUsedAt } = connection
   const name = appName(clientId)
   const write = scopes.includes(NOTES_WRITE)
   const selected = options.filter(({ id }) => workspaceIds.includes(id))
@@ -78,7 +80,17 @@ const Connection = ({ connection, options }: {
 
   return (
     <FramePanel className="min-w-0 bg-card p-3 text-sm sm:p-4">
-      <h4 className="wrap-anywhere font-semibold" title={clientId}>{name}</h4>
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="wrap-anywhere font-semibold" title={clientId}>{name}</h4>
+        {lastUsedAt ? (
+          <Badge variant={latest ? "default" : "secondary"} className="h-auto max-w-full flex-wrap whitespace-normal">
+            {latest ? "Most recently used" : "Last used"}
+            <time dateTime={lastUsedAt}>{lastUsedAt.slice(0, 19).replace("T", " ")} UTC</time>
+          </Badge>
+        ) : (
+          <Badge variant="outline" className="text-muted-foreground">No recorded use</Badge>
+        )}
+      </div>
       <p className="mt-1 wrap-anywhere text-muted-foreground">
         {write ? "Read and write" : "Read only"} · {selected.map(({ name }) => name).join(", ") || "No available workspaces"}
       </p>

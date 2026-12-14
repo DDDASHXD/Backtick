@@ -243,6 +243,7 @@ export type OAuthAuthCodeDoc = {
 }
 
 export type OAuthRefreshTokenDoc = {
+  lastUsedAt?: Date
   workspaceIds: string[]
   _id: ObjectId
   tokenHash: string

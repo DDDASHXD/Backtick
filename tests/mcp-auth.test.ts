@@ -133,7 +133,14 @@ test("a refreshed OAuth token follows workspace edits, permission changes and di
     workspaceIds: [new ObjectId().toString()],
     revokedAt: null as Date | null,
   }
+  let uses = 0
   const tokens = {
+    async findOneAndUpdate(query: { _id: ObjectId; revokedAt: null }, update: unknown) {
+      assert.deepEqual(update, { $currentDate: { lastUsedAt: true } })
+      if (!query._id.equals(grant._id) || query.revokedAt !== grant.revokedAt) return null
+      uses++
+      return grant
+    },
     async findOne(query: { tokenHash?: string; _id?: ObjectId; revokedAt: Date | null }) {
       if (query.revokedAt !== grant.revokedAt) return null
       return (query._id?.equals(grant._id) || query.tokenHash === grant.tokenHash) ? grant : null
@@ -155,8 +162,10 @@ test("a refreshed OAuth token follows workspace edits, permission changes and di
   const result = await exchangeRefreshToken(input)
   assert.ok(result.ok)
   assert.equal((await exchangeRefreshToken(input)).ok, false)
+  assert.equal(uses, 0)
   const verify = () => verifyOAuthAccessToken(result.accessToken)
   assert.deepEqual((await verify())?.scopes, [NOTES_READ])
+  assert.equal(uses, 1)
   grant.scopes = [NOTES_READ, NOTES_WRITE]
   grant.workspaceIds = [new ObjectId().toString()]
   assert.deepEqual((await verify())?.workspaceIds, grant.workspaceIds)

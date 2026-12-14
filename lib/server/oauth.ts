@@ -366,15 +366,15 @@ export const verifyOAuthAccessToken = async (token: string): Promise<BearerAuth 
     const clientId = typeof payload.client_id === "string" ? payload.client_id : null
     const id = payload.connectionId
     if (!clientId || typeof id !== "string" || !ObjectId.isValid(id)) return null
-    const grant = await (await oauthRefreshTokens()).findOne({
-      _id: new ObjectId(id), userId: new ObjectId(payload.sub), clientId,
-      resource: audience, revokedAt: null, expiresAt: { $gt: new Date() },
-    })
-    if (!grant || !validWorkspaceIds(grant.workspaceIds) || !grant.scopes.length) return null
     const user = await (
       await users()
     ).findOne({ _id: new ObjectId(payload.sub), disabled: { $ne: true } })
     if (!user) return null
+    const grant = await (await oauthRefreshTokens()).findOneAndUpdate({
+      _id: new ObjectId(id), userId: new ObjectId(payload.sub), clientId,
+      resource: audience, revokedAt: null, expiresAt: { $gt: new Date() },
+    }, { $currentDate: { lastUsedAt: true } })
+    if (!grant || !validWorkspaceIds(grant.workspaceIds) || !grant.scopes.length) return null
     return {
       user,
       scopes: payload.readOnly === true ? [NOTES_READ] : grant.scopes,
@@ -431,9 +431,10 @@ export const buildAuthorizeRedirect = (
 export const listMcpConnections = async (user: UserDoc) => {
   const grants = await (await oauthRefreshTokens())
     .find({ userId: user._id, revokedAt: null, expiresAt: { $gt: new Date() } })
-    .sort({ createdAt: -1 }).toArray()
-  return grants.map(({ _id, clientId, scopes, workspaceIds, createdAt }) => ({
+    .sort({ lastUsedAt: -1, createdAt: -1 }).toArray()
+  return grants.map(({ _id, clientId, scopes, workspaceIds, createdAt, lastUsedAt }) => ({
     id: _id.toString(), clientId, scopes, workspaceIds: workspaceIds ?? [],
     connectedAt: createdAt.toISOString(),
+    lastUsedAt: lastUsedAt?.toISOString() ?? null,
   }))
 }
