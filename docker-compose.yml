@@ -25,7 +25,6 @@ services:
       PLUGIN_DIR: /data/plugins
       PLUGIN_RUNNER: http://plugin-runner:8080
       PLUGIN_REGISTRY: ${PLUGIN_REGISTRY:-}
-      PLUGIN_REGISTRY_KEY: ${PLUGIN_REGISTRY_KEY:-}
       BACKTICK_SAFE_MODE: ${BACKTICK_SAFE_MODE:-false}
       PLUGIN_OFFLINE: ${PLUGIN_OFFLINE:-false}
       UPLOAD_DIR: /data/uploads

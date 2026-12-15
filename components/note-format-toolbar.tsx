@@ -21,6 +21,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import * as React from "react"
 
+import { useCommands } from "./plugin-host"
 import { actions } from "@/lib/actions"
 import { Button } from "@/components/ui/button"
 import {
@@ -64,6 +65,7 @@ export const NoteFormatToolbar = ({
   className?: string
   restoreFocus?: () => HTMLElement | true | null | undefined
 }) => {
+  const commands = useCommands()
   const formattingApplied = React.useRef(false)
 
   return (
@@ -119,12 +121,12 @@ export const NoteFormatToolbar = ({
           <span className="text-xs">More</span>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          className="w-40"
+          className="w-52"
           finalFocus={() =>
             formattingApplied.current ? restoreFocus?.() ?? true : true
           }
         >
-          <DropdownMenuItem onClick={() => window.dispatchEvent(new Event("backtick-plugins"))}>Plugins</DropdownMenuItem>
+          {commands.map((c, i) => <DropdownMenuItem key={i} onClick={() => { formattingApplied.current = true; void c.run() }}>{c.name}</DropdownMenuItem>)}
           {moreTools.map(({ action, icon }) => (
             <DropdownMenuItem
               key={action.id}

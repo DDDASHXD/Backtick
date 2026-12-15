@@ -1,7 +1,7 @@
-import { createHash, verify, createPublicKey } from "node:crypto"
+import { createHash } from "node:crypto"
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises"
 import path from "node:path"
-import { get } from "node:https"
+import { request as httpsRequest } from "node:https"
 import { lookup } from "node:dns/promises"
 import ipaddr from "ipaddr.js"
 import { unzipSync, strFromU8 } from "fflate"
@@ -21,7 +21,7 @@ export function unpack(bytes: Uint8Array) {
       check(
         [
           "manifest.json",
-          "main.js",
+          "main.js", "main.css", "settings.js", "settings.css",
           "background.js",
           "README.md",
           "LICENSE",
@@ -42,7 +42,17 @@ export function unpack(bytes: Uint8Array) {
     !!main === !!m.view && !!background === !!m.jobs,
     "Mismatched entry points",
   )
-  return { m, main, background, hash: digest(bytes) }
+  const settings = strFromU8(files["settings.js"] ?? new Uint8Array())
+  check(!!settings === m.settings.some(s => s.custom) && (!files["main.css"] || main) && (!files["settings.css"] || settings), "Unexpected UI assets")
+  return { m, main, background, hash: digest(bytes), settings,
+    css: strFromU8(files["main.css"] ?? new Uint8Array()),
+    settingsCss: strFromU8(files["settings.css"] ?? new Uint8Array()) }
+}
+export async function viewBundle(hash:string, custom=false) {
+  const pkg=await load(hash)
+  const code=custom?pkg.settings:pkg.main
+  check(code,"Missing UI bundle")
+  return {code, css:custom?pkg.settingsCss:pkg.css}
 }
 const dir = () => process.env.PLUGIN_DIR || path.resolve("data/plugins")
 export const save = async (bytes: Uint8Array) => {
@@ -64,6 +74,7 @@ export async function request(
   approved = false,
   headers: Record<string, string> = {},
   depth = 0,
+  action?: {method:string; body?:string},
 ): Promise<Buffer> {
   const u = new URL(url)
   check(
@@ -72,7 +83,7 @@ export async function request(
   )
   if (approved) {
     const res = await fetch(u, {
-      headers,
+      headers, ...action,
       redirect: "error",
       cache: "no-store",
       signal: AbortSignal.timeout(10000),
@@ -100,9 +111,10 @@ export async function request(
     "Private address blocked",
   )
   return new Promise((resolve, reject) => {
-    const req = get(
+    const req = httpsRequest(
       u,
       {
+        method:action?.method,
         family,
         lookup: (_h, _o, cb) => cb(null, address, family),
         headers: { "user-agent": "Backtick", ...headers },
@@ -112,7 +124,7 @@ export async function request(
         if (
           res.statusCode === 302 &&
           res.headers.location &&
-          depth < 3 &&
+          !action && depth < 3 &&
           !Object.keys(headers).length
         ) {
           res.destroy()
@@ -126,7 +138,7 @@ export async function request(
           )
           return
         }
-        if (res.statusCode !== 200) {
+        if (!res.statusCode || (action ? res.statusCode<200 || res.statusCode>=300 : res.statusCode !== 200)) {
           res.destroy()
           reject(Error("Download failed"))
           return
@@ -143,6 +155,7 @@ export async function request(
       },
     )
     req.on("error", reject)
+    req.end(action?.body)
   })
 }
 export function gitURL(source: string) {
@@ -158,16 +171,4 @@ export function gitURL(source: string) {
     "Enter a GitHub repository or HTTPS release ZIP URL",
   )
   return source
-}
-export function verifyRelease(bytes: Buffer, signature: string, key: string) {
-  const pub = createPublicKey({
-    key: Buffer.from(key, "base64"),
-    format: "der",
-    type: "spki",
-  })
-  check(
-    pub.asymmetricKeyType === "ed25519" &&
-      verify(null, bytes, pub, Buffer.from(signature, "base64")),
-    "Invalid registry signature",
-  )
 }

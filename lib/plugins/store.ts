@@ -1,3 +1,5 @@
+import {configFields,configOps,configure,values} from "./config"
+import { repository, readCatalog, downloadRelease } from "./catalog"
 import { getDb } from "../db"
 import type { Manifest, Plugin } from "./manifest"
 import {
@@ -9,7 +11,6 @@ import {
   request,
   save,
   unpack,
-  verifyRelease,
 } from "./packages"
 import { manifest } from "./manifest"
 import { z } from "zod"
@@ -24,30 +25,24 @@ export const registry = async () => {
   )
     .collection("pluginConfig")
     .findOne({ type: "store" })
+  // Old HTTP registry consent does not authorize requests to GitHub.
+  const saved = repository.safeParse(config?.repository)
+  const fallback = repository.safeParse(process.env.PLUGIN_REGISTRY)
   return {
-    url: String(config?.url ?? process.env.PLUGIN_REGISTRY ?? ""),
-    key: String(config?.key ?? process.env.PLUGIN_REGISTRY_KEY ?? ""),
-    connected: !!config?.connected && process.env.PLUGIN_OFFLINE !== "true",
+    url:
+      saved.data ??
+      fallback.data ??
+      "https://github.com/DDDASHXD/backtick-plugin-registry",
+    connected:
+      saved.success &&
+      !!config?.connected &&
+      process.env.PLUGIN_OFFLINE !== "true",
   }
 }
-const catalogue = z.array(
-  z.object({
-    m: manifest,
-    hash: z.string().regex(/^[a-f0-9]{64}$/),
-    signature: z.string(),
-    changes: z.string().max(2000),
-    category: z.string().max(60),
-  }),
-)
 async function community() {
   const config = await registry()
   check(config.connected, "Community is disconnected")
-  const get = (route: string) =>
-    request(config.url + route, config.url === process.env.PLUGIN_REGISTRY)
-  const releases = catalogue.parse(
-    JSON.parse((await get("/api/releases")).toString()),
-  )
-  return { releases, get, config }
+  return readCatalog(config.url)
 }
 export async function provision(m: Manifest) {
   const db = await getDb()
@@ -67,7 +62,7 @@ export async function cleanup(workspace?: string, id?: string) {
   for (const name of [
     "pluginGrants",
     "pluginJobs",
-    "pluginPrefs",
+    "pluginPrefs","pluginApprovals","pluginSettings",
     "pluginFiles",
     "pluginConnections",
   ])
@@ -85,7 +80,9 @@ export async function cleanup(workspace?: string, id?: string) {
   }
 }
 export const adminInput = z.object({
+  ...configFields,
   op: z.enum([
+    ...configOps,
     "admin",
     "connect",
     "catalog",
@@ -95,14 +92,14 @@ export const adminInput = z.object({
     "disable",
     "remove",
     "rollback",
-    "report",
   ]),
   id: manifest.shape.id.optional(),
   source: z.string().max(1024).default(""),
   zip: z.string().optional(),
   hash: z.string().optional(),
   connected: z.boolean().optional(),
-  key: z.string().max(512).optional(),
+  repository: repository.optional(),
+  active:z.boolean().default(false), data:values.default({}),
   purge: z.boolean().optional(),
 })
 export async function admin(q: z.infer<typeof adminInput>) {
@@ -115,66 +112,50 @@ export async function admin(q: z.infer<typeof adminInput>) {
       safe: safe(),
     }
   if (q.op === "connect") {
-    const url = q.source.replace(/\/$/, "")
-    if (q.connected) {
-      check(
-        process.env.PLUGIN_OFFLINE !== "true" && q.key && url,
-        "Configure a registry and public key",
-      )
-      check(
-        url === process.env.PLUGIN_REGISTRY ||
-          new URL(url).protocol === "https:",
-        "HTTPS required",
-      )
-    }
-    await db
-      .collection("pluginConfig")
-      .updateOne(
-        { type: "store" },
-        { $set: { connected: !!q.connected, url, key: q.key } },
-        { upsert: true },
-      )
-    return true
-  }
-  if (q.op === "catalog") return (await community()).releases
-  if (q.op === "report") {
-    const config = await registry()
-    check(
-      config.connected &&
-        q.hash &&
-        /^[a-f0-9]{64}$/.test(q.hash) &&
-        config.url === process.env.PLUGIN_REGISTRY,
-      "Report through the registry website",
+    const url = repository.parse(
+      q.source
+        .trim()
+        .replace(/\/$/, "")
+        .replace(/\.git$/, ""),
     )
-    const res = await fetch(config.url + "/api/report", {
-      method: "POST",
-      body: JSON.stringify({ hash: q.hash }),
-      redirect: "error",
-      signal: AbortSignal.timeout(6000),
-    })
-    check(res.ok, "Report failed")
+    if (q.connected)
+      check(process.env.PLUGIN_OFFLINE !== "true", "Community is offline")
+    await db.collection("pluginConfig").updateOne(
+      { type: "store" },
+      {
+        $set: { connected: !!q.connected, repository: url },
+        $unset: { key: "", url: "" },
+      },
+      { upsert: true },
+    )
     return true
   }
+  if (q.op === "catalog") return community()
   if (q.op === "review" || q.op === "install") {
-    let bytes: Buffer
-    if (q.source === "registry") {
-      const { releases, get, config } = await community()
-      const release = releases.find((r) => r.hash === q.hash)
-      check(release, "Release unavailable")
-      bytes = await get("/packages/" + release.hash + ".zip")
-      verifyRelease(bytes, release.signature, config.key)
-      check(digest(bytes) === release.hash, "Release mismatch")
-    } else
-      bytes =
-        q.source === "zip"
+    const source = q.source
+    let pkg
+    if (source === "registry") {
+      const release = (await community()).find(
+        (r) => r.hash === q.hash && r.repository === q.repository,
+      )
+      check(release, "Release unavailable. Refresh the catalog.")
+      pkg = await downloadRelease(release)
+    } else {
+      const bytes =
+        source === "zip"
           ? Buffer.from(q.zip ?? "", "base64")
-          : await request(gitURL(q.source))
-    const { m, hash } = unpack(bytes)
+          : await request(gitURL(source))
+      pkg = { bytes, ...unpack(bytes) }
+    }
+    const { bytes, m, hash } = pkg
     const old = await col.findOne({ _id: m.id })
     if (q.op === "review") return { m, hash, from: old?.m.version }
     check(hash === q.hash, "Package changed. Review again.")
     check(
-      !old || old.source === q.source,
+      !old ||
+        (old.source === source &&
+          (source !== "registry" ||
+            (old.catalogRepository ?? old.m.repository) === q.repository)),
       "Source changed. Remove the old plugin first.",
     )
     check(!old || old.m.version !== m.version, "Version already installed")
@@ -190,7 +171,8 @@ export async function admin(q: z.infer<typeof adminInput>) {
         m,
         hash,
         enabled: false,
-        source: q.source,
+        source,
+        ...(source === "registry" ? { catalogRepository: q.repository } : {}),
         history,
         previous: old?.hash,
         logs: [
@@ -200,16 +182,21 @@ export async function admin(q: z.infer<typeof adminInput>) {
       },
       { upsert: true },
     )
+    if(old)for(const name of ["pluginConnections","pluginApprovals"])await db.collection(name).deleteMany({plugin:m.id})
     return true
   }
   check(q.id)
   const p = await col.findOne({ _id: q.id })
   check(p && p.hash === q.hash, "Refresh the plugin list")
+  if(configOps.some(op=>op===q.op)){
+    check(p.enabled && !safe())
+    return configure(p,q)
+  }
   const filter = { _id: p._id, hash: p.hash }
   if (q.op === "remove") {
     check((await col.deleteOne(filter)).deletedCount)
     // Keep documents if requested, but never silently restore permission grants or credentials.
-    for (const name of ["pluginGrants", "pluginConnections", "pluginJobs"])
+    for (const name of ["pluginGrants", "pluginConnections", "pluginJobs","pluginApprovals"])
       await db.collection(name).deleteMany({ plugin: p._id })
     if (q.purge) await cleanup(undefined, p._id)
     for (const hash of p.history) await remove(hash)
@@ -225,7 +212,7 @@ export async function admin(q: z.infer<typeof adminInput>) {
   }
   if (change.enabled) await load(p.hash)
   if (!change.enabled)
-    await db.collection("pluginConnections").deleteMany({ plugin: p._id })
+    for(const name of ["pluginConnections","pluginApprovals"])await db.collection(name).deleteMany({plugin:p._id})
   await col.updateOne(filter, {
     $set: change,
     $push: {

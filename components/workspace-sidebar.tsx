@@ -1,9 +1,10 @@
 "use client"
 
+import { usePlugins } from "./plugin-host"
+import { noteView, pluginIcon, viewPath, viewTitle } from "./plugin-ui"
 import { PinList, SortablePin, usePins } from "@/components/workspace-pins"
 import { useExperimentals } from "@/components/experimentals"
 import {
-  ApiIcon,
   ArrowDown01Icon,
   Bookmark01Icon,
   Clock01Icon,
@@ -83,6 +84,13 @@ export const WorkspaceSidebar = ({
     if (siblings) siblings.push(folder)
     else foldersByParent.set(folder.parentId, [folder])
   }
+  const workspaceViews = usePlugins().items
+    .filter(({ active, m }) => active && m.view && !noteView(m))
+    .map(({ m }) => ({
+      label: viewTitle(m),
+      href: viewPath(activeSlug, m),
+      icon: pluginIcon(m),
+    }))
   const liveNotes = notes.filter((note) => !note.deletedAt)
   const tags = new Map<string, number>()
   let quickNoteCount = 0
@@ -107,6 +115,7 @@ export const WorkspaceSidebar = ({
     { href: `${rootHref}?view=untagged`, icon: Tag01Icon, label: "Untagged", count: untagged },
     { href: `${rootHref}?view=bookmarks`, icon: Bookmark01Icon, label: "Bookmarks" },
     { href: `${rootHref}?view=activity`, icon: Clock01Icon, label: "Activity" },
+    ...workspaceViews,
     { href: `${rootHref}?view=trash`, icon: Delete02Icon, label: "Trash" },
   ]
   const activeNote = pathname.startsWith(`${rootHref}/note/`)
@@ -250,9 +259,6 @@ export const WorkspaceSidebar = ({
           className="h-9 md:ps-(--sidebar-icon-inset)"
           onNavigate={onNavigate}
         />
-        <button className={cn(navigationRow, "w-full px-3 hover:bg-sidebar-accent md:ps-(--sidebar-icon-inset)")} onClick={() => { onNavigate?.(); window.dispatchEvent(new Event("backtick-plugins")) }}>
-          <HugeiconsIcon icon={ApiIcon} size={16} /> Plugins
-        </button>
         <SidebarSettingsLink href={settingsHref} active={settingsActive} onNavigate={onNavigate} />
         <SidebarAccountMenu name={user.name} avatarUrl={user.avatarUrl} items={accountMenu} />
       </div>

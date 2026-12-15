@@ -250,6 +250,7 @@ export const AppShell = ({
   )
 
   return (
+    <PluginHost workspace={activeWorkspace?.id ?? ""} slug={workspaceSlug} name={activeWorkspace?.name ?? ""} notes={tree?.notes ?? []} noteId={noteId}>
     <PinProvider slug={workspaceSlug} saved={tree?.pins ?? {}}>
     <ActionHost value={context} catalogue={data} historyKey={`backtick:palette:${data.user.id}`}>
       <div
@@ -357,7 +358,6 @@ export const AppShell = ({
                 standalone ? "max-md:top-0" : "max-md:bottom-0"
               )}
             >
-              {activeWorkspace && <PluginHost key={activeWorkspace.id} workspace={activeWorkspace.id} noteId={noteId} />}
               {children}
             </div>
             {mobileOpen ? (
@@ -472,5 +472,6 @@ export const AppShell = ({
       />
     </ActionHost>
     </PinProvider>
+    </PluginHost>
   )
 }

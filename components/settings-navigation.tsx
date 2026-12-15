@@ -1,7 +1,11 @@
 "use client"
 
+import { usePlugins } from "./plugin-host"
+import { settingsPath, pluginIcon } from "./plugin-ui"
 import { useExperimentals } from "@/components/experimentals"
 import {
+  PuzzleIcon,
+  Store01Icon,
   ApiIcon,
   Database01Icon,
   Folder01Icon,
@@ -38,6 +42,7 @@ const personal = [
   { href: "/settings/editor", label: "Editor", icon: SourceCodeIcon },
   { href: "/settings/notifications", label: "Notifications", icon: Notification01Icon },
   { href: "/settings/account", label: "Account", icon: UserCircleIcon },
+  { href: "/settings/plugins", label: "Plugins", icon: PuzzleIcon },
   { href: "/settings/developer", label: "Developer", icon: ApiIcon },
 ]
 
@@ -46,7 +51,7 @@ const adminSections = [
   { href: "/admin/users", label: "Users", icon: UserGroupIcon },
   { href: "/admin/appearance", label: "Appearance", icon: PaintBoardIcon },
   { href: "/admin/storage", label: "Storage", icon: Database01Icon },
-  { href: "/admin/plugins", label: "Plugins", icon: ApiIcon },
+  { href: "/admin/plugins", label: "Plugin store", icon: Store01Icon },
   { href: "/admin/experimentals", label: "Experimentals", icon: TestTubeIcon },
   { href: "/admin/github", label: "GitHub", icon: GithubIcon },
 ]
@@ -79,7 +84,11 @@ export const SettingsNavigation = ({
         },
       ]
     : personal
-  const active = [...sections, ...(admin ? administration : [])].find(
+  const plugins = usePlugins()
+  const preferences = workspace ? [] : plugins.items.filter(p => p.active).map(({m}) => ({
+    href: settingsPath(m), label: m.name, icon: pluginIcon(m)
+  }))
+  const active = [...sections, ...preferences, ...(admin ? administration : [])].find(
     ({ href }) => href === pathname
   )
   const links = (items: typeof personal) =>
@@ -94,7 +103,7 @@ export const SettingsNavigation = ({
         )}
       >
         <HugeiconsIcon icon={icon} />
-        {label}
+        <span className="truncate">{label}</span>
       </Link>
     ))
 
@@ -108,6 +117,11 @@ export const SettingsNavigation = ({
           {title}
         </p>
         <div className="hidden gap-1 md:grid">{links(sections)}</div>
+        {preferences.length > 0 && <div className="hidden md:block">
+          <Separator className="my-4" />
+          <p className="mb-2 px-2.5 text-xs font-medium text-muted-foreground">Plugin settings</p>
+          <div className="grid min-w-0 grid-cols-1 gap-1">{links(preferences)}</div>
+        </div>}
         {admin ? (
           <div className="hidden md:block">
             <Separator className="my-4" />
@@ -143,6 +157,10 @@ export const SettingsNavigation = ({
                   </SelectItem>
                 ))}
               </SelectGroup>
+              {preferences.length > 0 && <SelectGroup>
+                <SelectLabel>Plugin settings</SelectLabel>
+                {preferences.map(({href,label}) => <SelectItem key={href} value={href}>{label}</SelectItem>)}
+              </SelectGroup>}
               {admin ? (
                 <>
                   <SelectSeparator />

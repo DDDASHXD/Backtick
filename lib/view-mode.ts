@@ -21,7 +21,7 @@ export const editorViewLabels: Record<ViewMode, string> = {
   slide: "Slides",
 }
 
-export const isEditingView = (mode: ViewMode | undefined) =>
+export const isEditingView = (mode: ViewMode | "plugin" | undefined) =>
   mode === "split" || mode === "editor" || mode === "preview"
 
 export const isDefaultEditorView = (value: unknown): value is DefaultEditorView =>

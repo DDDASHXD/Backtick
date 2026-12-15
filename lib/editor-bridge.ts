@@ -41,7 +41,7 @@ export const getEditorBridge = (noteId: string | null) =>
 
 type NoteUi = {
   noteId: string
-  viewMode: ViewMode
+  viewMode: ViewMode | "plugin"
   setViewMode: (mode: ViewMode) => void
   overlayOpen: boolean
   sharePath?: string

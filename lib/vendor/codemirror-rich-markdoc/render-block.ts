@@ -6,6 +6,7 @@ import {
 } from "@codemirror/view"
 import {
   RangeSet,
+  StateEffect,
   StateField,
   type EditorState,
   type Range,
@@ -66,6 +67,19 @@ class RenderBlockWidget extends WidgetType {
   }
 }
 
+// An inactive split pane keeps its own selection. Only expose the raw card
+// under that selection while the user is editing in this pane.
+const focusChanged = StateEffect.define<boolean>()
+const editingCards = StateField.define<boolean>({
+  create: () => false,
+  update(focused, tr) {
+    for (const effect of tr.effects)
+      if (effect.is(focusChanged)) focused = effect.value
+    return focused
+  },
+  provide: () => EditorView.focusChangeEffect.of((_, focused) => focusChanged.of(focused)),
+})
+
 function replaceBlocks(state: EditorState, options: BlockOptions) {
   const decorations: Range<Decoration>[] = []
   syntaxTree(state).iterate({
@@ -76,7 +90,7 @@ function replaceBlocks(state: EditorState, options: BlockOptions) {
           node.node.parent?.name !== "BulletList" ||
           node.node.parent.parent?.name !== "Document" ||
           state.doc.lineAt(from).from !== from ||
-          touchesSelection(state, from, to)
+          (state.field(editingCards) && touchesSelection(state, from, to))
         ) return false
         const widget = options.listItemWidget(state.sliceDoc(from, to), from)
         if (widget)
@@ -107,13 +121,14 @@ function replaceBlocks(state: EditorState, options: BlockOptions) {
 }
 
 export default function renderBlock(options: BlockOptions) {
-  return StateField.define<DecorationSet>({
+  const blocks = StateField.define<DecorationSet>({
     create(state) {
       return replaceBlocks(state, options)
     },
     update(decorations, tr) {
       if (
         tr.docChanged ||
+        tr.effects.some((effect) => effect.is(focusChanged)) ||
         !tr.startState.selection.eq(tr.newSelection) ||
         syntaxTree(tr.startState) !== syntaxTree(tr.state)
       )
@@ -124,4 +139,5 @@ export default function renderBlock(options: BlockOptions) {
       return EditorView.decorations.from(field)
     },
   })
+  return options.listItemWidget ? [editingCards, blocks] : blocks
 }

@@ -45,7 +45,9 @@ import {
   ViewIcon
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { PluginView, switchPlugin, usePlugins } from "./plugin-host";
+import { noteView, viewTitle } from "./plugin-ui";
 import { getDocumentTheme, useDocumentTheme } from "@/lib/document-theme";
 import * as React from "react";
 import { toast } from "sonner";
@@ -545,9 +547,21 @@ export const NoteEditor = ({
     ? defaultDesktopEditorView
     : defaultMobileEditorView;
   // Both note routes key the editor by note ID, so a manual view change only lasts until the note closes.
-  const [selectedMode, setViewMode] = React.useState<ViewMode>();
-  const mode = selectedMode ?? defaultEditorView;
-  const modeRef = React.useRef(mode);
+  const [persisted, setPersisted] = React.useState(initialRevision > 0);
+  const plugins = usePlugins();
+  const pluginId = useSearchParams()?.get("plugin");
+  const views =
+    workspace && persisted && plugins.slug === workspace.slug
+      ? plugins.items.filter((p) => p.active && p.m.view && noteView(p.m))
+      : [];
+  const plugin = views.find((p) => p.m.id === pluginId);
+  const [selectedMode, selectMode] = React.useState<ViewMode>();
+  const setViewMode = React.useCallback((next: ViewMode) => {
+    switchPlugin();
+    selectMode(next);
+  }, []);
+  const mode = plugin ? "plugin" : selectedMode ?? defaultEditorView;
+  const modeRef = React.useRef<ViewMode | "plugin">(mode);
   React.useLayoutEffect(() => {
     modeRef.current = mode;
   }, [mode]);
@@ -689,7 +703,7 @@ export const NoteEditor = ({
   );
   const [tags, setTags] = React.useState(initialTags);
   const [tagDraft, setTagDraft] = React.useState("");
-  const [persisted, setPersisted] = React.useState(initialRevision > 0);
+
   const [status, setStatus] = React.useState(
     initialRevision > 0 ? "Saved" : "Draft"
   );
@@ -1023,6 +1037,7 @@ export const NoteEditor = ({
     flush,
     imageDialogOpen,
     mode,
+    setViewMode,
     noteId,
     sharePath
   ]);
@@ -1802,11 +1817,11 @@ export const NoteEditor = ({
               <DropdownMenuContent align="end" className="w-44">
                 <DropdownMenuRadioGroup
                   aria-label="Other views"
-                  value={mode}
+                  value={plugin?.m.id ?? mode}
                   onValueChange={(next) =>
-                    void overflowViews
-                      .find((item) => item.mode === next)
-                      ?.action()
+                    views.some((p) => p.m.id === next)
+                      ? switchPlugin(next)
+                      : void overflowViews.find((item) => item.mode === next)?.action()
                   }
                 >
                   {overflowViews.map((item) => (
@@ -1816,6 +1831,11 @@ export const NoteEditor = ({
                       closeOnClick
                     >
                       {editorViewLabels[item.mode]}
+                    </DropdownMenuRadioItem>
+                  ))}
+                  {views.map(({m}) => (
+                    <DropdownMenuRadioItem key={m.id} value={m.id} closeOnClick>
+                      {viewTitle(m)}
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
@@ -1976,6 +1996,11 @@ export const NoteEditor = ({
                 />
               }
             >
+              {plugin && (
+                <section aria-label={viewTitle(plugin.m)} className="min-h-0 min-w-0 overflow-hidden bg-workspace-paper">
+                  <PluginView p={plugin} workspace={plugins.workspace} noteId={noteId} />
+                </section>
+              )}
               {mode === "slide" ? (
                 <div className="col-span-full mx-3 mb-3 min-h-0 overflow-hidden rounded-2xl @md:mx-6 @md:mb-5">
                   <SlideView

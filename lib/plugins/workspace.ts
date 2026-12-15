@@ -1,18 +1,21 @@
+import {configFields,configOps,configure,values,invoke} from "./config"
 import { ObjectId } from "mongodb"
 import { z } from "zod"
 import { getDb, notes, type UserDoc } from "../db"
 import { canReadNote, canWriteNote } from "../permissions"
-import { key, manifest } from "./manifest"
-import { check, load } from "./packages"
+import { manifest } from "./manifest"
+import { check, viewBundle } from "./packages"
 import { plugins, safe, table } from "./store"
 import { connect } from "./jobs"
 export const input = z.object({
+  ...configFields,
   op: z.enum([
+    ...configOps,
     "list",
     "grant",
     "preferences",
     "connectJob",
-    "view",
+    "view","http",
     "notes",
     "authorize",
     "find",
@@ -27,16 +30,14 @@ export const input = z.object({
   hash: z.string().optional(),
   active: z.boolean().default(false),
   shared: z.boolean().default(false),
-  value: z.string().max(4096).default(""),
+  body:z.unknown().optional(),
   name: z.string().max(128).default(""),
   id: z
     .string()
     .regex(/^[a-f0-9]{24}$/)
     .optional(),
   write: z.boolean().default(false),
-  data: z
-    .record(key, z.union([z.string().max(8000), z.boolean(), z.number()]))
-    .default({}),
+  data:values.default({}),
   content: z.string().max(1400000).default(""),
 })
 export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
@@ -77,7 +78,7 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
           hash,
           active,
           theme: !!pref?.theme,
-          settings: pref?.settings ?? "",
+
           personal: running(owner),
           shared: running("workspace"),
         }
@@ -97,17 +98,23 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
       { $set: { hash, active: q.active } },
       { upsert: true },
     )
-    if (!q.active) await connections.deleteMany(filter)
+    if (!q.active) {await connections.deleteMany(filter); await db.collection("pluginApprovals").deleteMany(filter)}
     return true
   }
   check(await grants.findOne({ ...filter, hash, active: true }))
   const { m } = p
+  if(configOps.some(x=>x===op))return configure(p,q,workspace,owner,manager)
+  if(op==="http"){
+    check(q.action)
+    return invoke(p,workspace,owner,q.action,q.body)
+  }
   if (op === "preferences") {
+    check(m.theme)
     if (q.active)
       await prefs.updateMany({ owner, workspace }, { $set: { theme: false } })
     await prefs.updateOne(
       { ...filter, owner },
-      { $set: { theme: q.active, settings: q.value } },
+      { $set: { theme: q.active } },
       { upsert: true },
     )
     return true
@@ -120,11 +127,11 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
       workspace,
       q.shared ? "workspace" : owner,
       q.active,
-      q.value,
+
     )
     return true
   }
-  if (op === "view") return (await load(hash)).main
+  if (op === "view") return viewBundle(hash)
   if (op === "notes" || op === "authorize") {
     check(
       m.permissions.includes(

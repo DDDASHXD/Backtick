@@ -9,6 +9,7 @@ import {
   undoDepth,
 } from "@codemirror/commands"
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language"
+import { EditorView, WidgetType } from "@codemirror/view"
 import { Compartment, EditorState, Transaction } from "@codemirror/state"
 
 import {
@@ -314,4 +315,28 @@ test("editing a card keeps the email array visible outside the cursor", () => {
   assert.ok(hidden.includes("https://example.org"))
   assert.ok(!hidden.includes("ada@example.org"))
   assert.ok(plugin.decorations.iter().from >= card.length)
+})
+
+
+test("a parked preview cursor does not hide the first reminder card", () => {
+  class Card extends WidgetType {
+    toDOM(): HTMLElement { throw Error("No DOM in this test") }
+  }
+  let state = EditorState.create({
+    doc: "- [{} ] Hello world",
+    extensions: richMarkdown({ listItemWidget: () => new Card() }),
+  })
+  const hasCard = () => state.facet(EditorView.decorations).some(set =>
+    typeof set !== "function" && set.iter().value?.spec.widget instanceof Card
+  )
+  const focus = (focused: boolean) => {
+    const effects = state.facet(EditorView.focusChangeEffect)
+      .flatMap(fn => fn(state, focused) ?? [])
+    state = state.update({ effects }).state
+  }
+  assert.ok(hasCard())
+  focus(true)
+  assert.equal(hasCard(), false)
+  focus(false)
+  assert.ok(hasCard())
 })

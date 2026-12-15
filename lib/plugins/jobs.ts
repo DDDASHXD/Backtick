@@ -1,15 +1,9 @@
-import {
-  createCipheriv,
-  createDecipheriv,
-  createHash,
-  randomBytes,
-  randomUUID,
-} from "node:crypto"
+import {randomUUID} from "node:crypto"
+import {invoke} from "./config"
 import { ObjectId } from "mongodb"
 import { z } from "zod"
-import { sessionSecret } from "../cookie"
 import { getDb } from "../db"
-import { check, load, request } from "./packages"
+import { check, load } from "./packages"
 import { plugins, safe, table } from "./store"
 import { key } from "./manifest"
 type Connection = {
@@ -18,7 +12,6 @@ type Connection = {
   workspace: string
   owner: string
   hash: string
-  secret: string
   next: Date
   minutes: number
   events: string[]
@@ -26,33 +19,12 @@ type Connection = {
 }
 const connections = async () =>
   (await getDb()).collection<Connection>("pluginConnections")
-const secretKey = () =>
-  createHash("sha256")
-    .update("plugin-credential:" + sessionSecret())
-    .digest()
-function seal(value: string) {
-  const iv = randomBytes(12),
-    c = createCipheriv("aes-256-gcm", secretKey(), iv)
-  return Buffer.concat([
-    iv,
-    c.update(value),
-    c.final(),
-    c.getAuthTag(),
-  ]).toString("base64")
-}
-function open(value: string) {
-  const b = Buffer.from(value, "base64"),
-    c = createDecipheriv("aes-256-gcm", secretKey(), b.subarray(0, 12))
-  c.setAuthTag(b.subarray(-16))
-  return Buffer.concat([c.update(b.subarray(12, -16)), c.final()]).toString()
-}
 export async function connect(
   plugin: string,
   hash: string,
   workspace: string,
   owner: string,
   enable: boolean,
-  token: string,
 ) {
   const col = await connections(),
     filter = { plugin, workspace, owner }
@@ -67,7 +39,6 @@ export async function connect(
     _id: randomUUID(),
     hash,
     paused: false,
-    secret: seal(token),
     minutes: p.m.jobs.minutes ?? 0,
     events: p.m.jobs.events,
     next: new Date(),
@@ -162,19 +133,9 @@ async function run(job: Job) {
   const { c, m, jobs } = await authorize(job)
   const { background } = await load(c.hash)
   let response = null
-  if (jobs.endpoint) {
+  if (jobs.action) {
     await authorize(job)
-    const token = open(c.secret)
-    const bytes = await request(
-      jobs.endpoint,
-      jobs.endpoint === process.env.PLUGIN_ALLOWED_ENDPOINT,
-      {
-        "Idempotency-Key": job._id,
-        ...(token ? { Authorization: "Bearer " + token } : {}),
-      },
-    )
-    check(bytes.length < 256000)
-    response = JSON.parse(bytes.toString())
+    response=await invoke({m,hash:c.hash},c.workspace,c.owner,jobs.action,undefined,job._id)
   }
   const res = await fetch(process.env.PLUGIN_RUNNER + "/run", {
     method: "POST",
