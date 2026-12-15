@@ -5,6 +5,8 @@ upload_dir="${UPLOAD_DIR:-/data/uploads}"
 mkdir -p "$upload_dir"
 chown nextjs:nodejs "$upload_dir"
 
+mkdir -p /data/plugins
+chown nextjs:nodejs /data/plugins
 cd /app
 
 # Next standalone listens privately; the gateway exposes :3000 and upgrades /_collab.

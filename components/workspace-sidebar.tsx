@@ -3,6 +3,7 @@
 import { PinList, SortablePin, usePins } from "@/components/workspace-pins"
 import { useExperimentals } from "@/components/experimentals"
 import {
+  ApiIcon,
   ArrowDown01Icon,
   Bookmark01Icon,
   Clock01Icon,
@@ -249,6 +250,9 @@ export const WorkspaceSidebar = ({
           className="h-9 md:ps-(--sidebar-icon-inset)"
           onNavigate={onNavigate}
         />
+        <button className={cn(navigationRow, "w-full px-3 hover:bg-sidebar-accent md:ps-(--sidebar-icon-inset)")} onClick={() => { onNavigate?.(); window.dispatchEvent(new Event("backtick-plugins")) }}>
+          <HugeiconsIcon icon={ApiIcon} size={16} /> Plugins
+        </button>
         <SidebarSettingsLink href={settingsHref} active={settingsActive} onNavigate={onNavigate} />
         <SidebarAccountMenu name={user.name} avatarUrl={user.avatarUrl} items={accountMenu} />
       </div>

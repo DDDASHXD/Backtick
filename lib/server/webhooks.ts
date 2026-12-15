@@ -1,3 +1,4 @@
+import { emitPluginEvent } from "../plugins/jobs"
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
 
 import { ObjectId } from "mongodb"
@@ -463,6 +464,7 @@ export const emitNoteWebhook = (
   workspace: WorkspaceDoc,
   note: Pick<NoteDoc, "_id" | "folderId" | "title">,
 ) => {
+  void emitPluginEvent(workspace._id.toString(), event).catch(() => console.error("Plugin event unavailable"))
   void emitWorkspaceWebhook({ type: "note", event, workspace, note })
 }
 
@@ -471,5 +473,6 @@ export const emitFolderWebhook = (
   workspace: WorkspaceDoc,
   folder: Pick<FolderDoc, "_id" | "parentId" | "name">,
 ) => {
+  void emitPluginEvent(workspace._id.toString(), event).catch(() => console.error("Plugin event unavailable"))
   void emitWorkspaceWebhook({ type: "folder", event, workspace, folder })
 }

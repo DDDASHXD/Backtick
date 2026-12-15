@@ -41,3 +41,11 @@ export const defineAction = (spec: ActionSpec) => {
 }
 
 export const listActions = () => [...registry.values()]
+
+export const registerPluginAction = (spec: ActionSpec) => {
+  if (!spec.id.startsWith("plugin.") || registry.has(spec.id)) throw Error("Duplicate action")
+  const action = defineAction(spec)
+  return () => {
+    if (registry.get(spec.id) === action) registry.delete(spec.id)
+  }
+}

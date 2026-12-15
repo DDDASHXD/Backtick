@@ -1,5 +1,6 @@
 "use client"
 
+import { PluginHost } from "@/components/plugin-host"
 import { PinProvider } from "@/components/workspace-pins"
 import { useExperimentals } from "@/components/experimentals"
 import {
@@ -356,6 +357,7 @@ export const AppShell = ({
                 standalone ? "max-md:top-0" : "max-md:bottom-0"
               )}
             >
+              {activeWorkspace && <PluginHost key={activeWorkspace.id} workspace={activeWorkspace.id} noteId={noteId} />}
               {children}
             </div>
             {mobileOpen ? (

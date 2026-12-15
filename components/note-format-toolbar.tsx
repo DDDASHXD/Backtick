@@ -124,6 +124,7 @@ export const NoteFormatToolbar = ({
             formattingApplied.current ? restoreFocus?.() ?? true : true
           }
         >
+          <DropdownMenuItem onClick={() => window.dispatchEvent(new Event("backtick-plugins"))}>Plugins</DropdownMenuItem>
           {moreTools.map(({ action, icon }) => (
             <DropdownMenuItem
               key={action.id}

@@ -435,6 +435,7 @@ export const deleteTeam = async (slug: string) => {
   await (await memberships()).deleteMany({ workspaceId })
   await (await invites()).deleteMany({ workspaceId })
   const removed = await (await workspaces()).findOneAndDelete({ _id: workspaceId })
+  await (await import("../plugins/store")).cleanup(workspaceId.toString())
   await discardIdentityImage(removed?.logo)
   await discardIdentityImage(removed?.banner)
   refresh()

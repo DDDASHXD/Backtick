@@ -55,3 +55,7 @@ Serve Backtick over HTTPS and set `APP_URL` to its public HTTPS origin. Optional
 Open **Settings → Notifications** on each device and enable push. On iOS or iPadOS 16.4 or newer, add Backtick to the Home Screen and launch it there first. On Android, use Chrome or Firefox. Signing out or letting the session expire stops delivery. Enable push again after signing back in.
 
 To verify delivery, use another account to invite the first account, then open the alert and accept the invitation. Create, rename, move, trash and restore a shared note from the other account. Check that muted events and your own changes produce no alerts.
+
+## Community plugins
+
+See [plugin management, development and recovery](PLUGINS.md).

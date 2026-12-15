@@ -1,0 +1,236 @@
+import { ObjectId } from "mongodb"
+import { z } from "zod"
+import { getDb, notes, type UserDoc } from "../db"
+import { canReadNote, canWriteNote } from "../permissions"
+import { key, manifest } from "./manifest"
+import { check, load } from "./packages"
+import { plugins, safe, table } from "./store"
+import { connect } from "./jobs"
+export const input = z.object({
+  op: z.enum([
+    "list",
+    "grant",
+    "preferences",
+    "connectJob",
+    "view",
+    "notes",
+    "authorize",
+    "find",
+    "insert",
+    "update",
+    "delete",
+    "files",
+    "saveFile",
+  ]),
+  workspace: z.string().regex(/^[a-f0-9]{24}$/),
+  plugin: manifest.shape.id.optional(),
+  hash: z.string().optional(),
+  active: z.boolean().default(false),
+  shared: z.boolean().default(false),
+  value: z.string().max(4096).default(""),
+  name: z.string().max(128).default(""),
+  id: z
+    .string()
+    .regex(/^[a-f0-9]{24}$/)
+    .optional(),
+  write: z.boolean().default(false),
+  data: z
+    .record(key, z.union([z.string().max(8000), z.boolean(), z.number()]))
+    .default({}),
+  content: z.string().max(1400000).default(""),
+})
+export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
+  const db = await getDb(),
+    workspace = q.workspace,
+    workspaceId = new ObjectId(workspace),
+    owner = user._id.toString()
+  const member = await db
+    .collection("memberships")
+    .findOne({ workspaceId, userId: user._id })
+  check(member)
+  const manager = ["admin", "owner"].includes(member.role)
+  const grants = db.collection("pluginGrants"),
+    prefs = db.collection("pluginPrefs"),
+    connections = db.collection("pluginConnections")
+  const col = await plugins()
+  if (q.op === "list") {
+    const list = safe() ? [] : await col.find({ enabled: true }).toArray()
+    const g = await grants.find({ workspace, active: true }).toArray(),
+      s = await prefs.find({ workspace, owner }).toArray(),
+      jobs = await connections
+        .find(
+          { workspace, owner: { $in: [owner, "workspace"] }, paused: false },
+          { projection: { plugin: 1, hash: 1, owner: 1 } },
+        )
+        .toArray()
+    const items = list
+      .map(({ m, hash }) => {
+        const active = g.some((a) => a.plugin === m.id && a.hash === hash)
+        const pref = s.find((a) => a.plugin === m.id)
+        const running = (id: string) =>
+          active &&
+          jobs.some(
+            (a) => a.plugin === m.id && a.hash === hash && a.owner === id,
+          )
+        return {
+          m,
+          hash,
+          active,
+          theme: !!pref?.theme,
+          settings: pref?.settings ?? "",
+          personal: running(owner),
+          shared: running("workspace"),
+        }
+      })
+      .filter((p) => manager || p.active)
+    return { manager, items }
+  }
+  const { plugin, hash, op } = q
+  check(plugin && hash && !safe())
+  const p = await col.findOne({ _id: plugin, hash, enabled: true })
+  check(p)
+  const filter = { workspace, plugin }
+  if (op === "grant") {
+    check(manager)
+    await grants.updateOne(
+      filter,
+      { $set: { hash, active: q.active } },
+      { upsert: true },
+    )
+    if (!q.active) await connections.deleteMany(filter)
+    return true
+  }
+  check(await grants.findOne({ ...filter, hash, active: true }))
+  const { m } = p
+  if (op === "preferences") {
+    if (q.active)
+      await prefs.updateMany({ owner, workspace }, { $set: { theme: false } })
+    await prefs.updateOne(
+      { ...filter, owner },
+      { $set: { theme: q.active, settings: q.value } },
+      { upsert: true },
+    )
+    return true
+  }
+  if (op === "connectJob") {
+    check(m.jobs && (!q.shared || manager))
+    await connect(
+      plugin,
+      hash,
+      workspace,
+      q.shared ? "workspace" : owner,
+      q.active,
+      q.value,
+    )
+    return true
+  }
+  if (op === "view") return (await load(hash)).main
+  if (op === "notes" || op === "authorize") {
+    check(
+      m.permissions.includes(
+        op === "notes"
+          ? "notes.read"
+          : q.write
+            ? "editor.write"
+            : "editor.read",
+      ),
+    )
+    const list = await (
+      await notes()
+    )
+      .find(
+        {
+          workspaceId,
+          deletedAt: null,
+          ...(q.id ? { _id: new ObjectId(q.id) } : {}),
+        },
+        {
+          projection: {
+            title: 1,
+            updatedAt: 1,
+            createdBy: 1,
+            readPermission: 1,
+            writePermission: 1,
+            deletedAt: 1,
+          },
+        },
+      )
+      .limit(2000)
+      .toArray()
+    const visible = list.filter((n) =>
+      (q.write ? canWriteNote : canReadNote)(
+        { id: owner },
+        { ...n, createdBy: n.createdBy.toString(), deletedAt: null },
+        { role: member.role },
+      ),
+    )
+    if (op === "authorize") {
+      check(q.id && visible.length)
+      return true
+    }
+    return visible.map((n) => ({
+      id: n._id,
+      title: n.title,
+      updated: n.updatedAt,
+    }))
+  }
+  if (op === "files" || op === "saveFile") {
+    check(m.permissions.includes("files"))
+    const files = db.collection("pluginFiles")
+    if (op === "files")
+      return files
+        .find(filter)
+        .project({ name: 1, content: 1 })
+        .limit(25)
+        .toArray()
+    check(
+      /^[\w .-]{1,120}$/.test(q.name) &&
+        m.extensions.includes(q.name.split(".").pop()!) &&
+        /^[a-zA-Z0-9+/]*={0,2}$/.test(q.content),
+    )
+    await files.updateOne(
+      { ...filter, name: q.name, author: owner },
+      { $set: { content: q.content } },
+      { upsert: true },
+    )
+    return true
+  }
+  check(
+    m.collections.some((c) => c.name === q.name) &&
+      JSON.stringify(q.data).length <= 16000,
+  )
+  const records = db.collection(table(plugin, q.name))
+  if (op === "find") {
+    const query = Object.fromEntries(
+      Object.entries(q.data).map(([field, v]) => ["data." + field, v]),
+    )
+    return records
+      .find({
+        workspace,
+        ...query,
+        $or: [
+          { _id: { $type: "objectId" } },
+          { author: { $in: [owner, "workspace"] } },
+        ],
+      })
+      .sort({ created: -1 })
+      .limit(100)
+      .toArray()
+  }
+  if (op === "insert")
+    return (
+      await records.insertOne({
+        workspace,
+        author: owner,
+        created: new Date(),
+        data: q.data,
+      })
+    ).insertedId
+  check(q.id)
+  const target = { workspace, author: owner, _id: new ObjectId(q.id) }
+  if (op === "update")
+    return !!(await records.updateOne(target, { $set: { data: q.data } }))
+      .matchedCount
+  check(op === "delete")
+  return !!(await records.deleteOne(target)).deletedCount
+}

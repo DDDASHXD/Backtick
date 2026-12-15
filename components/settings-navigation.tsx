@@ -46,6 +46,7 @@ const adminSections = [
   { href: "/admin/users", label: "Users", icon: UserGroupIcon },
   { href: "/admin/appearance", label: "Appearance", icon: PaintBoardIcon },
   { href: "/admin/storage", label: "Storage", icon: Database01Icon },
+  { href: "/admin/plugins", label: "Plugins", icon: ApiIcon },
   { href: "/admin/experimentals", label: "Experimentals", icon: TestTubeIcon },
   { href: "/admin/github", label: "GitHub", icon: GithubIcon },
 ]

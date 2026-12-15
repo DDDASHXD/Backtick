@@ -1,6 +1,8 @@
 import type { ViewMode } from "@/lib/view-mode"
 
 type EditorBridge = {
+  read: () => string | undefined
+  edit: (base: string, changes: {from:number,to:number,insert:string}[]) => void
   noteId: string
   wrap: (before: string, after?: string) => void
   prefixLines: (prefix: string) => void

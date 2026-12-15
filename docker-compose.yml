@@ -6,6 +6,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    networks: [default, jobs]
     image: backtick
     expose:
       - "3000"
@@ -21,6 +22,12 @@ services:
       # Public HTTPS origin ChatGPT/OAuth/MCP and invite links use. On Coolify,
       # set this to your FQDN (https://backtick.example.com). COOLIFY_URL is also read.
       APP_URL: ${APP_URL:-}
+      PLUGIN_DIR: /data/plugins
+      PLUGIN_RUNNER: http://plugin-runner:8080
+      PLUGIN_REGISTRY: ${PLUGIN_REGISTRY:-}
+      PLUGIN_REGISTRY_KEY: ${PLUGIN_REGISTRY_KEY:-}
+      BACKTICK_SAFE_MODE: ${BACKTICK_SAFE_MODE:-false}
+      PLUGIN_OFFLINE: ${PLUGIN_OFFLINE:-false}
       UPLOAD_DIR: /data/uploads
       # Live collaboration (same-origin /_collab via gateway; no extra public ports).
       COLLAB_PATH: ${COLLAB_PATH:-/_collab}
@@ -29,6 +36,7 @@ services:
       COLLAB_INTERNAL_URL: http://127.0.0.1:1234
       NEXT_INTERNAL_URL: http://127.0.0.1:3001
     volumes:
+      - plugins:/data/plugins
       - uploads:/data/uploads
     depends_on:
       mongodb:
@@ -45,6 +53,17 @@ services:
       timeout: 5s
       retries: 10
       start_period: 20s
+    restart: unless-stopped
+
+  plugin-runner:
+    build: ./runner
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [jobs]
+    mem_limit: 192m
+    cpus: 0.5
+    pids_limit: 32
     restart: unless-stopped
 
   mongodb:
@@ -76,6 +95,11 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+networks:
+  jobs:
+    internal: true
+
 volumes:
+  plugins:
   mongodb_data:
   uploads:

@@ -76,6 +76,7 @@ import {
   type CollabSession
 } from "@/lib/collab/provider";
 import { editorSourceStyle } from "@/lib/editor-appearance";
+import { syntaxExtension } from "@/lib/plugins/syntax";
 import { registerNoteUi, setEditorBridge } from "@/lib/editor-bridge";
 import {
   beginImageDrop,
@@ -1130,6 +1131,7 @@ export const NoteEditor = ({
       }
     });
     const common = [
+      syntaxExtension,
       drawSelection(),
       indentOnInput(),
       bracketMatching(),
@@ -1280,6 +1282,13 @@ export const NoteEditor = ({
       });
     }
     setEditorBridge({
+      read: () => activeEditor()?.state.doc.toString(),
+      edit: (base, changes) => {
+        const view = activeEditor();
+        if (!view || view.state.readOnly || view.state.doc.toString() !== base)
+          throw Error("Document changed. Reload this view.");
+        view.dispatch({ changes });
+      },
       noteId,
       wrap,
       prefixLines,
