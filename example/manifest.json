@@ -1,6 +1,6 @@
 {
   "id": "local.hello",
-  "apiVersion": 1,
+  "apiVersion": 2,
   "name": "Hello",
   "author": "Example",
   "description": "Example view",

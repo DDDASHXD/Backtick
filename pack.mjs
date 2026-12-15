@@ -5,16 +5,24 @@ import { zipSync, strToU8 } from "fflate"
 import { manifest } from "./dist/manifest.js"
 const m = manifest.parse(JSON.parse(readFileSync("manifest.json", "utf8")))
 const files = { "manifest.json": strToU8(JSON.stringify(m)) }
-if (m.view) {
+for(const entry of ["main","settings"]){
+  if(entry==="main"?!m.view:!m.settings.some(s=>s.custom))continue
   const { outputFiles } = await build({
-    entryPoints: ["main.ts"],
+    entryPoints: [`src/${entry}.tsx`],
+    outdir:"dist",
+    jsx:"automatic",
+    define:{"process.env.NODE_ENV":'"production"'},
+    loader:{".svg":"dataurl",".png":"dataurl",".woff2":"dataurl"},
     write: false,
     bundle: true,
     platform: "browser",
     target: "es2022",
     minify: true,
   })
-  files["main.js"] = outputFiles[0].contents
+  for(const file of outputFiles){
+    const extension=file.path.endsWith(".css")?"css":"js"
+    files[entry+"."+extension]=file.contents
+  }
 }
 if (m.jobs) files["background.js"] = readFileSync("background.js")
 for (const name of ["LICENSE", "README.md"])

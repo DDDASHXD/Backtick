@@ -1,6 +1,6 @@
 {
-  "name": "@dddashxd/backtick-plugin-sdk",
-  "version": "0.1.0",
+  "name": "@backticknotes/plugin-sdk",
+  "version": "0.2.0",
   "description": "Author and package Backtick community plugins",
   "type": "module",
   "license": "UNLICENSED",
@@ -12,7 +12,12 @@
     "./manifest": {
       "types": "./dist/manifest.d.ts",
       "default": "./dist/manifest.js"
-    }
+    },
+    "./ui": {
+      "types": "./dist/ui.d.ts",
+      "default": "./dist/ui.js"
+    },
+    "./ui.css": "./ui.css"
   },
   "bin": {
     "backtick-plugin": "./pack.mjs"
@@ -20,7 +25,8 @@
   "files": [
     "dist",
     "pack.mjs",
-    "example"
+    "example",
+    "ui.css"
   ],
   "publishConfig": {
     "access": "public"
@@ -30,7 +36,7 @@
     "url": "git+https://github.com/DDDASHXD/backtick-plugin-sdk.git"
   },
   "scripts": {
-    "build": "tsc --target es2022 --module nodenext --declaration --outDir dist --strict --skipLibCheck index.ts manifest.ts",
+    "build": "tsc --target es2022 --module nodenext --declaration --outDir dist --strict --skipLibCheck --jsx react-jsx index.ts manifest.ts ui.tsx",
     "prepack": "npm run build",
     "test": "npm run build && node --test test.mjs"
   },
@@ -40,6 +46,10 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^5.9.3"
   }
 }
