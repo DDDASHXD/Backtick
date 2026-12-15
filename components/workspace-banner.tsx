@@ -83,25 +83,6 @@ export function WorkspaceBanner({
         onError={() => setFailed(true)}
         className="absolute inset-0 size-full object-cover"
       />
-      {/* Stagger the masks so the blur radius builds gradually behind the title. */}
-      {[1, 2, 4, 8, 12].map((radius, index) => {
-        const start = 32 + index * 12
-        const mask = `linear-gradient(transparent ${start}%, black ${start + 20}%)`
-        const blur = `blur(${preview ? radius / 2 : radius}px)`
-        return (
-          <div
-            key={radius}
-            aria-hidden
-            className="pointer-events-none absolute inset-0 rounded-[inherit]"
-            style={{
-              WebkitBackdropFilter: blur,
-              backdropFilter: blur,
-              WebkitMaskImage: mask,
-              maskImage: mask,
-            }}
-          />
-        )
-      })}
       <Title
         ref={title}
         className={`relative min-w-0 wrap-anywhere font-semibold leading-tight ${preview ? "text-xl" : "text-3xl @xl:text-5xl"} ${dark ? "text-black" : "text-white"}`}
