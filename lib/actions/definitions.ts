@@ -41,10 +41,10 @@ export const newNote = defineAction({
   category: "File",
   shortcut: [{ key: "n", primary: true, alt: true }],
   enabled: (ctx) => Boolean(ctx.workspaceSlug),
-  run: async (ctx, folderId: unknown) => {
+  run: async (ctx, folderId: unknown, tag: unknown) => {
     if (!ctx.workspaceSlug) return
     const target = typeof folderId === "string" || folderId === null ? folderId : ctx.folderId
-    const result = await createNote(ctx.workspaceSlug, target)
+    const result = await createNote(ctx.workspaceSlug, target, typeof tag === "string" ? tag : null)
     if (!result.ok) {
       ctx.ui.toast(result.error)
       return

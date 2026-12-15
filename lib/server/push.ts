@@ -11,7 +11,6 @@ import {
   type UserDoc,
   type WorkspaceDoc,
 } from "@/lib/db"
-import { canReadNote } from "@/lib/permissions"
 import { pushTopics, type DevicePush, type PushTopic } from "@/lib/push"
 
 type Keys = ReturnType<typeof generateVAPIDKeys>
@@ -149,6 +148,15 @@ type MessageWithoutUrl = Pick<Message, "title" | "body"> & {
   event: import("@/lib/db").NotificationDoc["event"]
 }
 
+// Workspace owners and admins have read access to every note in their workspace.
+export async function activityRecipients(workspaceId: ObjectId, actorId: ObjectId) {
+  return (await memberships()).distinct("userId", {
+    workspaceId,
+    role: { $in: ["owner", "admin"] },
+    userId: { $ne: actorId },
+  })
+}
+
 export function pushActivity(
   workspace: WorkspaceDoc,
   actor: UserDoc,
@@ -169,27 +177,7 @@ export function pushActivity(
   const label = previous ? `“${previous}” to “${name}”` : `“${name}”`
   const body = `${actor.name} ${topic} the ${note ? "note" : "folder"} ${label}.`
   schedule(async () => {
-    const members = await (
-      await memberships()
-    )
-      .find({ workspaceId: workspace._id, userId: { $ne: actor._id } })
-      .toArray()
-    const ids = members
-      .filter(
-        (member) =>
-          !note ||
-          canReadNote(
-            { id: member.userId.toString() },
-            {
-              createdBy: note.createdBy.toString(),
-              readPermission: note.readPermission,
-              writePermission: note.writePermission,
-              deletedAt: null,
-            },
-            member
-          )
-      )
-      .map((member) => member.userId)
+    const ids = await activityRecipients(workspace._id, actor._id)
     await send(ids, topic, { title: workspace.name, body, url })
   })
 }

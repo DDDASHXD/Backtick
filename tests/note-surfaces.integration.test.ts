@@ -24,6 +24,7 @@ import { POST as postImage } from "../app/api/uploads/route"
 import { GET as checkSiteAddress } from "../app/api/workspaces/[workspace]/folders/[folderId]/address/route"
 import PublicPage, { generateMetadata } from "../app/p/[site]/[[...path]]/page"
 import { POST as readNotification } from "../app/api/notifications/read/route"
+import { activityRecipients } from "../lib/server/push"
 import { runReminders } from "../lib/server/todo-reminders"
 import { getNotificationInbox } from "../lib/server/notifications"
 import { formatTodo } from "../lib/todos"
@@ -61,7 +62,7 @@ import { withPublicAddressLock } from "../lib/server/publication-lock"
 import { getComments, getSharedNote, resolvePublic } from "../lib/server/queries"
 import { encryptS3Credentials, s3LocationId } from "../lib/server/s3-config"
 import { changeInstanceStorage, saveImageUploadLimit } from "../lib/server/storage-actions"
-import { addCommentFor, deleteCommentFor, publishFolderFor, unpublishFolderFor } from "../lib/server/store"
+import { addCommentFor, createNoteFor, deleteCommentFor, publishFolderFor, unpublishFolderFor } from "../lib/server/store"
 
 const now = new Date("2026-12-01T00:00:00Z")
 const published = (
@@ -230,6 +231,37 @@ test(
       return new NextRequest(`http://localhost:3000${path}`, { ...init, headers })
     }
 
+    await t.test("creating from a tag heading saves the exact tag in the current folder", async () => {
+      const parent = folder("tagged-notes")
+      await folders.insertOne(parent)
+      await notes.insertOne(page("tag-example", parent._id, {
+        tags: ["Imported Tag"], readPermission: "workspace",
+      }))
+      for (const tag of ["for testing", "Imported Tag", null]) {
+        const result = await requestScope(request("/notes", member), () =>
+          createNoteFor(workspace, parent._id.toString(), tag)
+        )
+        assert.ok(result.ok)
+        const saved = await notes.findOne({ _id: new ObjectId(result.id) })
+        assert.ok(saved && saved.folderId?.equals(parent._id))
+        assert.deepEqual(saved.tags, tag ? [tag] : [])
+      }
+      await notes.deleteMany({ folderId: parent._id })
+      await folders.deleteOne({ _id: parent._id })
+    })
+
+    await t.test("workspace activity reaches only other admins and owners of that workspace", async () => {
+      const memberships = db.collection<MembershipDoc>("memberships")
+      const other = new ObjectId()
+      await memberships.insertMany([
+        { _id: new ObjectId(), workspaceId: other, userId: author._id, role: "owner", createdAt: now },
+        { _id: new ObjectId(), workspaceId: other, userId: instanceAdmin._id, role: "member", createdAt: now },
+      ])
+      assert.deepEqual(await activityRecipients(workspaceId, member._id), [manager._id])
+      assert.deepEqual(await activityRecipients(workspaceId, manager._id), [])
+      assert.deepEqual(await activityRecipients(other, member._id), [author._id])
+    })
+
     await t.test("to-do reminders respect the flag, membership and note access and deduplicate", async () => {
       const content = formatTodo({
         title: "Check proofs", done: false, remind: now.toISOString(),
@@ -263,6 +295,10 @@ test(
         const after = await requestScope(request("/notifications", manager), () => getNotificationInbox())
         assert.equal(after?.unread, 0)
         assert.ok(after?.items[0].readAt)
+        await notes.updateOne({ _id: note._id }, { $set: { readPermission: "workspace" } })
+        await runReminders(+now + 120000)
+        const memberInbox = await requestScope(request("/notifications", member), () => getNotificationInbox())
+        assert.equal(memberInbox?.items[0].event.type, "reminder")
       } finally {
         await writeExperimental("todos", false)
         await notes.deleteOne({ _id: note._id })

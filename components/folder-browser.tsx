@@ -7,6 +7,7 @@ import {
   Folder01Icon,
   Globe02Icon,
   MoreHorizontalIcon,
+  PlusSignIcon,
   Tag01Icon,
 } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -37,6 +38,8 @@ import {
 } from "@/lib/workspace-notes"
 import { NewMenu } from "@/components/new-menu"
 import { QuickNoteButton } from "@/components/quick-note-button"
+import { actions } from "@/lib/actions"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -284,6 +287,8 @@ const FolderBrowserContent = ({
                   icon={inTrash ? File01Icon : Tag01Icon}
                   label={inTrash ? "Deleted notes" : tagLabel(group.tag)}
                   count={group.notes.length}
+                  createLabel={group.tag === null ? "Create new untagged note" : "Create new note with this tag"}
+                  onCreate={inTrash ? undefined : () => actions.file.newNote(folderId, group.tag)}
                 />
               ) : null}
               <div
@@ -370,23 +375,53 @@ const SectionHeading = ({
   icon,
   label,
   count,
+  createLabel,
+  onCreate,
 }: {
   icon: typeof File01Icon
   label: string
   count: number
-}) => (
-  <h2 className="flex min-w-0 items-start gap-2 text-sm font-semibold tracking-tight">
-    <HugeiconsIcon
-      icon={icon}
-      aria-hidden="true"
-      className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-    />
-    <span className="wrap-anywhere">{label}</span>
-    <span className="mt-px shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
-      {count}
-    </span>
-  </h2>
-)
+  createLabel?: string
+  onCreate?: () => unknown
+}) => {
+  const [pending, startTransition] = React.useTransition()
+  return (
+    <div className="group/heading flex w-fit min-w-0 max-w-full items-start">
+      <h2 className="flex min-w-0 items-start gap-2 text-sm font-semibold">
+        <HugeiconsIcon
+          icon={icon}
+          aria-hidden="true"
+          className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+        />
+        <span className="wrap-anywhere">{label}</span>
+        <span className="mt-px shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+          {count}
+        </span>
+      </h2>
+      {onCreate && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="-my-0.5 ml-1 shrink-0 text-muted-foreground transition-opacity [@media(hover:hover)]:opacity-0 group-hover/heading:opacity-100 focus-visible:opacity-100"
+                aria-label={createLabel}
+                aria-busy={pending}
+                disabled={pending}
+                onClick={() => startTransition(async () => { await onCreate() })}
+              />
+            }
+          >
+            <HugeiconsIcon icon={PlusSignIcon} aria-hidden="true" />
+          </TooltipTrigger>
+          <TooltipContent>{createLabel}</TooltipContent>
+        </Tooltip>
+      )}
+    </div>
+  )
+}
 
 const CardMenu = ({ title, actions }: { title: string; actions: MenuAction[] }) => (
   <DropdownMenu>

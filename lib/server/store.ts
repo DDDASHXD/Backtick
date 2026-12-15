@@ -1065,7 +1065,36 @@ export const publishFolderFor = async (...args: Parameters<typeof publishFolderW
 export const unpublishFolderFor = async (...args: Parameters<typeof unpublishFolderWithAddress>) =>
   await withPublicAddressLock(() => unpublishFolderWithAddress(...args)) ?? addressBusy()
 
-export const createNoteFor = async (slug: string, folderId: string | null) => {
+async function prepareNoteTags(
+  note: NoteDoc,
+  tags: string[],
+  userId: ObjectId,
+  role?: WorkspaceRole
+) {
+  const existing = new Set(note.tags ?? [])
+  const legacy = [...new Set(tags.filter(
+    (tag) => !existing.has(tag) && tag !== normalizeNoteTag(tag)
+  ))]
+  // Keep an imported tag's exact name when it is already visible in this workspace.
+  const available = role && legacy.length
+    ? await (await notes()).distinct("tags", {
+        workspaceId: note.workspaceId,
+        deletedAt: null,
+        tags: { $in: legacy },
+        ...(role === "member"
+          ? {
+              $or: [
+                { createdBy: userId },
+                { readPermission: { $in: ["workspace", "link"] } },
+              ],
+            }
+          : {}),
+      })
+    : []
+  return cleanEditedNoteTags(tags, [...existing], available)
+}
+
+export const createNoteFor = async (slug: string, folderId: string | null, tag: string | null = null) => {
   const user = await requireUser()
   if (!user) return fail("Sign in first.")
   const loaded = await loadMembership(user, slug)
@@ -1087,6 +1116,10 @@ export const createNoteFor = async (slug: string, folderId: string | null) => {
   }
   const id = new ObjectId()
   const document = newNoteDocument(id, loaded.workspace._id, user._id, parent)
+  if (tag !== null) {
+    if (typeof tag !== "string" || !tag.trim()) return fail("Invalid tag.")
+    document.tags = await prepareNoteTags(document, [tag], user._id, loaded.membership.role)
+  }
   await (await notes()).insertOne(document)
   pushActivity(loaded.workspace, user, "created", document)
   emitNoteWebhook("note.created", loaded.workspace, document)
@@ -1563,27 +1596,7 @@ const patchNoteWithAddress = async (
     if (!Array.isArray(patch.tags) || patch.tags.some((tag) => typeof tag !== "string")) {
       return { ok: false as const, status: 400, error: "Invalid tags." }
     }
-    const existing = new Set(note.tags ?? [])
-    const legacy = [...new Set(patch.tags.filter(
-      (tag) => !existing.has(tag) && tag !== normalizeNoteTag(tag)
-    ))]
-    // Keep an imported tag's exact name when it is already visible in this workspace.
-    const available = membership && legacy.length
-      ? await (await notes()).distinct("tags", {
-          workspaceId: note.workspaceId,
-          deletedAt: null,
-          tags: { $in: legacy },
-          ...(membership.role === "member"
-            ? {
-                $or: [
-                  { createdBy: user._id },
-                  { readPermission: { $in: ["workspace", "link"] } },
-                ],
-              }
-            : {}),
-        })
-      : []
-    $set.tags = cleanEditedNoteTags(patch.tags, [...existing], available)
+    $set.tags = await prepareNoteTags(note, patch.tags, user._id, membership?.role)
   }
   if (patch.share !== undefined) {
     if (!patch.share || (patch.share.slug !== null && typeof patch.share.slug !== "string") ||

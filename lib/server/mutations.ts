@@ -188,8 +188,8 @@ export const publishFolder = async (
 export const unpublishFolder = async (slug: string, folderId: string) =>
   unpublishFolderFor(slug, folderId)
 
-export const createNote = async (slug: string, folderId: string | null) =>
-  createNoteFor(slug, folderId)
+export const createNote = async (slug: string, folderId: string | null, tag: string | null = null) =>
+  createNoteFor(slug, folderId, tag)
 
 export const startQuickNote = async (slug: string) => startQuickNoteFor(slug)
 

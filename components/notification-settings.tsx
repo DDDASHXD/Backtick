@@ -67,13 +67,18 @@ export function NotificationSettings({
     if (!registration || busy) return
     setBusy(true)
     setMessage("")
+    let failure = "Backtick couldn’t turn off push notifications. Try again."
     try {
       if (!enabled) {
         if (!(await saveDevice(null))) throw new Error()
         setSubscription(null)
+        failure =
+          "Backtick stopped sending alerts, but the browser couldn’t remove its subscription."
         await subscription?.unsubscribe()
         return
       }
+      failure =
+        "The browser couldn’t request notification permission. Check this site’s notification settings."
       if (
         Notification.permission !== "granted" &&
         (await Notification.requestPermission()) !== "granted"
@@ -83,6 +88,8 @@ export function NotificationSettings({
         )
         return
       }
+      failure =
+        "Permission is granted, but the browser couldn’t register for background push. Try again or use a browser with Web Push support. Your Backtick inbox still works."
       const sub =
         subscription ??
         (await registration.pushManager.subscribe({
@@ -90,20 +97,33 @@ export function NotificationSettings({
           applicationServerKey: publicKey,
         }))
       const keys = sub.toJSON().keys
+      if (!keys?.auth || !keys.p256dh) {
+        setMessage(
+          "The browser didn’t provide the encryption keys needed for push notifications."
+        )
+        return
+      }
+      failure =
+        "Backtick couldn’t save this device’s push settings. Check your connection and try again."
       if (
-        !keys ||
         !(await saveDevice({
           endpoint: sub.endpoint,
           keys: { auth: keys.auth, p256dh: keys.p256dh },
           topics: next,
         }))
-      )
-        throw new Error()
+      ) {
+        setMessage(
+          "Backtick couldn’t verify this push subscription. Reload and try again."
+        )
+        return
+      }
       setTopics(next)
       setSubscription(sub)
     } catch {
       setMessage(
-        "Could not update notifications. Check your connection and browser permissions, then try again."
+        Notification.permission === "denied"
+          ? "Allow notifications in your browser or device settings to continue."
+          : failure
       )
     } finally {
       setBusy(false)
@@ -133,7 +153,7 @@ export function NotificationSettings({
       </SettingsGroup>
       <SettingsGroup
         title="Push alerts on this device"
-        description="Choose which workspace notifications appear on this device."
+        description="Note and folder activity alerts only apply to workspaces where you’re an admin or owner."
         footer={
           <Link className="text-sm underline" href="/notifications">
             Open inbox
