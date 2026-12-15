@@ -1,0 +1,8 @@
+node_modules/
+.env*
+!.env.example
+*.tgz
+plugin.zip
+.DS_Store
+.runtime/
+dist/

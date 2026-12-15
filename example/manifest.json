@@ -1,0 +1,10 @@
+{
+  "id": "local.hello",
+  "apiVersion": 1,
+  "name": "Hello",
+  "author": "Example",
+  "description": "Example view",
+  "license": "UNLICENSED",
+  "version": "1.0.0",
+  "view": "Open hello"
+}
