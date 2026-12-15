@@ -1,5 +1,6 @@
 "use client"
 
+import { PinList, SortablePin, usePins } from "@/components/workspace-pins"
 import { useExperimentals } from "@/components/experimentals"
 import {
   Bookmark01Icon,
@@ -7,6 +8,7 @@ import {
   Folder01Icon,
   Globe02Icon,
   MoreHorizontalIcon,
+  PinIcon,
   PlusSignIcon,
   Tag01Icon,
 } from "@hugeicons/core-free-icons"
@@ -147,9 +149,21 @@ const FolderBrowserContent = ({
   }
 
   const groupPreferences = inTrash ? { ...preferences, grouping: "none" as const } : preferences
-  const matchingNotes = filterWorkspaceNotes(shownNotes, selectedTags, tagMatch)
+  const { pins, notePins, folderPins } = usePins()
+  const inFiles = view === "files" || view === ""
+  const scope = folderId ?? "home"
+  const byId = new Map(notes.map((note) => [note.id, note]))
+  const pinned = (inFiles ? pins[scope] ?? [] : []).flatMap((id) => {
+    const note = byId.get(id)
+    return note && !note.deletedAt && (!folderId || note.folderId === folderId) ? [note] : []
+  })
+  const pinnedIds = new Set(pinned.map((note) => note.id))
+  const regular = shownNotes.filter((note) => !pinnedIds.has(note.id))
+  const matchingNotes = filterWorkspaceNotes(regular, selectedTags, tagMatch)
+  const matchingPins = filterWorkspaceNotes(pinned, selectedTags, tagMatch)
   const groups = groupWorkspaceNotes(matchingNotes, groupPreferences)
-  const filterTags = tagsForNotes(shownNotes, selectedTags)
+  if (matchingPins.length) groups.unshift({ key: "pins", notes: matchingPins, tag: null, latest: "" })
+  const filterTags = tagsForNotes([...pinned, ...regular], selectedTags)
   const isList = preferences.layout === "list"
   const savedBookmarks = new Set(bookmarks)
   const activeNotes = notes.filter((note) => !note.deletedAt)
@@ -161,7 +175,6 @@ const FolderBrowserContent = ({
     )
     return `/w/${workspace.slug}/folder/${path.map((folder) => folder.id).join("/")}`
   }
-  const inFiles = view === "files" || view === ""
   const countsByFolder = new Map<string, number>()
   for (const note of activeNotes) {
     if (note.folderId)
@@ -170,6 +183,7 @@ const FolderBrowserContent = ({
 
   const menuForFolder = (folder: FolderRecord) =>
     folderActions({
+      pins: folderPins(folder.id),
       github,
       id: folder.id,
       name: folder.name,
@@ -276,21 +290,8 @@ const FolderBrowserContent = ({
               </div>
             </section>
           ) : null}
-          {groups.map((group) => (
-            <section
-              key={group.key}
-              aria-label={group.key === "all" && !inTrash ? "Notes" : undefined}
-              className="grid min-w-0 gap-3"
-            >
-              {group.key !== "all" || inTrash ? (
-                <SectionHeading
-                  icon={inTrash ? File01Icon : Tag01Icon}
-                  label={inTrash ? "Deleted notes" : tagLabel(group.tag)}
-                  count={group.notes.length}
-                  createLabel={group.tag === null ? "Create new untagged note" : "Create new note with this tag"}
-                  onCreate={inTrash ? undefined : () => actions.file.newNote(folderId, group.tag)}
-                />
-              ) : null}
+          {groups.map((group) => {
+            const cards = (
               <div
                 data-slot={isList ? "workspace-note-list" : "workspace-note-grid"}
                 className={cn(
@@ -301,7 +302,7 @@ const FolderBrowserContent = ({
                 {group.notes.map((note) => {
                   const href = note.deletedAt ? undefined : `/w/${workspace.slug}/note/${note.id}`
                   const bookmarked = savedBookmarks.has(note.id)
-                  return (
+                  const card = (
                     <NoteCard
                       key={note.id}
                       note={note}
@@ -310,6 +311,7 @@ const FolderBrowserContent = ({
                       isList={isList}
                       showCreated={preferences.sortBy === "created"}
                       menuActions={noteActions({
+                        pins: notePins(note.id, note.folderId),
                         github,
                         id: note.id,
                         href,
@@ -322,11 +324,36 @@ const FolderBrowserContent = ({
                       })}
                     />
                   )
+                  return group.key === "pins" ? (
+                    <SortablePin key={note.id} id={note.id} label={note.title}>{card}</SortablePin>
+                  ) : card
                 })}
               </div>
-            </section>
-          ))}
-          {!matchingNotes.length && (selectedTags.length > 0 || !shownFolders.length) ? (
+            )
+            return (
+              <section
+                key={group.key}
+                aria-label={group.key === "all" && !inTrash ? "Notes" : undefined}
+                className="grid min-w-0 gap-3"
+              >
+                {group.key === "pins" ? (
+                  <SectionHeading icon={PinIcon} label="Pins" count={group.notes.length} />
+                ) : group.key !== "all" || inTrash ? (
+                  <SectionHeading
+                    icon={inTrash ? File01Icon : Tag01Icon}
+                    label={inTrash ? "Deleted notes" : tagLabel(group.tag)}
+                    count={group.notes.length}
+                    createLabel={group.tag === null ? "Create new untagged note" : "Create new note with this tag"}
+                    onCreate={inTrash ? undefined : () => actions.file.newNote(folderId, group.tag)}
+                  />
+                ) : null}
+                {group.key === "pins" ? (
+                  <PinList scope={scope} ids={group.notes.map((note) => note.id)}>{cards}</PinList>
+                ) : cards}
+              </section>
+            )
+          })}
+          {!matchingPins.length && !matchingNotes.length && (selectedTags.length > 0 || !shownFolders.length) ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-workspace-tile px-4 py-3 text-sm text-muted-foreground">
               <p>
                 {selectedTags.length

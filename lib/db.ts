@@ -77,6 +77,7 @@ export type SessionDoc = {
 }
 
 export type WorkspaceDoc = {
+  pins?: Record<string, string[]>
   _id: ObjectId
   name: string
   slug: string
@@ -88,6 +89,7 @@ export type WorkspaceDoc = {
 }
 
 export type MembershipDoc = {
+  sidebarPins?: string[]
   _id: ObjectId
   workspaceId: ObjectId
   userId: ObjectId

@@ -1,5 +1,6 @@
 "use client"
 
+import { PinList, SortablePin, usePins } from "@/components/workspace-pins"
 import { useExperimentals } from "@/components/experimentals"
 import {
   ArrowDown01Icon,
@@ -70,6 +71,7 @@ export const WorkspaceSidebar = ({
   unreadNotifications: number
   onNavigate?: () => void
 }) => {
+  const { pins, folderPins, notePins } = usePins()
   const { github } = useExperimentals()
   const pathname = usePathname()
   const searchParams = useSearchParams()
@@ -98,8 +100,8 @@ export const WorkspaceSidebar = ({
   const queryString = searchParams.toString()
   const here = queryString ? `${pathname}?${queryString}` : pathname
   const rootHref = `/w/${activeSlug}`
-  const homeLink = { href: rootHref, icon: Home01Icon, label: "Home" }
   const libraryLinks = [
+    { href: rootHref, icon: Home01Icon, label: "Home" },
     { href: quickNotesPath(activeSlug), icon: File01Icon, label: "Quick notes", count: quickNoteCount },
     { href: `${rootHref}?view=untagged`, icon: Tag01Icon, label: "Untagged", count: untagged },
     { href: `${rootHref}?view=bookmarks`, icon: Bookmark01Icon, label: "Bookmarks" },
@@ -142,6 +144,7 @@ export const WorkspaceSidebar = ({
   }
   const menuForFolder = (folder: Pick<FolderRecord, "id" | "name" | "gitSync">) =>
     folderActions({
+      pins: folderPins(folder.id),
       github,
       id: folder.id,
       name: folder.name,
@@ -150,6 +153,16 @@ export const WorkspaceSidebar = ({
       onNavigate,
       leaveActiveView: activeFolderIds.has(folder.id),
     })
+  const pinned = new Set(pins.sidebar)
+  const shortcuts = new Map([
+    ...liveFolders.filter((folder) => pinned.has(`folder:${folder.id}`)).map((folder) => [`folder:${folder.id}`, {
+      label: folder.name, href: hrefFor(folder.id), icon: Folder01Icon, pins: folderPins(folder.id),
+    }] as const),
+    ...liveNotes.filter((note) => pinned.has(note.id)).map((note) => [note.id, {
+      label: note.title, href: `${rootHref}/note/${note.id}`, icon: File01Icon, pins: notePins(note.id, note.folderId),
+    }] as const),
+  ])
+  const sidebarIds = (pins.sidebar ?? []).filter((id) => shortcuts.has(id))
   const settingsHref = user.role === "admin" ? "/admin" : "/settings"
   const settingsActive = /^\/(settings|admin)(\/|$)/.test(pathname)
   const accountMenu: MenuAction[] = [
@@ -181,7 +194,25 @@ export const WorkspaceSidebar = ({
         trigger={<div className="min-h-0 flex-1 pb-3 [scrollbar-width:thin] max-md:px-2 md:overflow-auto" />}
         actions={createFileActions()}
       >
-        <SidebarLink {...homeLink} current={here} onNavigate={onNavigate} />
+        <SectionLabel>Library</SectionLabel>
+        {libraryLinks.map((link) => (
+          <SidebarLink key={link.href} {...link} current={here} onNavigate={onNavigate} />
+        ))}
+        {sidebarIds.length ? (
+          <>
+            <SectionLabel>Pins</SectionLabel>
+            <PinList scope="sidebar" ids={sidebarIds}>
+              {sidebarIds.map((id) => {
+                const shortcut = shortcuts.get(id)!
+                return (
+                  <SortablePin key={id} id={id} label={shortcut.label}>
+                    <SidebarLink {...shortcut} current={here} onNavigate={onNavigate} />
+                  </SortablePin>
+                )
+              })}
+            </PinList>
+          </>
+        ) : null}
         <SectionLabel>Folders</SectionLabel>
         <ul>
           <FolderTree
@@ -196,10 +227,6 @@ export const WorkspaceSidebar = ({
             onNavigate={onNavigate}
           />
         </ul>
-        <SectionLabel>Library</SectionLabel>
-        {libraryLinks.map((link) => (
-          <SidebarLink key={link.href} {...link} current={here} onNavigate={onNavigate} />
-        ))}
         {tags.size > 0 ? <SectionLabel>Tags</SectionLabel> : null}
         {[...tags.entries()]
           .sort((a, b) => a[0].localeCompare(b[0]))
@@ -240,7 +267,6 @@ export const WorkspaceSidebar = ({
           <WorkspacePicker workspaces={workspaces} activeSlug={activeSlug} onNavigate={onNavigate} compact />
           <QuickNoteButton compact variant="default" className="workspace-sidebar-quick-note rounded-full focus-visible:ring-inset" />
           <CommandPaletteButton compact className="workspace-sidebar-icon-button" />
-          <SidebarLink {...homeLink} current={here} compact onNavigate={onNavigate} />
           <Separator className="my-1 ms-1.5 w-6 bg-sidebar-border" />
           {libraryLinks.map((link) => (
             <SidebarLink key={link.href} {...link} current={here} compact onNavigate={onNavigate} />
@@ -439,6 +465,7 @@ const FolderTree = ({
 }
 
 const SidebarLink = ({
+  pins = [],
   href,
   current,
   icon,
@@ -449,6 +476,7 @@ const SidebarLink = ({
 }: {
   href: string
   current: string
+  pins?: MenuAction[]
   icon: typeof Folder01Icon
   label: string
   count?: number
@@ -481,7 +509,7 @@ const SidebarLink = ({
           />
         )
       }
-      actions={linkActions(href, onNavigate)}
+      actions={[...linkActions(href, onNavigate), ...pins]}
     >
       <HugeiconsIcon icon={icon} aria-hidden="true" className={navigationIcon} />
       {compact ? null : <span className="flex-1 truncate">{label}</span>}

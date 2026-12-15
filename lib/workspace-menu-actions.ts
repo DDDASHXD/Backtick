@@ -27,6 +27,7 @@ export const createFileActions = (folderId?: string | null): MenuAction[] => [
 
 export const folderActions = ({
   id,
+  pins,
   name,
   href,
   onNavigate,
@@ -36,6 +37,7 @@ export const folderActions = ({
   gitSync,
 }: {
   id: string
+  pins: MenuAction[]
   name: string
   href?: string
   onNavigate?: () => void
@@ -52,6 +54,7 @@ export const folderActions = ({
           separatorBefore: index === 0,
         })),
         { label: "Rename", onSelect: () => void actions.file.renameFolder(id, name) },
+        ...pins,
         ...publishing,
         ...(github ? [{
           label: gitSync ? "Git sync settings" : "Sync with repo",
@@ -85,6 +88,7 @@ export const folderActions = ({
 
 export const noteActions = ({
   id,
+  pins,
   href,
   bookmarked,
   canTrash,
@@ -94,6 +98,7 @@ export const noteActions = ({
   gitSync,
 }: {
   id: string
+  pins: MenuAction[]
   href?: string
   bookmarked: boolean
   canTrash: boolean
@@ -116,6 +121,7 @@ export const noteActions = ({
           icon: Bookmark01Icon,
           onSelect: () => void actions.file.bookmark(id),
         },
+        ...pins,
         ...(onEditTags ? [{ label: "Edit tags", icon: Tag01Icon, onSelect: onEditTags }] : []),
         ...(github ? [{
           label: gitSync ? "Git sync settings" : "Sync with Git",

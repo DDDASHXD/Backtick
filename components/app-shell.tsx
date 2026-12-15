@@ -1,5 +1,6 @@
 "use client"
 
+import { PinProvider } from "@/components/workspace-pins"
 import { useExperimentals } from "@/components/experimentals"
 import {
   Cancel01Icon,
@@ -248,6 +249,7 @@ export const AppShell = ({
   )
 
   return (
+    <PinProvider slug={workspaceSlug} saved={tree?.pins ?? {}}>
     <ActionHost value={context} catalogue={data} historyKey={`backtick:palette:${data.user.id}`}>
       <div
         className={cn(
@@ -467,5 +469,6 @@ export const AppShell = ({
         }}
       />
     </ActionHost>
+    </PinProvider>
   )
 }

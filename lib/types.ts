@@ -131,6 +131,7 @@ export type NotificationRecord = {
 }
 
 export type ShellTree = {
+  pins?: Record<string, string[]>
   folders: FolderRecord[]
   notes: NoteRecord[]
   bookmarks: string[]

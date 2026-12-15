@@ -1,5 +1,7 @@
 "use client";
 
+import { ActionMenuItems } from "@/components/action-context-menu";
+import { usePins } from "@/components/workspace-pins";
 import { useExperimentals } from "@/components/experimentals";
 import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import {
@@ -673,6 +675,7 @@ export const NoteEditor = ({
       });
     }
   });
+  const { notePins } = usePins();
   const { github, todos } = useExperimentals();
   const { refresh, replace } = useRouter();
   const workspaceSlug = workspace?.slug;
@@ -1807,6 +1810,12 @@ export const NoteEditor = ({
                     </DropdownMenuRadioItem>
                   ))}
                 </DropdownMenuRadioGroup>
+                {persisted && workspace ? (
+                  <>
+                    <DropdownMenuSeparator />
+                    <ActionMenuItems actions={notePins(noteId, folderId)} />
+                  </>
+                ) : null}
                 {persisted ? (
                   <>
                     <DropdownMenuSeparator />

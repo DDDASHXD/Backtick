@@ -24,6 +24,7 @@ import { listFolderSiteContents } from "@/lib/folder-site"
 import { identityImagePath } from "@/lib/identity-image-path"
 import { inviteLink } from "@/lib/mail"
 import { folderChain, isSiteBoundary, notePublicPath } from "@/lib/paths"
+import { visiblePins } from "@/lib/pins"
 import { canManageNote, canReadNote, canWriteNote } from "@/lib/permissions"
 import { resolvePersonalAppearance } from "@/lib/personal-appearance"
 import { newNoteDocument } from "@/lib/server/new-note"
@@ -131,10 +132,13 @@ export const getShellData = cache(async (): Promise<ShellData | null> => {
           Boolean(note.deletedAt)
         )
       )
+    const workspaceFolders = folderDocs
+      .filter((folder) => folder.workspaceId.equals(workspace._id))
+      .map(toFolder)
+    const member = memberDocs.find((member) => member.workspaceId.equals(workspace._id))
     trees[workspace.slug] = {
-      folders: folderDocs
-        .filter((folder) => folder.workspaceId.equals(workspace._id))
-        .map(toFolder),
+      pins: visiblePins(workspace.pins, member?.sidebarPins, visibleNotes, workspaceFolders),
+      folders: workspaceFolders,
       notes: visibleNotes,
       bookmarks: bookmarkDocs.map((bookmark) => bookmark.noteId.toString()),
     }
