@@ -19,9 +19,14 @@ function render(node,depth=0){
  const el=document.createElement(["main","section","article","form","input","button","textarea","h2","h3","p","small","strong","select","option","label"].includes(node.tag)?node.tag:"div")
  if(typeof node.text==="string")el.textContent=node.text
  for(const k of ["placeholder","name","value"])if(typeof node[k]==="string"&&k in el)el[k]=node[k]
- if(el.tagName==="BUTTON")el.type=node.action?"button":"submit"
+ if(el.tagName==="BUTTON")el.type="button"
  for(const child of node.children||[])el.append(render(child,depth+1))
- if(el.tagName==="FORM")el.onsubmit=e=>{e.preventDefault();worker.postMessage({action:node.action,values:Object.fromEntries(new FormData(el))})}
+ if(el.tagName==="FORM"){
+   // Dispatch locally without granting the frame browser form submission.
+   const submit=e=>{e.preventDefault();worker.postMessage({action:node.action,values:Object.fromEntries(new FormData(el))})}
+   el.onkeydown=e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT")submit(e)}
+   el.onclick=e=>{if(e.target.tagName==="BUTTON"&&!e.target.onclick)submit(e)}
+ }
  else if(node.action)el.onclick=()=>worker.postMessage({action:node.action})
  return el
 }
