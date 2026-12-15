@@ -306,8 +306,9 @@ Mutations that are forms or buttons live in `lib/server/mutations.ts` (`"use ser
 | `signIn` / `signOut` | Session cookie. |
 | `acceptInvite` / `claimInvite` | New account from a token, or accept while signed in. |
 | `saveAccount` | Name, and password when a new one is sent. |
-| `createWorkspace` / `renameWorkspace` / `removeWorkspace` | Team workspaces. Delete removes notes, folders, memberships, and invites. |
+| `createWorkspace` / `renameWorkspace` / `removeWorkspace` | Team workspaces. Only owners can delete a team. Delete removes notes, folders, memberships, and invites. |
 | `inviteToWorkspace` | Add an existing user or create an email invite. Returns `{ added, link, emailed }`. |
+| `leaveWorkspace` | Members and admins can remove their own membership in a personal or team workspace. |
 | `removeWorkspaceMember` / `changeWorkspaceRole` | Owners cannot be removed if they are the last owner. Role changes are admin or member. |
 | `searchUsers` | Name or email, up to 8. |
 | `createFolder` / `renameFolder` / `deleteFolder` / `restoreFolder` | Nested folders. |

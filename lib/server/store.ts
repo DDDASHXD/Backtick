@@ -628,6 +628,21 @@ export const sendWorkspaceInvites = async (slug: string, drafts: WorkspaceInvite
   return { failed, linkOnly }
 }
 
+export const leaveWorkspaceForCurrentUser = async (slug: string) => {
+  const user = await requireUser()
+  if (!user) return fail("Sign in first.")
+  const loaded = await loadMembership(user, slug)
+  if (!loaded) return fail("Workspace not found.")
+  const result = await (await memberships()).deleteOne({
+    workspaceId: loaded.workspace._id,
+    userId: user._id,
+    role: { $in: ["admin", "member"] },
+  })
+  if (!result.deletedCount) return fail("You cannot leave this workspace.")
+  refresh()
+  return { ok: true as const, slug: await personalWorkspaceSlug(user._id) }
+}
+
 export const removeMember = async (slug: string, userId: string) => {
   const user = await requireUser()
   const targetId = oid(userId)

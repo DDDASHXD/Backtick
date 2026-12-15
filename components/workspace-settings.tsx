@@ -8,7 +8,7 @@ import { toast } from "sonner"
 
 import { HackmdImportForm } from "@/components/hackmd-import-form"
 import { IdentityImageSettings } from "@/components/identity-image-settings"
-import { removeWorkspace, renameWorkspace } from "@/lib/server/mutations"
+import { leaveWorkspace, removeWorkspace, renameWorkspace } from "@/lib/server/mutations"
 import type { WorkspaceKind, WorkspaceRole } from "@/lib/types"
 import {
   SettingsGroup,
@@ -58,7 +58,11 @@ export const WorkspaceSettings = ({
   const [importOpen, setImportOpen] = React.useState(false)
   const [importBusy, setImportBusy] = React.useState(false)
   const canRename = role === "owner" || role === "admin"
-  const canDelete = kind === "team" && role === "owner"
+  const canLeave = role !== "owner"
+  const actionLabel = canLeave ? "Leave workspace" : "Delete workspace"
+  const actionDescription = canLeave
+    ? "You’ll lose access to this workspace. Other members will keep their notes and folders."
+    : `Deleting ${name} permanently removes its notes, folders, and invites.`
 
   return (
     <SettingsPage title="General" description={`Manage settings for ${name}.`}>
@@ -169,30 +173,20 @@ export const WorkspaceSettings = ({
           </p>
         )}
       </SettingsGroup>
-      <SettingsGroup
-        title="Danger zone"
-        description={
-          canDelete
-            ? `Deleting ${name} permanently removes its notes, folders, and invites.`
-            : undefined
-        }
-      >
-        {canDelete ? (
+      {(canLeave || kind === "team") && (
+        <SettingsGroup
+          title={canLeave ? "Membership" : "Danger zone"}
+          description={actionDescription}
+        >
           <Button
             variant="destructive"
             size="lg"
             onClick={() => setConfirmOpen(true)}
           >
-            Delete workspace
+            {actionLabel}
           </Button>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {kind === "personal"
-              ? "A personal workspace cannot be deleted."
-              : "Only the owner can delete this workspace."}
-          </p>
-        )}
-      </SettingsGroup>
+        </SettingsGroup>
+      )}
       {canRename ? (
         <Dialog
           open={importOpen}
@@ -229,9 +223,9 @@ export const WorkspaceSettings = ({
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete {name}?</DialogTitle>
+            <DialogTitle>{canLeave ? "Leave" : "Delete"} {name}?</DialogTitle>
             <DialogDescription>
-              Notes, folders, and invites in this workspace are removed.
+              {actionDescription}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -242,12 +236,13 @@ export const WorkspaceSettings = ({
               variant="destructive"
               onClick={() => {
                 setConfirmOpen(false)
-                void removeWorkspace(slug).then((result) => {
+                const action = canLeave ? leaveWorkspace : removeWorkspace
+                void action(slug).then((result) => {
                   if (result && !result.ok) toast(result.error)
                 })
               }}
             >
-              Delete workspace
+              {actionLabel}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -24,6 +24,7 @@ import {
   moveNoteFor,
   inviteMember,
   sendWorkspaceInvites,
+  leaveWorkspaceForCurrentUser,
   login,
   logout,
   publishFolderFor,
@@ -140,6 +141,12 @@ export const renameWorkspace = async (slug: string, name: string) =>
 
 export const removeWorkspace = async (slug: string) => {
   const result = await deleteTeam(slug)
+  if (!result.ok) return result
+  redirect(result.slug ? `/w/${result.slug}` : "/")
+}
+
+export const leaveWorkspace = async (slug: string) => {
+  const result = await leaveWorkspaceForCurrentUser(slug)
   if (!result.ok) return result
   redirect(result.slug ? `/w/${result.slug}` : "/")
 }
