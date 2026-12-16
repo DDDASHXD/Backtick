@@ -111,7 +111,7 @@ export async function configure(p:Package,q:Query, workspace="",user="",manager=
 
 export async function invoke(p:Package,workspace:string,user:string,id:string,body?:unknown,job?:string){
  const a=p.m.actions.find(a=>a.id===id)
- check(a && p.m.permissions.includes("network"),"Unknown action")
+ check(a,"Unknown action")
  const grant=await (await approvals()).findOne({_id:approvalKey(p,a,workspace,user)})
  check(grant,"Action needs approval")
  const url=actionURL(a,grant.resource)

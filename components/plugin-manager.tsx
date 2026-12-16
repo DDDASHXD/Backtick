@@ -65,6 +65,7 @@ export function PluginManager() {
       source: Source
     }>(),
     [busy, pending] = useState(false)
+  const [trusted,trust]=useState("")
   const [dialog, open] = useState<
     "install" | "details" | "remove" | "purge" | "disable" | "rollback"
   >()
@@ -136,12 +137,13 @@ export function PluginManager() {
   const close = () => {
     open(undefined)
     preview(undefined)
+    trust("")
   }
   const same = review?.from === review?.m.version
   return (
     <SettingsPage
       title="Plugin store"
-      description="Install and manage plugins for this instance. Each workspace chooses which plugins to use."
+      description="Install and manage plugins for this instance. Only enable trusted code. All extensions have unrestricted access."
     >
       <Tabs
         value={tab}
@@ -213,7 +215,7 @@ export function PluginManager() {
                 key={p.hash}
                 m={p.m}
                 summary={
-                  p.m.author + " · " + (p.enabled ? "Enabled" : "Disabled")
+                  p.m.author + " · " + (p.enabled ? "Enabled" : "Disabled") + (p.pending||p.pendingHash?" · Restart to "+(p.pending??"update"):"")
                 }
               >
                 <Switch
@@ -467,10 +469,11 @@ export function PluginManager() {
                 <DialogDescription>
                   {same
                     ? "This version is already installed."
-                    : "Only install code you trust. New releases start disabled and require workspace approval."}
+                    : "Only install code you trust. This extension has full control of the instance."}
                 </DialogDescription>
               </DialogHeader>
               <Details m={review.m} />
+              {!same && <label className="flex items-center gap-2"><input type="checkbox" checked={trusted===review.hash} onChange={e=>trust(e.target.checked?review.hash:"")}/>I understand the risks and trust this version.</label>}
               <p className="break-all font-mono text-xs text-muted-foreground">
                 {review.source.repository ?? review.source.source} · SHA-256{" "}
                 {review.hash}
@@ -481,10 +484,11 @@ export function PluginManager() {
                 </Button>
                 {!same && (
                   <Button
-                    disabled={busy}
+                    disabled={busy||trusted!==review.hash}
                     onClick={() =>
                       run(async () => {
-                        await call("install", {
+                        trust("")
+                        await call("install", {acknowledged:true,
                           ...review.source,
                           hash: review.hash,
                         })
@@ -586,7 +590,7 @@ export function PluginManager() {
                   {
                     {
                       remove:
-                        "Uninstall for all workspaces and keep plugin data. Permissions and connections will be removed.",
+                        "Uninstall for all workspaces and keep plugin data. Activations and connections will be removed.",
                       purge:
                         "Permanently delete the plugin and its data across every workspace. This cannot be undone.",
                       disable:

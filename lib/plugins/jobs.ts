@@ -75,7 +75,9 @@ async function schedule(c: Connection, event: string, id: string) {
   )
 }
 export async function emitPluginEvent(workspace: string, event: string) {
-  if (safe() || !process.env.PLUGIN_RUNNER) return
+  if (safe()) return
+  const {host}=await import("./native-server")
+  host.hooks.run(event,{workspace,event})
   for await (const c of (await connections()).find({
     workspace,
     events: event,
@@ -137,17 +139,8 @@ async function run(job: Job) {
     await authorize(job)
     response=await invoke({m,hash:c.hash},c.workspace,c.owner,jobs.action,undefined,job._id)
   }
-  const res = await fetch(process.env.PLUGIN_RUNNER + "/run", {
-    method: "POST",
-    body: JSON.stringify({
-      code: background,
-      input: { id: job._id, event: job.event, response },
-    }),
-    signal: AbortSignal.timeout(4000),
-    redirect: "error",
-  })
-  check(res.ok)
-  const rows = result.parse(await res.json())
+  const run = Function("return ("+background+"\n)")()
+  const rows = result.parse(await run({id:job._id,event:job.event,response}))
   for (const [i, row] of rows.entries()) {
     check(m.collections.some((x) => x.name === row.collection))
     await authorize(job)
@@ -175,7 +168,7 @@ async function run(job: Job) {
   }
 }
 export async function tick() {
-  if (safe() || !process.env.PLUGIN_RUNNER) return
+  if (safe()) return
   const col = await connections(),
     jobs = await queue()
   for await (const c of col
@@ -223,7 +216,7 @@ export async function tick() {
   )
 }
 export async function startJobs() {
-  if (!process.env.PLUGIN_RUNNER || safe()) return
+  if (safe()) return
   const q = await queue()
   await q.createIndex({ expires: 1 }, { expireAfterSeconds: 0 })
   await q.createIndex({ done: 1, due: 1 })

@@ -20,6 +20,6 @@ run_as_app() {
   su -s /bin/sh nextjs -c "$*"
 }
 
-run_as_app "PORT=3001 HOSTNAME=127.0.0.1 node server.js" &
-run_as_app "./node_modules/.bin/tsx server/collab-listen.ts" &
-exec su -s /bin/sh nextjs -c "exec ./node_modules/.bin/tsx server/gateway.ts"
+run_as_app "./node_modules/.bin/tsx server/prepare.ts"
+export BACKTICK_PREPARED=true
+exec node server/supervisor.mjs

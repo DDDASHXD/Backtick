@@ -1,32 +1,52 @@
-# Backtick plugins
+# Backtick extensions · API 3
 
-Use Admin settings → Plugin store to review a prebuilt ZIP, a public GitHub repository with a latest release asset named plugin.zip, or a public HTTPS release ZIP. No repository build scripts run on the instance. Review the publisher, origin, hash and permissions. Enable the package, then use Settings → Plugins or the Workspace plugins command to approve that exact version for the workspace. Users can select a theme and set their own plugin preferences. Enabled plugins get individual entries under Plugin settings. Open workspace views such as Chat and Calendar under Library. Switch to Kanban and Tasks beside Book and Slides in the note menu. When no note is open, a note view launched from the command palette lets you choose or create a note. Use the Edit, Split or Preview buttons to return. Editor commands appear in the command palette and the formatting menu for a saved note.
+Use the [extension architecture branch](https://github.com/DDDASHXD/Backtick/tree/codex/extension-architecture) with [SDK 1](https://www.npmjs.com/package/@backticknotes/plugin-sdk). Earlier hosts and packages are incompatible. Remove old packages before upgrading and back up your database, upload and plugin volumes, credentials and session secret.
 
-Built-in reminder cards are independent of Enhanced Todos. Turn on Admin settings → Experimentals → To-do cards for `/todo`, `- [{} ] Task`, assignees and scheduled notifications. The switch is off on fresh instances.
+**Install at your own risk.** Every extension can execute code in the browser and server process, read secrets, alter other workspaces and destroy data. Activation scopes control behavior. They offer no security isolation. Review code and the actual release archive on every update.
 
-## Offline and community deployments
+## Install and activate
 
-The store starts disconnected. Go to Admin settings → Plugin store → Settings and connect the [community catalog](https://github.com/DDDASHXD/backtick-plugin-registry) or a public GitHub fork. Set `PLUGIN_REGISTRY` to a GitHub repository URL to change the default. Older HTTP registry connections require fresh consent. Disconnect to stop catalog access. `PLUGIN_OFFLINE=true` overrides consent. Direct Git installs and authorized integrations have separate network paths.
+1. An instance administrator opens Admin settings → Plugin store. Choose a ZIP, GitHub repository or HTTPS release. To use the [catalog](https://github.com/DDDASHXD/backtick-plugin-registry), connect it in store settings. The catalog pins a manifest and SHA-256 per release. Anyone controlling the catalog can change those pins.
+2. Check the source, version and digest. Acknowledge unrestricted access, install and enable. The server entry runs with the host's privileges when enabled, even before anyone opens a view.
+3. In Settings → Plugins, users activate personal features and owners activate workspace features. Instance features follow the administrator's enable switch. Choose replacements explicitly. Personal choices take precedence over workspace choices, then instance choices. A disabled implementation falls back to the next available choice or the built-in feature.
+4. Restart for authentication, collaboration or packages that declare `restart`. Check pending changes before restarting. Back up Markdown and let writes finish first. Custom providers must persist Markdown before shutdown. Switching resets provider state such as Yjs history.
 
-Browsing and update checks read `plugins.json` from the default branch. Each listing links to its plugin repository. Review and installation fetch `plugin.zip` from the release tagged `v<version>` and verify the SHA-256 and manifest against the catalog. The catalog maintainers control those pins. Check repository ownership before connecting. Installed packages and workspace data stay on the instance. Propose additions or updates by pull request following the [catalog instructions](https://github.com/DDDASHXD/backtick-plugin-registry#submit-a-plugin-or-update).
+Use `PLUGIN_OFFLINE=true` to disconnect catalog access. This cannot restrict an extension's own network code. Keep `PLUGIN_DIR` durable and shared by the web and collaboration processes.
 
-Use Docker Compose with a fresh SESSION_SECRET and MongoDB password. The app persists packages in /data/plugins. A runner on an internal Docker network uses a new QuickJS runtime per request. It receives the function and input, with no shared environment or database mount. Only the app can read credentials. Preserve SESSION_SECRET across upgrades as it protects integration tokens.
+## Author an extension
 
-## Authoring
+Run `npm install -D @backticknotes/plugin-sdk@1 typescript @types/react @types/react-dom` and `npm install react react-dom`. Copy the SDK example into an empty project or start with the [template](https://github.com/DDDASHXD/backtick-plugin-template). Run `npx backtick-plugin` to produce `plugin.zip`. ZIP and expanded contents each have a 2 MiB limit. Upload the ZIP to a GitHub release tagged `v<version>`. Never republish different bytes at the same version.
 
-Use `npm install -D @backticknotes/plugin-sdk` and `npx backtick-plugin`. See [the SDK](https://github.com/DDDASHXD/backtick-plugin-sdk) for packaging and examples. The contract is API 2 in lib/plugins/manifest.ts. ZIPs have a 2 MiB limit, including expanded files. Include manifest.json at the root and only the declared main.js, main.css, settings.js, settings.css and background.js entry points, plus README.md and LICENSE. The host checks strict manifests, versioned workspace grants and current memberships. It also checks note permissions for editor calls. Browser code runs inside a sandboxed frame. The optional presentation object can set the view title, scope (note or workspace) and icon. Without an explicit scope, editor permissions imply a note view. Workspace views receive no editor bridge. Prefix rules decorate editor lines. Original Markdown and public readers remain independent of plugin code.
+A manifest uses `apiVersion: 3`, a namespaced ID, name, three-part version, description, author and license. Set `scopes` to an array of personal, workspace or instance. Use the SDK manifest export for the full schema. The packer bundles TypeScript and TSX entry points. Never include secrets in client bundles.
 
-Files are workspace plugin attachments, up to 1 MiB per file. Download originals from the workspace plugin settings before removing an editor. The first protocol supports a flat set of scalar fields, exact matches and the latest 100 records. User posts are visible within the workspace. Only the author may edit or remove their posts. Personal job results are private to the connecting user. Workspace jobs use separate credentials managed by workspace owners and administrators.
+### Replace a component
 
-A background entry is a synchronous function expression. It receives a job ID, event name and the optional JSON response from the declared GET action. It returns up to 25 records to insert in declared collections. Never include a secret in the manifest URL. A local fixture may use the exact PLUGIN_ALLOWED_ENDPOINT supplied to the app container. Credentials belong in an approved action, and tokens require HTTPS. Jobs have a 300 ms execution budget and three attempts. A leased job becomes eligible again after 60 seconds. Writes use stable IDs. Event dispatch is best effort before queue insertion. External requests can repeat after failures. Avoid non-idempotent endpoints.
+Declare `"client": true` and `"replaces": ["mobile-navigation"]`. In `src/client.tsx` export a default function.
+
+```tsx
+import type { Client } from "@backticknotes/plugin-sdk"
+
+export default function activate(api: Client) {
+  api.register("mobile-navigation", ({ toggle }) =>
+    <button onClick={toggle}>Open navigation</button>, true)
+  api.command("Go home", () => location.assign("/"))
+}
+```
+
+Use the third argument to replace. Omit it to append. The host supplies React, current workspace, slug, notes, noteId and original children. Built-in slots include shell, sidebar, editor and mobile-navigation. Use `api.context()` for fresh context, `api.getEditorBridge(id)` for the live editor and `api.intercept("navigate", handler)` to transform navigation from shell actions. Register cleanup through `api.onUnload`, return a disposer or use `api.signal`. See [Floating Navigation](https://github.com/DDDASHXD/backtick-plugin-floating-navigation).
+
+### Add a view or server endpoint
+
+Set `view` to a label and `presentation.scope` to workspace or note. Use `mount` from the SDK in `src/main.tsx`. Views render in a shadow root in the host document. The SDK supplies `app.notes()`, editor reads and edits, collections, settings, files and declared HTTP actions. Custom settings use `src/settings.tsx`. A scheduled job uses a function expression in `background.js` and runs in Node.
+
+Set `server` to true and export a default function in `src/server.ts`. Use `api.db` for MongoDB, `api.route(handler)` for authenticated requests at `/api/extensions/<id>`, and `api.intercept` for workspace events such as note.updated. The handler receives a Request and the signed-in user. Validate membership before accessing workspace data. Call it with `app.server(payload)` or `api.server(payload)`. See [Command Center](https://github.com/DDDASHXD/backtick-plugin-command-center).
+
+### Replace a shared service
+
+Declare instance scope, server and restart, and name the service in replaces. Use `api.provide("authentication", ({token, cookies, resolveUser}) => resolveUser(token))` to customize request identity. Recovery uses built-in session validation. For collaboration, enable the client too. Register a server factory with `api.provide("collaboration", ({notes, createCollabServer}) => createCollabServer())`. Implement listen and destroy, including flushing writes on destroy. Use `api.role` to distinguish web and collaboration processes. Export a named `collaboration` binding from the client entry. It receives source and rich CodeMirror views, noteId, auth, signal and onUnload. Respect auth.canWrite, persist Markdown, stop old sessions on disconnect and release listeners on unload.
 
 ## Recovery
 
-- Use BACKTICK_SAFE_MODE=true and recreate app containers to start with community code disabled. Inspect plugin activity in Admin. Stop a job or disable a plugin to prevent further authorized operations. An in-flight external request may have already reached the remote service.
-- Back up MongoDB, the plugins and uploads volumes and the deployment secrets together while writers are stopped. Restore the matching set and start in safe mode first. Keep a test restore before deploying incompatible releases.
-- Updates install disabled. Reapprove the new version per workspace and reconnect automations. Rollback restores the previous package only. Version 1 creates indexes and never runs developer database migration scripts. Authors must preserve data compatibility. Uninstall can retain data or erase it. Removing a workspace cleans up its plugin data.
-- Treat plugins as third-party code. Review before enabling, especially for sensitive data. Sandbox limits do not guarantee availability under malicious resource use.
+Open `/api/extension-recovery` with a built-in administrator session to disable or roll back an extension independently of the shell. Restart after recovery. If startup fails repeatedly, the host disables extensions. Set `BACKTICK_SAFE_MODE=true` and recreate the containers to bypass extension loading manually. Remove the failing package or roll it back before clearing safe mode. Rollback restores code only. Restore backups for data loss. Native code can defeat recovery, crash the process or block cleanup.
 
-## Checks
-
-Run npm run test:workspace, npm run typecheck and npm run build. The optional tests/plugin-host.integration.test.ts uses an isolated empty MongoDB database named bt_plugin_test, a disposable PLUGIN_DIR and a local PLUGIN_RUNNER URL. Run with node --import tsx --test tests/plugin-host.integration.test.ts. Never supply production database credentials.
+Run `npm run test:workspace`, `npm run typecheck` and `npm run build`. Use isolated disposable MongoDB databases for integration tests. The native integration suite drops its test database.

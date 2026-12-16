@@ -6,7 +6,7 @@ import { unpack, digest, gitURL, request } from "../lib/plugins/packages"
 import { manifest, newer } from "../lib/plugins/manifest"
 import { listActions, registerPluginAction } from "../lib/actions/registry"
 const theme = {
-  apiVersion: 2,
+  apiVersion: 3,
   id: "test.example",
   version: "1.0.0",
   author: "Local",
@@ -32,14 +32,14 @@ test("theme and command registration can be disposed repeatedly", () => {
     assert.equal(listActions().length, initial)
   }
 })
-test("invalid packages and undeclared permissions are rejected", () => {
+test("invalid packages and obsolete permissions are rejected", () => {
   for (const bad of [
     { apiVersion: 1 },
     { id: "../test" },
     { theme: { background: "url(x)" } },
-    { collections: [{ name: "abc" }] },
+    { apiVersion: 2 },
     { jobs: { minutes: 1 } },
-    { commands: [{ name: "x", insert: "x" }] },
+    { client:true },
     { permissions: ["admin"] },
     { view: "Missing script" },
   ])
@@ -49,7 +49,7 @@ test("invalid packages and undeclared permissions are rejected", () => {
   assert.ok(
     manifest.parse({
       ...theme,
-      permissions: ["storage"],
+
       collections: [{ name: "messages", indexes: ["channel"] }],
     }),
   )

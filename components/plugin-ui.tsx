@@ -17,8 +17,7 @@ export const noteView = (m: Manifest) => {
   const scope = presentation(m).scope
   return scope
     ? scope === "note"
-    : m.permissions.includes("editor.read") ||
-        m.permissions.includes("editor.write")
+    : false
 }
 export const viewTitle = (m: Manifest) => presentation(m).title ?? m.name
 export const viewPath = (slug: string, m: Manifest) =>
@@ -122,15 +121,6 @@ export function PluginRow({
     </section>
   )
 }
-const access = {
-  "editor.read": "Read the current note",
-  "editor.write": "Edit the current note",
-  "notes.read": "Read note titles and metadata",
-  storage: "Store plugin data",
-  automation: "Run background jobs",
-  network: "Connect to an external service",
-  files: "Import and save plugin files",
-}
 export function Details({ m }: { m: Manifest }) {
   return (
     <div className="grid gap-4 text-sm wrap-anywhere">
@@ -157,16 +147,7 @@ export function Details({ m }: { m: Manifest }) {
       </div>
       <p>{m.description}</p>
       <div className="rounded-xl bg-muted/60 p-3">
-        <h4 className="mb-1 font-medium">Permissions</h4>
-        {m.permissions.length ? (
-          <ul className="list-inside list-disc text-muted-foreground">
-            {m.permissions.map((a) => (
-              <li key={a}>{access[a]}</li>
-            ))}
-          </ul>
-        ) : (
-          "No permissions requested"
-        )}
+        <h4 className="mb-1 font-medium">Unrestricted access</h4>Runs in your browser and on the server. Can read or change every workspace, access credentials and delete data. Install at your own risk.
         {m.actions.map(a=><p key={a.id} className="mt-1 text-xs">{a.label} · {a.scope} · {a.method} {a.url}</p>)}
         {m.settings.map(s=><p key={s.scope} className="mt-1 text-xs">{s.scope} settings · {s.custom?"Custom interface":"Form"}</p>)}
       </div>

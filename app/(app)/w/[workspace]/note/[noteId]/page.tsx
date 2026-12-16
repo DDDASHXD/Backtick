@@ -1,3 +1,4 @@
+import {ExtensionSlot} from "@/components/extension-slots"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 
@@ -99,7 +100,7 @@ const NotePage = async ({
   ).flatMap(({ tag }) => (tag === null ? [] : [tag]))
 
   return (
-    <NoteEditor
+    <ExtensionSlot name="editor" initialContent={loaded.note.content}><NoteEditor
       people={people}
       key={loaded.note.id}
       noteId={loaded.note.id}
@@ -138,7 +139,7 @@ const NotePage = async ({
       initialAuthorTab={manageable && panel === "publish" ? "publish" : undefined}
       workspace={{ slug: loaded.workspace.slug, name: loaded.workspace.name }}
       gitSync={loaded.note.gitSync}
-    />
+    /></ExtensionSlot>
   )
 }
 

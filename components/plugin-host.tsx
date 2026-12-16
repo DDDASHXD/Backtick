@@ -9,12 +9,14 @@ import type { NoteRecord } from "@/lib/types"
 import { registerPluginAction } from "@/lib/actions/registry"
 import { getEditorBridge } from "@/lib/editor-bridge"
 import { updateSyntax } from "@/lib/plugins/syntax"
-import { frame } from "@/lib/plugins/frame"
+import { Lifetime } from "@/lib/plugins/runtime"
+import type { Choice } from "@/lib/plugins/choices"
+import { ExtensionHost } from "./extension-slots"
 import { call } from "@/lib/plugins/client"
-import type { Active,SettingScope } from "@/lib/plugins/manifest"
+import type { Active, SettingScope } from "@/lib/plugins/manifest"
 import { z } from "zod"
 type Scope = { workspace: string; noteId: string | null }
-type List = { manager: boolean; items: Active[] }
+type List = { choices: Choice[]; manager: boolean; items: Active[] }
 const fail = (e: Error) => toast.error(e.message)
 export const context = (workspace: string, p: Package) => ({
   plugin: p.m.id,
@@ -41,79 +43,80 @@ async function editor(scope: Scope, p: Package, write = false) {
   if (!bridge) throw Error("Open the editor first")
   return bridge
 }
-type Package = Pick<Active,"hash"|"m">
-const tokens = ["background","foreground","card","card-foreground","popover","popover-foreground","primary","primary-foreground","secondary","secondary-foreground","muted","muted-foreground","accent","accent-foreground","border","input","ring","destructive","radius","sidebar","settings-navigation","brand-accent"]
-function themeValues(){
- const styles=getComputedStyle(document.body)
- return Object.fromEntries(tokens.map(name=>["--"+name,styles.getPropertyValue("--"+name)]))
-}
-export function PluginFrame({p,workspace,noteId,scope}:{p:Package;scope?:SettingScope}&Scope){
- const [error,setError]=useState("")
- const ref=useRef<HTMLIFrameElement>(null)
- const hash=p.hash, plugin=p.m.id
- useEffect(()=>{
-   const element=ref.current
-   if(!element)return
-   const channel=new MessageChannel()
-   const port=channel.port1
-   const ctx=workspace?{workspace,plugin,hash}:{id:plugin,hash}
-   let closed=false,started=false,count=0
-   function stop(message:string){
-     if(!closed)setError(message)
-     closed=true
-     port.close()
-   }
-   const timeout=setTimeout(()=>stop("This plugin did not start. Reopen to retry."),20000)
-   const reset=setInterval(()=>{count=0},1000)
-   const theme=new MutationObserver(()=>port.postMessage({theme:themeValues()}))
-   theme.observe(document.documentElement,{attributes:true,attributeFilter:["class","style","data-theme"]})
-   theme.observe(document.body,{attributes:true,attributeFilter:["class","style","data-theme"]})
-   theme.observe(document.head,{childList:true,subtree:true,characterData:true})
-   // Instance settings have no workspace privileges. A settings frame may only
-   // change the scope that the host opened for the current user.
-   port.onmessage=async({data})=>{
-     if(closed||!data)return
-     if(++count>30)return stop("Plugin request limit exceeded.")
-     if(data.ready){clearTimeout(timeout);return}
-     if(data.failed)return stop("Unable to load this plugin.")
-     const {op,seq,args}=data
-     if(!Number.isSafeInteger(seq)||typeof op!=="string")return
-     try{
-       let value:unknown
-       if(op==="readSettings")value=await call(op,{...ctx,scope:scope??args.scope})
-       else if(scope && op==="writeSettings")value=await call(op,{...ctx,scope,data:args.data})
-       else if(scope)throw Error("Unavailable in settings")
-       else if(op==="read")value=(await editor({workspace,noteId},p)).read()
-       else if(op==="edit"){
-         const {base,changes}=edit.parse(args)
-         ;(await editor({workspace,noteId},p,true)).edit(base,changes)
-         value=true
-       }else if(["find","insert","update","delete","files","saveFile","notes","http"].includes(op)){
-         value=await call(op,{...args,...ctx})
-       }else throw Error("Unknown operation")
-       if(!closed)port.postMessage({seq,value})
-     }catch(e){if(!closed)port.postMessage({seq,error:(e as Error).message})}
-   }
-   element.onload=async()=>{
-     if(started)return stop("Plugin navigation blocked.")
-     started=true
-     try{
-       const bundle=await call<{code:string;css:string}>(scope?"settingsView":"view",{...ctx,scope})
-       if(!closed)element.contentWindow?.postMessage({...bundle,scope,theme:themeValues()},"*",[channel.port2])
-     }catch(e){stop((e as Error).message)}
-   }
-   element.srcdoc=frame
-   return ()=>{
-     closed=true
-     element.onload=null
-     theme.disconnect()
-     port.close()
-     clearInterval(reset)
-     clearTimeout(timeout)
-   }
- },[workspace,hash,plugin,noteId,scope])
- if(error)return <p role="alert" className="p-6 text-sm">{error}</p>
- return <iframe ref={ref} title={scope?p.m.name+" "+scope+" settings":p.m.name} sandbox="allow-scripts" referrerPolicy="no-referrer" className={scope?"block h-64 w-full border-0":"block h-full w-full border-0"} />
+type Package = Pick<Active, "hash" | "m">
+export function PluginFrame({
+  p,
+  workspace,
+  noteId,
+  scope,
+}: { p: Package; scope?: SettingScope } & Scope) {
+  const [error, setError] = useState("")
+  const ref = useRef<HTMLDivElement>(null)
+  const hash = p.hash,
+    plugin = p.m.id
+  useEffect(() => {
+    const element = ref.current
+    if (!element) return
+    const shadow = element.shadowRoot ?? element.attachShadow({ mode: "open" })
+    const life = new Lifetime(plugin)
+    const ctx = workspace ? { workspace, plugin, hash } : { id: plugin, hash }
+    async function request(op: string, args: Record<string, unknown> = {}) {
+      if (op === "readSettings")
+        return call(op, { ...ctx, scope: scope ?? args.scope })
+      if (scope && op === "writeSettings")
+        return call(op, { ...ctx, scope, data: args.data })
+      if (op === "read") return (await editor({ workspace, noteId }, p)).read()
+      if (op === "edit") {
+        const { base, changes } = edit.parse(args)
+        ;(await editor({ workspace, noteId }, p, true)).edit(base, changes)
+        return true
+      }
+      if (op === "server") {
+        const res = await fetch("/api/extensions/" + plugin, {
+          method: "POST",
+          headers: {
+            "X-Backtick": "plugins",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ workspace, payload: args }),
+        })
+        if (!res.ok) throw Error("Extension request failed")
+        return res.json()
+      }
+      return call(op, { ...args, ...ctx })
+    }
+    void call<{ code: string; css: string }>(scope ? "settingsView" : "view", {
+      ...ctx,
+      scope,
+    })
+      .then(({ code, css }) => {
+        if (life.controller.signal.aborted) return
+        const style = document.createElement("style"),
+          root = document.createElement("div")
+        root.id = "root"
+        style.textContent =
+          ":host,#root{display:block;height:100%;overflow:auto}" +
+          css.replace(/\bbody\s*\{/g, ":host{")
+        shadow.replaceChildren(style, root)
+        Function(
+          "__backtick",
+          code,
+        )({ root, workspace, noteId, scope, request, onUnload: life.add })
+      })
+      .catch((e) => {
+        console.error(plugin, e)
+        setError("Unable to load " + p.m.name)
+      })
+    return () => {
+      void life.close()
+      shadow.replaceChildren()
+    }
+  }, [workspace, hash, plugin, noteId, scope])
+  return error ? (
+    <p role="alert">{error}</p>
+  ) : (
+    <div ref={ref} className={scope ? "h-64 w-full" : "h-full w-full"} />
+  )
 }
 export function PluginView({ p, workspace, noteId }: { p: Active } & Scope) {
   const ready = useSyncExternalStore(
@@ -144,7 +147,7 @@ type Shell = {
   notes: NoteRecord[]
   noteId: string | null
 }
-const empty = { manager: false, items: [] as Active[] }
+const empty = { choices: [] as Choice[], manager: false, items: [] as Active[] }
 const Plugins = createContext<
   List &
     Shell & { loaded: boolean; failed: boolean; reload: () => Promise<void> }
@@ -182,6 +185,7 @@ export function PluginHost({
       set((old) =>
         old?.workspace === workspace &&
         JSON.stringify(old.items) === JSON.stringify(result.items) &&
+        JSON.stringify(old.choices) === JSON.stringify(result.choices) &&
         old.manager === result.manager
           ? old
           : { ...result, workspace },
@@ -193,9 +197,11 @@ export function PluginHost({
     refresh()
     const timer = setInterval(refresh, 20000)
     window.addEventListener("focus", refresh)
+    window.addEventListener("extensions-changed", refresh)
     return () => {
       clearInterval(timer)
       window.removeEventListener("focus", refresh)
+      window.removeEventListener("extensions-changed", refresh)
     }
   }, [reload])
   useEffect(() => {
@@ -299,7 +305,7 @@ export function PluginHost({
             "}"}
         </style>
       )}
-      {children}
+      <ExtensionHost data={{ ...shell, ...state }}>{children}</ExtensionHost>
     </Plugins.Provider>
   )
 }

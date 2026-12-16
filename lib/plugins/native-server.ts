@@ -1,0 +1,113 @@
+import { createRequire } from "node:module"
+import { getDb } from "../db"
+import { plugins, safe } from "./store"
+import { load } from "./packages"
+import { Lifetime, Hooks, evaluate, type Hook } from "./runtime"
+import type { Plugin } from "./manifest"
+type Handler = (request: Request, user: unknown) => Response | Promise<Response>
+type Service = (...args: any[]) => any
+class ServerHost {
+  role: "web" | "collaboration" = "web"
+  entries = new Map<
+    string,
+    {
+      hash: string
+      life: Lifetime
+      handler?: Handler
+      services: Map<string, Service>
+    }
+  >()
+  hooks = new Hooks()
+  queue = Promise.resolve()
+  async sync() {
+    const list = safe()
+      ? []
+      : await (
+          await plugins()
+        )
+          .find({
+            enabled: true,
+            "m.apiVersion": 3,
+            "m.server": true,
+            ...(this.role === "collaboration"
+              ? { "m.replaces": "collaboration" }
+              : {}),
+          })
+          .toArray()
+    for (const [id, item] of this.entries) {
+      if (list.some((p) => p.hash === item.hash)) continue
+      this.entries.delete(id)
+      await item.life.close()
+    }
+    for (const p of list) if (!this.entries.has(p.m.id)) await this.start(p)
+  }
+  async start(p: Plugin) {
+    const id = p.m.id,
+      life = new Lifetime(id)
+    const item = {
+      life,
+      hash: p.hash,
+      services: new Map<string, Service>(),
+      handler: undefined as Handler | undefined,
+    }
+    try {
+      const { server } = await load(p.hash)
+      await life.start(
+        evaluate(server, createRequire(process.cwd() + "/package.json")),
+        {
+          db: await getDb(),
+          process,
+          role: this.role,
+          route: (fn: Handler) => {
+            item.handler = fn
+          },
+          provide: (name: string, service: Service) => {
+            if (!p.m.replaces.includes(name)) throw Error("Undeclared provider")
+            item.services.set(name, service)
+          },
+          intercept: (name: string, fn: Hook) =>
+            life.add(this.hooks.register(name, fn)),
+          emit: (name: string, value: unknown) => this.hooks.run(name, value),
+        },
+      )
+      this.entries.set(id, item)
+    } catch (error) {
+      console.error("Extension startup failed", id, error)
+      await (
+        await getDb()
+      )
+        .collection("extensionChoices")
+        .deleteMany({ plugin: id })
+      await (
+        await plugins()
+      ).updateOne(
+        { _id: id, hash: p.hash },
+        {
+          $set: { enabled: false },
+          $push: { logs: "Startup failed. Disabled for recovery." },
+        },
+      )
+    }
+  }
+  refresh() {
+    const next = this.queue.then(() => this.sync())
+    this.queue = next.catch((e) => console.error("Extension refresh failed", e))
+    return next
+  }
+}
+const globalHost = globalThis as typeof globalThis & {
+  backtickServer?: ServerHost
+}
+export const host = (globalHost.backtickServer ??= new ServerHost())
+export async function service(name: string) {
+  if (safe()) return
+  const choice = await (
+    await getDb()
+  )
+    .collection("extensionChoices")
+    .findOne({ name, scope: "instance" })
+  if (!choice?.plugin) return
+  const fn = host.entries.get(choice.plugin)?.services.get(name)
+  if (!fn) throw Error("Selected extension service unavailable")
+  return fn
+}

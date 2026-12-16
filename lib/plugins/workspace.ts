@@ -1,10 +1,11 @@
-import {configFields,configOps,configure,values,invoke} from "./config"
+import { configFields, configOps, configure, values, invoke } from "./config"
 import { ObjectId } from "mongodb"
 import { z } from "zod"
 import { getDb, notes, type UserDoc } from "../db"
 import { canReadNote, canWriteNote } from "../permissions"
+import { core } from "./choices"
 import { manifest } from "./manifest"
-import { check, viewBundle } from "./packages"
+import { check, load, viewBundle } from "./packages"
 import { plugins, safe, table } from "./store"
 import { connect } from "./jobs"
 export const input = z.object({
@@ -13,9 +14,12 @@ export const input = z.object({
     ...configOps,
     "list",
     "grant",
+    "client",
+    "choose",
     "preferences",
     "connectJob",
-    "view","http",
+    "view",
+    "http",
     "notes",
     "authorize",
     "find",
@@ -30,14 +34,14 @@ export const input = z.object({
   hash: z.string().optional(),
   active: z.boolean().default(false),
   shared: z.boolean().default(false),
-  body:z.unknown().optional(),
+  body: z.unknown().optional(),
   name: z.string().max(128).default(""),
   id: z
     .string()
     .regex(/^[a-f0-9]{24}$/)
     .optional(),
   write: z.boolean().default(false),
-  data:values.default({}),
+  data: values.default({}),
   content: z.string().max(1400000).default(""),
 })
 export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
@@ -49,14 +53,61 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
     .collection("memberships")
     .findOne({ workspaceId, userId: user._id })
   check(member)
-  const manager = ["admin", "owner"].includes(member.role)
+  const manager = member.role === "owner"
+  const choices = db.collection("extensionChoices")
+  const keys = { personal: owner, workspace, instance: "global" }
+  const targets = Object.entries(keys).map(([scope, target]) => ({
+    scope,
+    target,
+  }))
+  const choiceKey = { scope: q.scope, target: keys[q.scope], name: q.name }
+  const canManage =
+    q.scope === "personal" ||
+    (q.scope === "workspace" ? manager : user.role === "admin")
+  if (q.op === "choose") {
+    check(!safe() && canManage && /^[a-z][a-z0-9-]*$/.test(q.name))
+    check(!core(q.name) || q.scope === "instance")
+    if (q.plugin) {
+      const item = await (
+        await plugins()
+      ).findOne({
+        _id: q.plugin,
+        enabled: true,
+        "m.replaces": q.name,
+        "m.scopes": q.scope,
+      })
+      check(item)
+      if (q.scope !== "instance")
+        check(
+          await db
+            .collection("pluginGrants")
+            .findOne({
+              plugin: q.plugin,
+              hash: item.hash,
+              active: true,
+              ...(q.scope === "personal" ? { personal: owner } : { workspace }),
+            }),
+        )
+    }
+    const field = core(q.name) ? "pending" : "plugin"
+    await choices.updateOne(
+      choiceKey,
+      { $set: { [field]: q.plugin ?? "" } },
+      { upsert: true },
+    )
+    return true
+  }
   const grants = db.collection("pluginGrants"),
     prefs = db.collection("pluginPrefs"),
     connections = db.collection("pluginConnections")
   const col = await plugins()
   if (q.op === "list") {
-    const list = safe() ? [] : await col.find({ enabled: true }).toArray()
-    const g = await grants.find({ workspace, active: true }).toArray(),
+    const list = safe()
+      ? []
+      : await col.find({ enabled: true, "m.apiVersion": 3 }).toArray()
+    const g = await grants
+        .find({ $or: [{ workspace }, { personal: owner }], active: true })
+        .toArray(),
       s = await prefs.find({ workspace, owner }).toArray(),
       jobs = await connections
         .find(
@@ -66,7 +117,19 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
         .toArray()
     const items = list
       .map(({ m, hash }) => {
-        const active = g.some((a) => a.plugin === m.id && a.hash === hash)
+        const enabledScopes = m.scopes.filter(
+          (scope) =>
+            scope === "instance" ||
+            g.some(
+              (a) =>
+                a.plugin === m.id &&
+                a.hash === hash &&
+                (scope === "personal"
+                  ? a.personal === owner
+                  : a.workspace === workspace),
+            ),
+        )
+        const active = enabledScopes.length > 0
         const pref = s.find((a) => a.plugin === m.id)
         const running = (id: string) =>
           active &&
@@ -77,14 +140,19 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
           m,
           hash,
           active,
+          enabledScopes,
           theme: !!pref?.theme,
 
           personal: running(owner),
           shared: running("workspace"),
         }
       })
-      .filter((p) => manager || p.active)
-    return { manager, items }
+      .filter((p) => manager || p.active || p.m.scopes.includes("personal"))
+    return {
+      manager,
+      items,
+      choices: safe() ? [] : await choices.find({ $or: targets }).toArray(),
+    }
   }
   const { plugin, hash, op } = q
   check(plugin && hash && !safe())
@@ -92,21 +160,34 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
   check(p)
   const filter = { workspace, plugin }
   if (op === "grant") {
-    check(manager)
+    check(canManage && q.scope !== "instance" && p.m.scopes.includes(q.scope))
     await grants.updateOne(
-      filter,
+      q.scope === "personal" ? { personal: owner, plugin } : filter,
       { $set: { hash, active: q.active } },
       { upsert: true },
     )
-    if (!q.active) {await connections.deleteMany(filter); await db.collection("pluginApprovals").deleteMany(filter)}
+    if (!q.active && q.scope === "workspace") {
+      await connections.deleteMany(filter)
+      await db.collection("pluginApprovals").deleteMany(filter)
+    }
     return true
   }
-  check(await grants.findOne({ ...filter, hash, active: true }))
+  check(
+    p.m.scopes.includes("instance") ||
+      (await grants.findOne({
+        plugin,
+        hash,
+        active: true,
+        $or: [{ workspace }, { personal: owner }],
+      })),
+  )
+  if (op === "client") return (await load(hash)).client
   const { m } = p
-  if(configOps.some(x=>x===op))return configure(p,q,workspace,owner,manager)
-  if(op==="http"){
+  if (configOps.some((x) => x === op))
+    return configure(p, q, workspace, owner, manager)
+  if (op === "http") {
     check(q.action)
-    return invoke(p,workspace,owner,q.action,q.body)
+    return invoke(p, workspace, owner, q.action, q.body)
   }
   if (op === "preferences") {
     check(m.theme)
@@ -127,21 +208,11 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
       workspace,
       q.shared ? "workspace" : owner,
       q.active,
-
     )
     return true
   }
   if (op === "view") return viewBundle(hash)
   if (op === "notes" || op === "authorize") {
-    check(
-      m.permissions.includes(
-        op === "notes"
-          ? "notes.read"
-          : q.write
-            ? "editor.write"
-            : "editor.read",
-      ),
-    )
     const list = await (
       await notes()
     )
@@ -182,7 +253,6 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
     }))
   }
   if (op === "files" || op === "saveFile") {
-    check(m.permissions.includes("files"))
     const files = db.collection("pluginFiles")
     if (op === "files")
       return files

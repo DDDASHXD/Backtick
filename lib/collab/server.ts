@@ -309,6 +309,8 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
     syncMcpEdit,
     replaceLiveContent,
     destroy: async () => {
+      hocuspocus.closeConnections()
+      await Promise.all([...hocuspocus.documents].map(([room,doc])=>flushNote(room,doc)))
       for (const meta of rooms.values()) {
         if (meta.snapshotTimer) clearTimeout(meta.snapshotTimer)
       }

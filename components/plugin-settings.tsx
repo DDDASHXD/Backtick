@@ -1,5 +1,6 @@
 "use client"
-import {PluginConfiguration} from "./plugin-configuration"
+import { core } from "@/lib/plugins/choices"
+import { PluginConfiguration } from "./plugin-configuration"
 
 import {
   Dialog,
@@ -22,7 +23,6 @@ import { call, encode } from "@/lib/plugins/client"
 import type { Active } from "@/lib/plugins/manifest"
 import { context, usePlugins } from "./plugin-host"
 import {
-
   PluginRow,
   Details,
   settingsPath,
@@ -94,9 +94,21 @@ export function PluginSettings({
   admin?: boolean
   id?: string
 }) {
-  const { manager, items, workspace, name, slug, loaded, reload, failed } =
-    usePlugins()
+  const {
+    manager,
+    items,
+    choices,
+    workspace,
+    name,
+    slug,
+    loaded,
+    reload,
+    failed,
+  } = usePlugins()
   const [busy, setBusy] = useState(false)
+  const [activation, setActivation] = useState<"personal" | "workspace">(
+    "personal",
+  )
   const [confirm, setConfirm] = useState<Active>()
   async function action(p: Active, op: string, args: object) {
     setBusy(true)
@@ -131,7 +143,7 @@ export function PluginSettings({
         {admin && (
           <SettingsGroup
             title="Community plugins"
-            description="Install plugins for this instance, review permissions and check for updates."
+            description="Install plugins for this instance, review risks and check for updates."
           >
             <Link
               className={buttonVariants({ variant: "outline" })}
@@ -142,11 +154,81 @@ export function PluginSettings({
             </Link>
           </SettingsGroup>
         )}
+        {(["personal", "workspace", "instance"] as const).map((scope) => {
+          if (
+            (scope === "workspace" && !manager) ||
+            (scope === "instance" && !admin)
+          )
+            return null
+          const options = items.filter((item) =>
+            item.enabledScopes.includes(scope),
+          )
+          const names = [
+            ...new Set(options.flatMap((p) => p.m.replaces)),
+          ].filter((name) => scope === "instance" || !core(name))
+          if (!names.length) return null
+          return (
+            <SettingsGroup
+              key={scope}
+              title={"Replacements · " + scope}
+              description="Choose one implementation per feature. Changes to authentication and collaboration require a restart."
+            >
+              {names.map((name) => {
+                const choice = choices.find(
+                  (c) => c.name === name && c.scope === scope,
+                )
+                const available = options.filter((p) =>
+                  p.m.replaces.includes(name),
+                )
+                return (
+                  <label
+                    key={name}
+                    className="flex items-center justify-between gap-4 py-2 text-sm"
+                  >
+                    <span>
+                      {name.replaceAll("-", " ")}{" "}
+                      {choice?.pending !== undefined && " · Restart pending"}
+                    </span>
+                    <select
+                      disabled={busy}
+                      className="rounded-md border bg-background p-2"
+                      value={choice?.pending ?? choice?.plugin ?? ""}
+                      onChange={async (e) => {
+                        const plugin = e.target.value
+                        setBusy(true)
+                        try {
+                          await call("choose", {
+                            workspace,
+                            scope,
+                            name,
+                            plugin: plugin || undefined,
+                          })
+                          await reload()
+                        } catch (error) {
+                          fail(error as Error)
+                        } finally {
+                          setBusy(false)
+                        }
+                      }}
+                    >
+                      <option value="">Backtick default</option>
+                      {available.map((p) => (
+                        <option key={p.hash} value={p.m.id}>
+                          {p.m.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )
+              })}
+            </SettingsGroup>
+          )
+        })}
         <SettingsGroup
-          title="Workspace plugins"
+          title="Extensions"
           description={
             manager
-              ? "Changes here apply to everyone in this workspace. Use the gear to edit your preferences."
+              ? "Personal switches affect your account. Workspace switches affect all members."
               : "Choose a plugin to customize your preferences."
           }
         >
@@ -173,13 +255,25 @@ export function PluginSettings({
                   <HugeiconsIcon icon={Setting07Icon} />
                 </Link>
               )}
-              {manager && (
-                <Switch
-                  aria-label={item.m.name}
-                  checked={item.active}
-                  disabled={busy}
-                  onCheckedChange={() => setConfirm(item)}
-                />
+              {(["personal", "workspace"] as const).map((scope) =>
+                item.m.scopes.includes(scope) &&
+                (scope === "personal" || manager) ? (
+                  <label
+                    key={scope}
+                    className="flex items-center gap-2 text-sm"
+                  >
+                    {scope}
+                    <Switch
+                      aria-label={item.m.name + " " + scope}
+                      checked={item.enabledScopes.includes(scope)}
+                      disabled={busy}
+                      onCheckedChange={() => {
+                        setActivation(scope)
+                        setConfirm(item)
+                      }}
+                    />
+                  </label>
+                ) : null,
               )}
             </PluginRow>
           ))}
@@ -194,14 +288,15 @@ export function PluginSettings({
             <DialogContent className="max-h-[90dvh] overflow-auto">
               <DialogHeader>
                 <DialogTitle>
-                  {confirm.active ? "Disable" : "Enable"} {confirm.m.name}?
+                  {confirm.enabledScopes.includes(activation)
+                    ? "Disable"
+                    : "Enable"}{" "}
+                  {confirm.m.name}?
                 </DialogTitle>
                 <DialogDescription>
-                  {confirm.active
-                    ? "Everyone in this workspace will lose access. Connected automations will be removed."
-                    : "Review the access this plugin will have in " +
-                      name +
-                      "."}
+                  {activation === "workspace"
+                    ? "This affects everyone in " + name + "."
+                    : "This affects your account."}
                 </DialogDescription>
               </DialogHeader>
               <Details m={confirm.m} />
@@ -212,10 +307,16 @@ export function PluginSettings({
                 <Button
                   disabled={busy}
                   onClick={() =>
-                    action(confirm, "grant", { active: !confirm.active })
+                    action(confirm, "grant", {
+                      scope: activation,
+                      active: !confirm.enabledScopes.includes(activation),
+                    })
                   }
                 >
-                  {confirm.active ? "Disable" : "Enable"} in workspace
+                  {confirm.enabledScopes.includes(activation)
+                    ? "Disable"
+                    : "Enable"}{" "}
+                  · {activation}
                 </Button>
               </DialogFooter>
             </DialogContent>
@@ -247,9 +348,7 @@ export function PluginSettings({
             }
             checked={p.theme}
             disabled={busy}
-            onCheckedChange={(active) =>
-              action(p, "preferences", { active })
-            }
+            onCheckedChange={(active) => action(p, "preferences", { active })}
           />
         )}
         {m.view && (
@@ -269,9 +368,18 @@ export function PluginSettings({
         )}
       </SettingsGroup>
       <PluginConfiguration p={p} workspace={workspace} scope="personal" />
-      {manager && <PluginConfiguration p={p} workspace={workspace} scope="workspace" />}
+      {manager && (
+        <PluginConfiguration p={p} workspace={workspace} scope="workspace" />
+      )}
       {m.jobs && (
-        <SettingsGroup title="Automations" description={m.jobs.action ? "Approve the "+m.jobs.action+" action before starting." : undefined}>
+        <SettingsGroup
+          title="Automations"
+          description={
+            m.jobs.action
+              ? "Approve the " + m.jobs.action + " action before starting."
+              : undefined
+          }
+        >
           {(["personal", "shared"] as const).map((kind) =>
             kind === "shared" && !manager ? null : (
               <SettingsRow
@@ -286,7 +394,6 @@ export function PluginSettings({
                     void action(p, "connectJob", {
                       shared: kind === "shared",
                       active: !p[kind],
-
                     })
                     e.currentTarget.reset()
                   }}

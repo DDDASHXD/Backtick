@@ -7,10 +7,10 @@ import { admin, adminInput, cleanup, table } from "../lib/plugins/store"
 import { input, workspaceApi } from "../lib/plugins/workspace"
 import { tick, emitPluginEvent } from "../lib/plugins/jobs"
 test(
-  "plugin lifecycle, workspace isolation and runner recovery",
+  "plugin lifecycle, workspace isolation and job retries",
   {
     skip:
-      !process.env.PLUGIN_RUNNER ||
+
       !process.env.MONGODB_URI?.includes("/bt_plugin_test?"),
   },
   async () => {
@@ -30,14 +30,14 @@ test(
           "manifest.json": strToU8(
             JSON.stringify({
               version,
-              apiVersion: 1,
+              apiVersion: 3,
               id,
               name: "Test",
               view: "Test",
               author: "Tests",
               license: "MIT",
               description: "Integration",
-              permissions: ["storage", "files", "automation"],
+
               extensions: ["board"],
               collections: [{ name: "messages", indexes: ["channel"] }],
               jobs: { minutes: 1, events: ["note.created"] },
@@ -51,8 +51,8 @@ test(
       ).toString("base64")
       const args = { source: "zip", zip }
       const { hash } = (await manage("review", args)) as { hash: string }
-      await assert.rejects(manage("install", { ...args, hash: "incorrect" }))
-      await manage("install", { ...args, hash })
+      await assert.rejects(manage("install", {acknowledged:true, ...args, hash: "incorrect" }))
+      await manage("install", {acknowledged:true, ...args, hash })
       await manage("enable", { hash })
       return hash
     }
@@ -87,8 +87,8 @@ test(
             ...args,
           }),
         )
-      await assert.rejects(api(member, "grant", { active: true }))
-      await api(owner, "grant", { active: true })
+      await assert.rejects(api(member, "grant", { scope:"workspace",active: true }))
+      await api(owner, "grant", { scope:"workspace",active: true })
       await assert.rejects(api(outsider, "find"))
       await assert.rejects(api(member, "find", { name: "users" }))
       await assert.rejects(

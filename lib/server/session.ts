@@ -1,4 +1,5 @@
 import { ObjectId } from "mongodb"
+import {service} from "@/lib/plugins/native-server"
 import { cookies } from "next/headers"
 import { cache } from "react"
 
@@ -28,7 +29,9 @@ export const getCurrentUser = async () => {
   const auth = getRequestAuth()
   if (auth) return auth.user
   const jar = await cookies()
-  return resolveUser(jar.get(SESSION_COOKIE)?.value)
+  const authProvider=await service("authentication")
+  const token=jar.get(SESSION_COOKIE)?.value
+  return authProvider?await authProvider({token,resolveUser,cookies:jar}) as UserDoc|null:resolveUser(token)
 }
 
 export const getRenderUser = cache(getCurrentUser)

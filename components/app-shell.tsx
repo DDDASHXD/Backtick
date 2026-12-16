@@ -1,5 +1,6 @@
 "use client"
 
+import {ExtensionSlot,clientHooks} from "./extension-slots"
 import { PluginHost } from "@/components/plugin-host"
 import { PinProvider } from "@/components/workspace-pins"
 import { useExperimentals } from "@/components/experimentals"
@@ -210,7 +211,7 @@ export const AppShell = ({
         toast: (message) => toast(message),
         navigate: (href) => {
           closeNavigation()
-          router.push(href)
+          router.push(String(clientHooks.run("navigate",href)))
         },
         refresh: () => router.refresh(),
       },
@@ -234,7 +235,7 @@ export const AppShell = ({
 
   const sidebar = (
     <React.Suspense fallback={null}>
-      <WorkspaceSidebar
+      <ExtensionSlot name="sidebar"><WorkspaceSidebar
         id={navigationId}
         collapsed={sidebarCollapsed}
         desktop={desktop}
@@ -245,7 +246,7 @@ export const AppShell = ({
         notes={tree?.notes ?? []}
         unreadNotifications={unreadNotifications}
         onNavigate={closeNavigation}
-      />
+      /></ExtensionSlot>
     </React.Suspense>
   )
 
@@ -273,6 +274,7 @@ export const AppShell = ({
             className="pointer-events-none fixed inset-x-0 top-0 z-10 hidden h-(--pwa-top-inset) bg-sidebar max-md:supports-[-webkit-touch-callout:none]:block"
           />
         ) : null}
+        <ExtensionSlot name="mobile-navigation" open={mobileOpen} toggle={()=>setMobileOpen(open=>!open)} close={closeNavigation}>
         <nav
           aria-label="Quick navigation"
           className={cn(
@@ -293,7 +295,7 @@ export const AppShell = ({
             <HugeiconsIcon icon={mobileOpen ? Cancel01Icon : Menu01Icon} aria-hidden="true" />
           </Button>
           <MobileQuickActions workspaceSlug={workspaceSlug} onNavigate={closeNavigation} />
-        </nav>
+        </nav></ExtensionSlot>
         <div
           data-nav-open={mobileOpen}
           className={cn(

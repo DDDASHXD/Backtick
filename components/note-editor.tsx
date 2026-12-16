@@ -71,6 +71,7 @@ import {
   richRemoteCompartment,
   richRemoteExtensions
 } from "@/lib/collab/editor";
+import {bindProvider} from "@/lib/collab/extension"
 import { peersFromAwareness, subscribeAwareness } from "@/lib/collab/presence";
 import {
   connectCollabSession,
@@ -1138,7 +1139,7 @@ export const NoteEditor = ({
       contentRef.current = markdown;
       setContent(markdown);
       splitScroll.current?.invalidate();
-      if (!collabSession.current) schedule();
+      if (!collabSession.current && !collabManagedRef.current) schedule();
       else {
         // Keep lastSaved aligned so a non-live flush after teardown is a no-op.
         lastSaved.current = { ...lastSaved.current, content: markdown };
@@ -1321,8 +1322,14 @@ export const NoteEditor = ({
     });
 
     collabManagedRef.current = false;
+    const controller=new AbortController()
     const attachCollab = async () => {
       if (!(persisted || revisionRef.current > 0)) return;
+      if(!sourceEditor||!richEditor)return
+      if(await bindProvider(noteId,shareContextRef.current,sourceEditor,richEditor,controller.signal)){
+       if(!cancelled){collabManagedRef.current=true;setStatus("Live")}
+       return
+      }
       session = await connectCollabSession(noteId, shareContextRef.current);
       if (cancelled || !session || !sourceEditor || !richEditor) {
         session?.destroy();
@@ -1399,7 +1406,7 @@ export const NoteEditor = ({
       setStatus("Live");
     };
 
-    void attachCollab();
+    void attachCollab().catch(e=>{if(!cancelled)console.error("Collaboration unavailable",e)});
 
     return () => {
       cancelled = true;
@@ -1407,6 +1414,7 @@ export const NoteEditor = ({
       setLineMenu(null);
       setCollabPeers([]);
       setCollabLocal(null);
+      controller.abort();
       unsubscribeAwareness?.();
       collabSession.current?.destroy();
       collabSession.current = null;

@@ -9,6 +9,7 @@ export async function call<T = unknown>(
   })
   const data = await res.json().catch(() => null)
   if (!res.ok) throw Error(data?.error ?? "Access denied")
+  if(["enable","disable","install","remove","rollback","writeSettings"].includes(op))window.dispatchEvent(new Event("extensions-changed"))
   return data
 }
 export function encode(file: File): Promise<string> {

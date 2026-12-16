@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/server/session"
+import {host} from "@/lib/plugins/native-server"
 import { admin, adminInput } from "@/lib/plugins/store"
 import { input, workspaceApi } from "@/lib/plugins/workspace"
 import { ZodError } from "zod"
@@ -25,7 +26,9 @@ export async function POST(req: Request) {
     if (body.workspace)
       return Response.json(await workspaceApi(user, input.parse(body)))
     if (user.role !== "admin") return new Response(null, { status: 403 })
-    return Response.json(await admin(adminInput.parse(body)))
+    const result=await admin(adminInput.parse(body))
+    if(["enable","disable","install","rollback","remove"].includes(body.op))await host.refresh()
+    return Response.json(result)
   } catch (e) {
     const message =
       e instanceof ZodError

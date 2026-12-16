@@ -3,10 +3,11 @@
 
 services:
   app:
+    stop_grace_period: 45s
     build:
       context: .
       dockerfile: Dockerfile
-    networks: [default, jobs]
+
     image: backtick
     expose:
       - "3000"
@@ -23,7 +24,7 @@ services:
       # set this to your FQDN (https://backtick.example.com). COOLIFY_URL is also read.
       APP_URL: ${APP_URL:-}
       PLUGIN_DIR: /data/plugins
-      PLUGIN_RUNNER: http://plugin-runner:8080
+
       PLUGIN_REGISTRY: ${PLUGIN_REGISTRY:-}
       BACKTICK_SAFE_MODE: ${BACKTICK_SAFE_MODE:-false}
       PLUGIN_OFFLINE: ${PLUGIN_OFFLINE:-false}
@@ -54,17 +55,6 @@ services:
       start_period: 20s
     restart: unless-stopped
 
-  plugin-runner:
-    build: ./runner
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    networks: [jobs]
-    mem_limit: 192m
-    cpus: 0.5
-    pids_limit: 32
-    restart: unless-stopped
-
   mongodb:
     image: mongo:7
     environment:
@@ -93,10 +83,6 @@ services:
       retries: 20
       start_period: 10s
     restart: unless-stopped
-
-networks:
-  jobs:
-    internal: true
 
 volumes:
   plugins:

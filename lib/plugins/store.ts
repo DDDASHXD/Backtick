@@ -1,4 +1,4 @@
-import {configFields,configOps,configure,values} from "./config"
+import { configFields, configOps, configure, values } from "./config"
 import { repository, readCatalog, downloadRelease } from "./catalog"
 import { getDb } from "../db"
 import type { Manifest, Plugin } from "./manifest"
@@ -62,7 +62,9 @@ export async function cleanup(workspace?: string, id?: string) {
   for (const name of [
     "pluginGrants",
     "pluginJobs",
-    "pluginPrefs","pluginApprovals","pluginSettings",
+    "pluginPrefs",
+    "pluginApprovals",
+    "pluginSettings",
     "pluginFiles",
     "pluginConnections",
   ])
@@ -99,10 +101,12 @@ export const adminInput = z.object({
   hash: z.string().optional(),
   connected: z.boolean().optional(),
   repository: repository.optional(),
-  active:z.boolean().default(false), data:values.default({}),
+  active: z.boolean().default(false),
+  data: values.default({}),
+  acknowledged: z.boolean().default(false),
   purge: z.boolean().optional(),
 })
-export async function admin(q: z.infer<typeof adminInput>) {
+export async function admin(q: z.infer<typeof adminInput>, immediate = false) {
   const db = await getDb(),
     col = await plugins()
   if (q.op === "admin")
@@ -150,6 +154,7 @@ export async function admin(q: z.infer<typeof adminInput>) {
     const { bytes, m, hash } = pkg
     const old = await col.findOne({ _id: m.id })
     if (q.op === "review") return { m, hash, from: old?.m.version }
+    check(q.acknowledged, "Confirm unrestricted access")
     check(hash === q.hash, "Package changed. Review again.")
     check(
       !old ||
@@ -162,6 +167,13 @@ export async function admin(q: z.infer<typeof adminInput>) {
     await save(bytes)
     await provision(m)
     const history = [...new Set([...(old?.history ?? []), hash])]
+    if (old?.enabled && (old.m.restart || m.restart) && !safe()) {
+      await col.updateOne(
+        { _id: m.id, hash: old.hash },
+        { $set: { pendingHash: hash, history } },
+      )
+      return true
+    }
     await col.replaceOne(
       {
         _id: m.id,
@@ -182,21 +194,45 @@ export async function admin(q: z.infer<typeof adminInput>) {
       },
       { upsert: true },
     )
-    if(old)for(const name of ["pluginConnections","pluginApprovals"])await db.collection(name).deleteMany({plugin:m.id})
+    if (old)
+      for (const name of ["pluginConnections", "pluginApprovals"])
+        await db.collection(name).deleteMany({ plugin: m.id })
     return true
   }
   check(q.id)
   const p = await col.findOne({ _id: q.id })
   check(p && p.hash === q.hash, "Refresh the plugin list")
-  if(configOps.some(op=>op===q.op)){
+  if (configOps.some((op) => op === q.op)) {
     check(p.enabled && !safe())
-    return configure(p,q)
+    return configure(p, q)
   }
   const filter = { _id: p._id, hash: p.hash }
+  if (
+    !immediate &&
+    p.m.restart &&
+    !safe() &&
+    ["enable", "disable", "rollback", "remove"].includes(q.op)
+  ) {
+    if (p.enabled) check(!q.purge, "Disable and restart before erasing data")
+    if (q.op !== "remove" || p.enabled) {
+      await col.updateOne(filter, {
+        $set: { pending: q.op as Plugin["pending"] },
+      })
+      return true
+    }
+  }
   if (q.op === "remove") {
+    await db
+      .collection("extensionChoices")
+      .deleteMany({ $or: [{ plugin: p._id }, { pending: p._id }] })
     check((await col.deleteOne(filter)).deletedCount)
     // Keep documents if requested, but never silently restore permission grants or credentials.
-    for (const name of ["pluginGrants", "pluginConnections", "pluginJobs","pluginApprovals"])
+    for (const name of [
+      "pluginGrants",
+      "pluginConnections",
+      "pluginJobs",
+      "pluginApprovals",
+    ])
       await db.collection(name).deleteMany({ plugin: p._id })
     if (q.purge) await cleanup(undefined, p._id)
     for (const hash of p.history) await remove(hash)
@@ -212,7 +248,10 @@ export async function admin(q: z.infer<typeof adminInput>) {
   }
   if (change.enabled) await load(p.hash)
   if (!change.enabled)
-    for(const name of ["pluginConnections","pluginApprovals"])await db.collection(name).deleteMany({plugin:p._id})
+    await db.collection("extensionChoices").deleteMany({ plugin: p._id })
+  if (!change.enabled)
+    for (const name of ["pluginConnections", "pluginApprovals"])
+      await db.collection(name).deleteMany({ plugin: p._id })
   await col.updateOne(filter, {
     $set: change,
     $push: {
