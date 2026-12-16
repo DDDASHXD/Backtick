@@ -1,3 +1,4 @@
+import {host} from "./native-server"
 import {randomUUID} from "node:crypto"
 import {invoke} from "./config"
 import { ObjectId } from "mongodb"
@@ -76,7 +77,6 @@ async function schedule(c: Connection, event: string, id: string) {
 }
 export async function emitPluginEvent(workspace: string, event: string) {
   if (safe()) return
-  const {host}=await import("./native-server")
   host.hooks.run(event,{workspace,event})
   for await (const c of (await connections()).find({
     workspace,
