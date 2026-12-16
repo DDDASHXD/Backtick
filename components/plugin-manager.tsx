@@ -1,5 +1,5 @@
 "use client"
-import {PluginConfiguration} from "./plugin-configuration"
+import { PluginConfiguration } from "./plugin-configuration"
 import { useEffect, useState } from "react"
 import { SettingsPage, SettingsGroup, SettingsRow } from "./settings-layout"
 import { Button } from "./ui/button"
@@ -65,7 +65,7 @@ export function PluginManager() {
       source: Source
     }>(),
     [busy, pending] = useState(false)
-  const [trusted,trust]=useState("")
+  const [trusted, trust] = useState("")
   const [dialog, open] = useState<
     "install" | "details" | "remove" | "purge" | "disable" | "rollback"
   >()
@@ -173,6 +173,9 @@ export function PluginManager() {
           ))}
         </TabsList>
       </Tabs>
+      <a className="text-sm underline" href="/api/extension-recovery">
+        Open extension recovery
+      </a>
       {state.safe && (
         <p role="status" className="rounded-lg bg-muted p-3 text-sm">
           Safe mode is on. Plugin code is inactive.
@@ -215,7 +218,12 @@ export function PluginManager() {
                 key={p.hash}
                 m={p.m}
                 summary={
-                  p.m.author + " · " + (p.enabled ? "Enabled" : "Disabled") + (p.pending||p.pendingHash?" · Restart to "+(p.pending??"update"):"")
+                  p.m.author +
+                  " · " +
+                  (p.enabled ? "Enabled" : "Disabled") +
+                  (p.pending || p.pendingHash
+                    ? " · Restart to " + (p.pending ?? "update")
+                    : "")
                 }
               >
                 <Switch
@@ -300,7 +308,7 @@ export function PluginManager() {
               ? "Community connected"
               : "Connect to Backtick Community?"
           }
-          description="Browsing and checking for updates shares your server IP and requested releases with GitHub. Notes and account details stay private. Installed plugins work offline."
+          description="Browsing and checking for updates shares your server IP and requested releases with GitHub. Catalog requests exclude notes and account details. Installed extensions control their own network requests."
         >
           <form
             onSubmit={(e) => {
@@ -473,7 +481,16 @@ export function PluginManager() {
                 </DialogDescription>
               </DialogHeader>
               <Details m={review.m} />
-              {!same && <label className="flex items-center gap-2"><input type="checkbox" checked={trusted===review.hash} onChange={e=>trust(e.target.checked?review.hash:"")}/>I understand the risks and trust this version.</label>}
+              {!same && (
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={trusted === review.hash}
+                    onChange={(e) => trust(e.target.checked ? review.hash : "")}
+                  />
+                  I understand the risks and trust this version.
+                </label>
+              )}
               <p className="break-all font-mono text-xs text-muted-foreground">
                 {review.source.repository ?? review.source.source} · SHA-256{" "}
                 {review.hash}
@@ -484,11 +501,12 @@ export function PluginManager() {
                 </Button>
                 {!same && (
                   <Button
-                    disabled={busy||trusted!==review.hash}
+                    disabled={busy || trusted !== review.hash}
                     onClick={() =>
                       run(async () => {
                         trust("")
-                        await call("install", {acknowledged:true,
+                        await call("install", {
+                          acknowledged: true,
                           ...review.source,
                           hash: review.hash,
                         })
@@ -556,7 +574,9 @@ export function PluginManager() {
                 <DialogDescription>{selected.m.id}</DialogDescription>
               </DialogHeader>
               <Details m={selected.m} />
-              {selected.enabled && <PluginConfiguration p={selected} scope="instance" />}
+              {selected.enabled && (
+                <PluginConfiguration p={selected} scope="instance" />
+              )}
               <div className="grid gap-1 break-all text-xs text-muted-foreground">
                 <strong>Source and versions</strong>
                 {selected.catalogRepository ?? selected.source}

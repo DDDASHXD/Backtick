@@ -77,6 +77,12 @@ export function ExtensionHost({
   children: React.ReactNode
 }) {
   const [slots, set] = React.useState<Slot[]>([])
+  const [settingsRevision, bumpSettings] = React.useReducer((n) => n + 1, 0)
+  React.useEffect(() => {
+    window.addEventListener("extension-preferences", bumpSettings)
+    return () =>
+      window.removeEventListener("extension-preferences", bumpSettings)
+  }, [])
   const current = React.useRef(data)
   current.current = data
   const { workspace, items, choices } = data
@@ -142,7 +148,7 @@ export function ExtensionHost({
     return () => {
       for (const life of lives) void life.close()
     }
-  }, [workspace, items, choices])
+  }, [workspace, items, choices, settingsRevision])
   return (
     <Slots.Provider value={{ data, slots }}>
       <ExtensionSlot name="shell">{children}</ExtensionSlot>

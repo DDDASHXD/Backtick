@@ -207,6 +207,7 @@ export async function admin(q: z.infer<typeof adminInput>, immediate = false) {
     return configure(p, q)
   }
   const filter = { _id: p._id, hash: p.hash }
+  if (q.op === "rollback") check(p.previous, "No previous release")
   if (
     !immediate &&
     p.m.restart &&

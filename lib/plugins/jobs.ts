@@ -1,6 +1,6 @@
-import {host} from "./native-server"
-import {randomUUID} from "node:crypto"
-import {invoke} from "./config"
+import { host } from "./native-server"
+import { randomUUID } from "node:crypto"
+import { invoke } from "./config"
 import { ObjectId } from "mongodb"
 import { z } from "zod"
 import { getDb } from "../db"
@@ -77,7 +77,7 @@ async function schedule(c: Connection, event: string, id: string) {
 }
 export async function emitPluginEvent(workspace: string, event: string) {
   if (safe()) return
-  host.hooks.run(event,{workspace,event})
+  host.hooks.run(event, { workspace, event })
   for await (const c of (await connections()).find({
     workspace,
     events: event,
@@ -98,9 +98,18 @@ async function authorize(job: Job) {
   ).findOne({ _id: plugin, enabled: true, hash })
   check(
     p?.m.jobs &&
-      (await db
-        .collection("pluginGrants")
-        .findOne({ workspace, plugin, hash, active: true })),
+      (p.m.scopes.includes("instance") ||
+        (await db
+          .collection("pluginGrants")
+          .findOne({
+            plugin,
+            hash,
+            active: true,
+            $or:
+              owner === "workspace"
+                ? [{ workspace }]
+                : [{ workspace }, { personal: owner }],
+          }))),
   )
   if (owner !== "workspace") {
     const userId = new ObjectId(owner)
@@ -137,10 +146,19 @@ async function run(job: Job) {
   let response = null
   if (jobs.action) {
     await authorize(job)
-    response=await invoke({m,hash:c.hash},c.workspace,c.owner,jobs.action,undefined,job._id)
+    response = await invoke(
+      { m, hash: c.hash },
+      c.workspace,
+      c.owner,
+      jobs.action,
+      undefined,
+      job._id,
+    )
   }
-  const run = Function("return ("+background+"\n)")()
-  const rows = result.parse(await run({id:job._id,event:job.event,response}))
+  const run = Function("return (" + background + "\n)")()
+  const rows = result.parse(
+    await run({ id: job._id, event: job.event, response }),
+  )
   for (const [i, row] of rows.entries()) {
     check(m.collections.some((x) => x.name === row.collection))
     await authorize(job)

@@ -79,14 +79,12 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
       check(item)
       if (q.scope !== "instance")
         check(
-          await db
-            .collection("pluginGrants")
-            .findOne({
-              plugin: q.plugin,
-              hash: item.hash,
-              active: true,
-              ...(q.scope === "personal" ? { personal: owner } : { workspace }),
-            }),
+          await db.collection("pluginGrants").findOne({
+            plugin: q.plugin,
+            hash: item.hash,
+            active: true,
+            ...(q.scope === "personal" ? { personal: owner } : { workspace }),
+          }),
         )
     }
     const field = core(q.name) ? "pending" : "plugin"
@@ -202,6 +200,8 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
   }
   if (op === "connectJob") {
     check(m.jobs && (!q.shared || manager))
+    if (q.shared && !m.scopes.includes("instance"))
+      check(await grants.findOne({ workspace, plugin, hash, active: true }))
     await connect(
       plugin,
       hash,
