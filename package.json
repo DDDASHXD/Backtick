@@ -1,6 +1,6 @@
 {
   "name": "@backticknotes/plugin-sdk",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Author and package Backtick community plugins",
   "type": "module",
   "license": "UNLICENSED",

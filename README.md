@@ -1,30 +1,52 @@
-# Backtick plugin SDK
+# Backtick extensions · API 3
 
-Build small workspace apps and declarative themes. Version 0.1 targets API 1 in the Backtick plugin platform branch.
+Use the [extension architecture branch](https://github.com/DDDASHXD/Backtick/tree/codex/extension-architecture) with [SDK 1](https://www.npmjs.com/package/@backticknotes/plugin-sdk). Earlier hosts and packages are incompatible. Remove old packages before upgrading and back up your database, upload and plugin volumes, credentials and session secret.
 
-In an empty project run `npm init -y`, then `npm install -D @backticknotes/plugin-sdk`. Copy the contents of `node_modules/@backticknotes/plugin-sdk/example/` into the project root and run `npx backtick-plugin`. Review `plugin.zip` in Admin settings → Plugin store. Attach it to a GitHub release named for the version (for example `v1.0.0`).
+**Install at your own risk.** Every extension can execute code in the browser and server process, read secrets, alter other workspaces and destroy data. Activation scopes control behavior. They offer no security isolation. Review code and the actual release archive on every update.
 
-## Contracts
+## Install and activate
 
-- The manifest schema is exported under the manifest subpath. Commands insert literal text and can provide a primary + shift + letter shortcut. Syntax rules match line prefixes. Theme values use six-digit hex colors. See the Nord and Todos repositories for examples.
-- A view contributes main.ts, bundled as a web worker. definePlugin receives an initial open event and each button or form action. Use app.render with an element tree. Forms send a map of string values. No DOM access is required.
-- Use app.db.collection(name) for declared collections. find returns the latest 100 matching rows. insert, update and delete operate on scalar fields. Use lowercase field names with digits or hyphens. The host sets author and workspace. Storage requires the storage grant.
-- app.editor.read and edit require editor.read and editor.write respectively. Submit offsets against the exact base string you read. Refresh on conflicts. app.notes returns authorized workspace note titles and dates with notes.read.
-- app.files.list and save use base64 content with the files permission and a declared extension. app.settings reads the current user's preference string.
-- A jobs contribution requires automation and a background.js file containing a single synchronous function expression matching the Job type. With network permission the host performs a GET to the declared endpoint, parses JSON and passes response to the function. Return records for declared collections. Use the job ID to identify a repeated delivery.
-- Only package trusted sources. The packer runs esbuild locally. Never include secrets in packages.
+1. An instance administrator opens Admin settings → Plugin store. Choose a ZIP, GitHub repository or HTTPS release. To use the [catalog](https://github.com/DDDASHXD/backtick-plugin-registry), connect it in store settings. The catalog pins a manifest and SHA-256 per release. Anyone controlling the catalog can change those pins.
+2. Check the source, version and digest. Acknowledge unrestricted access, install and enable. The server entry runs with the host's privileges when enabled, even before anyone opens a view.
+3. In Settings → Plugins, users activate personal features and owners activate workspace features. Instance features follow the administrator's enable switch. Choose replacements explicitly. Personal choices take precedence over workspace choices, then instance choices. A disabled implementation falls back to the next available choice or the built-in feature.
+4. Restart for authentication, collaboration or packages that declare `restart`. Check pending changes before restarting. Back up Markdown and let writes finish first. Custom providers must persist Markdown before shutdown. Switching resets provider state such as Yjs history.
 
-Run npm ci and npm test to develop. npm pack builds JS and declarations. The project examples live at https://github.com/DDDASHXD under backtick-plugin-*.
+Use `PLUGIN_OFFLINE=true` to disconnect catalog access. This cannot restrict an extension's own network code. Keep `PLUGIN_DIR` durable and shared by the web and collaboration processes.
 
-## Native views
+## Author an extension
 
-The optional manifest field `presentation` supports `title`, `scope` (note or workspace), `icon` (board, chat, calendar, tasks, theme or plugin), and `setting` (a label for the personal preference string, or false to hide it). Editor permissions default to note scope. Other views open as workspace pages. Menu labels use the presentation title or the plugin name, while the manifest view label names the command palette action.
+Run `npm install -D @backticknotes/plugin-sdk@1 typescript @types/react @types/react-dom` and `npm install react react-dom`. Copy the SDK example into an empty project or start with the [template](https://github.com/DDDASHXD/backtick-plugin-template). Run `npx backtick-plugin` to produce `plugin.zip`. ZIP and expanded contents each have a 2 MiB limit. Upload the ZIP to a GitHub release tagged `v<version>`. Never republish different bytes at the same version.
 
-The host renders ordinary elements with its own shadcn controls. Give the root section a layout only when implementing one of the following conventions. Other plugins can omit layout and compose their own tree.
+A manifest uses `apiVersion: 3`, a namespaced ID, name, three-part version, description, author and license. Set `scopes` to an array of personal, workspace or instance. Use the SDK manifest export for the full schema. The packer bundles TypeScript and TSX entry points. Never include secrets in client bundles.
 
-- `board` uses a main row of articles, each with a heading and card sections. A card has a strong title and move buttons in destination order excluding its own column. Actions begin with `move/`. An optional column form receives the new card as `values.title`. See the Kanban example.
-- `tasks` uses action buttons beginning with `toggle/` and a visible prefix of ✓, ○ or ! followed by a space and the task text.
-- `chat` uses a main row of channel buttons, a heading with the active channel and newest-first message articles with a small author line and paragraph. The host sends create and send actions with name and text fields respectively.
-- `calendar` uses a localized month and year heading and articles starting with a strong ISO date followed by entry paragraphs. Handle previous, next and refresh actions.
+### Replace a component
 
-UI payloads are limited to 12,000 nodes, 30 levels below the root and two million characters. The host ignores arbitrary HTML attributes, styles and script handlers.
+Declare `"client": true` and `"replaces": ["mobile-navigation"]`. In `src/client.tsx` export a default function.
+
+```tsx
+import type { Client } from "@backticknotes/plugin-sdk"
+
+export default function activate(api: Client) {
+  api.register("mobile-navigation", ({ toggle }) =>
+    <button onClick={toggle}>Open navigation</button>, true)
+  api.command("Go home", () => location.assign("/"))
+}
+```
+
+Use the third argument to replace. Omit it to append. The host supplies React, current workspace, slug, notes, noteId and original children. Built-in slots include shell, sidebar, editor and mobile-navigation. Use `api.context()` for fresh context, `api.getEditorBridge(id)` for the live editor and `api.intercept("navigate", handler)` to transform navigation from shell actions. Register cleanup through `api.onUnload`, return a disposer or use `api.signal`. See [Floating Navigation](https://github.com/DDDASHXD/backtick-plugin-floating-navigation).
+
+### Add a view or server endpoint
+
+Set `view` to a label and `presentation.scope` to workspace or note. Use `mount` from the SDK in `src/main.tsx`. Views render in a shadow root in the host document. The SDK supplies `app.notes()`, editor reads and edits, collections, settings, files and declared HTTP actions. Custom settings use `src/settings.tsx`. A scheduled job uses a function expression in `background.js` and runs in Node.
+
+Set `server` to true and export a default function in `src/server.ts`. Use `api.db` for MongoDB, `api.route(handler)` for authenticated requests at `/api/extensions/<id>`, and `api.intercept` for workspace events such as note.updated. The handler receives a Request and the signed-in user. Validate membership before accessing workspace data. Call it with `app.server(payload)` or `api.server(payload)`. See [Command Center](https://github.com/DDDASHXD/backtick-plugin-command-center).
+
+### Replace a shared service
+
+Declare instance scope, server and restart, and name the service in replaces. Use `api.provide("authentication", ({token, cookies, resolveUser}) => resolveUser(token))` to customize request identity. Recovery uses built-in session validation. For collaboration, enable the client too. Register a server factory with `api.provide("collaboration", ({notes, createCollabServer}) => createCollabServer())`. Implement listen and destroy, including flushing writes on destroy. Use `api.role` to distinguish web and collaboration processes. Export a named `collaboration` binding from the client entry. It receives source and rich CodeMirror views, noteId, auth, signal and onUnload. Respect auth.canWrite, persist Markdown, stop old sessions on disconnect and release listeners on unload.
+
+## Recovery
+
+Open `/api/extension-recovery` with a built-in administrator session to disable or roll back an extension independently of the shell. Restart after recovery. If startup fails repeatedly, the host disables extensions. Set `BACKTICK_SAFE_MODE=true` and recreate the containers to bypass extension loading manually. Remove the failing package or roll it back before clearing safe mode. Rollback restores code only. Restore backups for data loss. Native code can defeat recovery, crash the process or block cleanup.
+
+Run `npm run test:workspace`, `npm run typecheck` and `npm run build`. Use isolated disposable MongoDB databases for integration tests. The native integration suite drops its test database.

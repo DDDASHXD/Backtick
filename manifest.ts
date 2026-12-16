@@ -2,15 +2,6 @@ import { z } from "zod"
 export const key = z.string().regex(/^[a-z][a-z0-9-]{0,40}$/)
 const label = z.string().trim().min(1).max(80)
 const color = z.string().regex(/^#[0-9a-f]{6}$/i)
-const permission = z.enum([
-  "editor.read",
-  "editor.write",
-  "notes.read",
-  "storage",
-  "automation",
-  "network",
-  "files",
-])
 const collection = z.strictObject({
   name: key,
   indexes: z.array(key).max(5).default([]),
@@ -18,32 +9,53 @@ const collection = z.strictObject({
 export const settingScope = z.enum(["personal", "workspace", "instance"])
 export type SettingScope = z.infer<typeof settingScope>
 const field = z.strictObject({
-  name: key, label,
+  name: key,
+  label,
   type: z.enum(["text", "number", "boolean"]),
   maxLength: z.number().int().min(1).max(4096).optional(),
 })
-const settings = z.strictObject({
-  scope: settingScope,
-  custom: z.boolean().default(false),
-  fields: z.array(field).min(1).max(32),
-}).refine(s => new Set(s.fields.map(f=>f.name)).size === s.fields.length, "Duplicate setting")
+const settings = z
+  .strictObject({
+    scope: settingScope,
+    custom: z.boolean().default(false),
+    fields: z.array(field).min(1).max(32),
+  })
+  .refine(
+    (s) => new Set(s.fields.map((f) => f.name)).size === s.fields.length,
+    "Duplicate setting",
+  )
 const action = z.strictObject({
-  id: key, label, scope: settingScope,
-  method: z.enum(["GET","POST","PUT","PATCH","DELETE"]),
-  url: z.string().max(512).refine(raw => {
-    // The operator may explicitly allow an exact HTTP endpoint for local fixtures.
-    try {
-      const resolved = raw.replace("{resource}", "example")
-      const u = new URL(resolved)
-      return /^https?:$/.test(u.protocol) && !u.username && !u.password && !u.hash &&
-       u.href === resolved && !/[{}]/.test(resolved) &&
-       (!raw.includes("{resource}") || raw.startsWith(u.origin + "/") && raw.split("?")[0].split("/").includes("{resource}"))
-    } catch { return false }
-  }, "Invalid action URL"),
+  id: key,
+  label,
+  scope: settingScope,
+  method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
+  url: z
+    .string()
+    .max(512)
+    .refine((raw) => {
+      // The operator may explicitly allow an exact HTTP endpoint for local fixtures.
+      try {
+        const resolved = raw.replace("{resource}", "example")
+        const u = new URL(resolved)
+        return (
+          /^https?:$/.test(u.protocol) &&
+          !u.username &&
+          !u.password &&
+          !u.hash &&
+          u.href === resolved &&
+          !/[{}]/.test(resolved) &&
+          (!raw.includes("{resource}") ||
+            (raw.startsWith(u.origin + "/") &&
+              raw.split("?")[0].split("/").includes("{resource}")))
+        )
+      } catch {
+        return false
+      }
+    }, "Invalid action URL"),
 })
 export const manifest = z
   .strictObject({
-    apiVersion: z.literal(2),
+    apiVersion: z.literal(3),
     id: z.string().regex(/^[a-z][a-z0-9-]{0,25}\.[a-z][a-z0-9-]{0,32}$/),
     name: label,
     version: z.string().regex(/^\d{1,5}\.\d{1,5}\.\d{1,5}$/),
@@ -54,7 +66,11 @@ export const manifest = z
       .url()
       .regex(/^https:\/\//)
       .optional(),
-    permissions: z.array(permission).default([]),
+    scopes: z.array(settingScope).min(1).max(3).default(["workspace"]),
+    client: z.boolean().default(false),
+    server: z.boolean().default(false),
+    restart: z.boolean().default(false),
+    replaces: z.array(key).default([]),
     settings: z.array(settings).max(3).default([]),
     actions: z.array(action).max(24).default([]),
     collections: z.array(collection).max(12).default([]),
@@ -97,7 +113,6 @@ export const manifest = z
         icon: z
           .enum(["board", "chat", "calendar", "tasks", "theme", "plugin"])
           .optional(),
-
       })
       .optional(),
     extensions: z.array(key).max(10).default([]),
@@ -123,19 +138,37 @@ export const manifest = z
       .optional(),
   })
   .superRefine((m, c) => {
-    const check = (needed: boolean, p: z.infer<typeof permission>) => {
-      if (needed && !m.permissions.includes(p))
-        c.addIssue({ code: "custom", message: "Missing permission " + p })
-    }
-    check(!!m.commands.length, "editor.write")
-    check(!!m.collections.length, "storage")
-    check(!!m.jobs, "automation")
-    check(!!m.actions.length, "network")
-    if(new Set(m.settings.map(x=>x.scope)).size!==m.settings.length || new Set(m.actions.map(x=>x.id)).size!==m.actions.length)
-      c.addIssue({code:"custom",message:"Duplicate setting scope or action"})
-    if(m.jobs?.action && !m.actions.some(a=>a.id===m.jobs?.action && a.method==="GET"))
-      c.addIssue({code:"custom",message:"Jobs require a declared GET action"})
-    check(!!m.extensions.length, "files")
+    if (new Set(m.scopes).size !== m.scopes.length)
+      c.addIssue({ code: "custom", message: "Duplicate activation scope" })
+    if (
+      m.replaces.some((x) => ["authentication", "collaboration"].includes(x)) &&
+      (!m.server ||
+        !m.restart ||
+        !m.scopes.includes("instance") ||
+        (m.replaces.includes("collaboration") && !m.client))
+    )
+      c.addIssue({
+        code: "custom",
+        message:
+          "Core providers require instance scope, restart and matching entries",
+      })
+    if (
+      new Set(m.settings.map((x) => x.scope)).size !== m.settings.length ||
+      new Set(m.actions.map((x) => x.id)).size !== m.actions.length
+    )
+      c.addIssue({
+        code: "custom",
+        message: "Duplicate setting scope or action",
+      })
+    if (
+      m.jobs?.action &&
+      !m.actions.some((a) => a.id === m.jobs?.action && a.method === "GET")
+    )
+      c.addIssue({
+        code: "custom",
+        message: "Jobs require a declared GET action",
+      })
+
     if (m.extensions.length && !m.view)
       c.addIssue({ code: "custom", message: "Files need a view" })
   })
@@ -146,6 +179,8 @@ export type Plugin = {
   source: string
   catalogRepository?: string
   enabled: boolean
+  pending?: "enable" | "disable" | "remove" | "rollback"
+  pendingHash?: string
   previous?: string
   history: string[]
   logs: string[]
@@ -153,6 +188,7 @@ export type Plugin = {
 export type Active = {
   m: Manifest
   hash: string
+  enabledScopes: SettingScope[]
   active: boolean
   personal: boolean
   shared: boolean

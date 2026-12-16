@@ -8,12 +8,18 @@ test("starter manifest", () =>
     manifest.parse(JSON.parse(readFileSync("example/manifest.json"))).id,
     "local.hello",
   ))
-test("uses a private port for scoped requests",async()=>{
- const {port1,port2}=new MessageChannel()
- globalThis.__backtick={scope:"workspace",port:port1}
- port2.onmessage=({data})=>port2.postMessage({seq:data.seq,value:data.args})
- try{
-  assert.deepEqual(await app.settings.read(),{scope:"workspace"})
-  assert.deepEqual(await app.http.request("issues"),{action:"issues",body:undefined})
- }finally{port1.close();port2.close()}
+test("uses native view context", async () => {
+  globalThis.__backtick = {
+    scope: "workspace",
+    request: async (_, args) => args,
+  }
+  try {
+    assert.deepEqual(await app.settings.read(), { scope: "workspace" })
+    assert.deepEqual(await app.http.request("issues"), {
+      action: "issues",
+      body: undefined,
+    })
+  } finally {
+    delete globalThis.__backtick
+  }
 })

@@ -13,32 +13,62 @@ export type Job = (input: {
   response: unknown
 }) => { collection: string; data: Fields }[]
 import type { SettingScope } from "./manifest.js"
-type Bridge = {scope?:SettingScope; port: MessagePort}
-const pending = new Map<number, (reply: {value: unknown; error?: string})=>void>()
-let seq=0
-let connected=false
-function bridge() {
- const api=(globalThis as typeof globalThis & {__backtick?:Bridge}).__backtick
- if(!api) throw Error("Open this plugin in Backtick")
- if(!connected) {
-   api.port.addEventListener("message", ({data})=>pending.get(data.seq)?.(data))
-   api.port.start()
-   connected=true
- }
- return api
+import type { ComponentType } from "react"
+export type Lifecycle = {
+  id: string
+  signal: AbortSignal
+  onUnload: (callback: () => void | Promise<void>) => void
 }
-function request<T>(op:string,args:unknown={}):Promise<T>{
- const n=++seq
- return new Promise((resolve,reject)=>{
-  const {port}=bridge()
-  const timer=setTimeout(()=>{pending.delete(n);reject(Error("Request timed out"))},15000)
-  pending.set(n,({value,error})=>{
-    clearTimeout(timer);pending.delete(n)
-    if(error)reject(Error(error))
-    else resolve(value as T)
-  })
-  port.postMessage({seq:n,op,args})
- })
+type Bridge = {
+  root: HTMLElement
+  workspace: string
+  noteId: string | null
+  scope?: SettingScope
+  onUnload: Lifecycle["onUnload"]
+  request: <T>(op: string, args: unknown) => Promise<T>
+}
+declare const __backtick: Bridge
+const bridge = () => __backtick
+function request<T>(op: string, args: unknown = {}): Promise<T> {
+  return bridge().request<T>(op, args)
+}
+export type Context = {
+  workspace: string
+  slug: string
+  noteId: string | null
+  notes: unknown[]
+}
+type Events = {
+  intercept: (name: string, handler: (value: unknown) => unknown) => void
+  emit: (name: string, value: unknown) => unknown
+}
+export type Client = Lifecycle &
+  Events & {
+    React: typeof import("react")
+    register: (
+      name: string,
+      component: ComponentType<any>,
+      replace?: boolean,
+    ) => void
+    command: (name: string, run: () => void) => void
+    context: () => Context
+    request: typeof request
+    server: <T>(payload: unknown) => Promise<T>
+    getEditorBridge: (id: string) => unknown
+  }
+export type Server = Lifecycle &
+  Events & {
+    role: "web" | "collaboration"
+    db: any
+    process: any
+    route: (
+      handler: (request: Request, user: any) => Promise<Response> | Response,
+    ) => void
+    provide: (name: string, service: (...args: any[]) => any) => void
+  }
+export function mount(render: (root: HTMLElement) => { unmount: () => void }) {
+  const instance = render(bridge().root)
+  bridge().onUnload(() => queueMicrotask(() => instance.unmount()))
 }
 function collection<T extends Fields = Fields>(name: string) {
   return {
@@ -50,15 +80,26 @@ function collection<T extends Fields = Fields>(name: string) {
   }
 }
 export const app = {
-
   db: { collection },
+  get workspace() {
+    return bridge().workspace
+  },
+  get noteId() {
+    return bridge().noteId
+  },
+  server: <T>(payload: unknown = {}) => request<T>("server", payload),
   settings: {
-    get scope(){return bridge().scope},
-    read: <T extends Fields=Fields>(scope:SettingScope=bridge().scope??"personal")=>request<Partial<T>>("readSettings",{scope}),
-    save: (data:Fields)=>request<boolean>("writeSettings",{data}),
+    get scope() {
+      return bridge().scope
+    },
+    read: <T extends Fields = Fields>(
+      scope: SettingScope = bridge().scope ?? "personal",
+    ) => request<Partial<T>>("readSettings", { scope }),
+    save: (data: Fields) => request<boolean>("writeSettings", { data }),
   },
   http: {
-    request: <T=unknown>(action:string,body?:unknown)=>request<T>("http",{action,body}),
+    request: <T = unknown>(action: string, body?: unknown) =>
+      request<T>("http", { action, body }),
   },
   notes: () =>
     request<{ id: string; title: string; updated: string }[]>("notes"),

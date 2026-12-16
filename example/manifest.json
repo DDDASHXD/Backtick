@@ -1,10 +1,13 @@
 {
   "id": "local.hello",
-  "apiVersion": 2,
+  "apiVersion": 3,
   "name": "Hello",
   "author": "Example",
   "description": "Example view",
   "license": "UNLICENSED",
-  "version": "1.0.0",
-  "view": "Open hello"
+  "version": "3.0.0",
+  "view": "Open hello",
+  "scopes": [
+    "personal"
+  ]
 }

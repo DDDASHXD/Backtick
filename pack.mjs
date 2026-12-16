@@ -5,23 +5,38 @@ import { zipSync, strToU8 } from "fflate"
 import { manifest } from "./dist/manifest.js"
 const m = manifest.parse(JSON.parse(readFileSync("manifest.json", "utf8")))
 const files = { "manifest.json": strToU8(JSON.stringify(m)) }
-for(const entry of ["main","settings"]){
-  if(entry==="main"?!m.view:!m.settings.some(s=>s.custom))continue
+for (const entry of ["main", "settings", "client", "server"]) {
+  if (
+    entry === "main"
+      ? !m.view
+      : entry === "settings"
+        ? !m.settings.some((s) => s.custom)
+        : !m[entry]
+  )
+    continue
   const { outputFiles } = await build({
-    entryPoints: [`src/${entry}.tsx`],
-    outdir:"dist",
-    jsx:"automatic",
-    define:{"process.env.NODE_ENV":'"production"'},
-    loader:{".svg":"dataurl",".png":"dataurl",".woff2":"dataurl"},
+    entryPoints: [
+      existsSync(`src/${entry}.ts`) ? `src/${entry}.ts` : `src/${entry}.tsx`,
+    ],
+    external: entry === "client" ? ["react", "react/jsx-runtime"] : [],
+    format: entry === "server" || entry === "client" ? "cjs" : "iife",
+    outdir: "dist",
+    jsx: "automatic",
+    define: { "process.env.NODE_ENV": '"production"' },
+    loader: { ".svg": "dataurl", ".png": "dataurl", ".woff2": "dataurl" },
     write: false,
     bundle: true,
-    platform: "browser",
+    platform: entry === "server" ? "node" : "browser",
     target: "es2022",
     minify: true,
   })
-  for(const file of outputFiles){
-    const extension=file.path.endsWith(".css")?"css":"js"
-    files[entry+"."+extension]=file.contents
+  for (const file of outputFiles) {
+    const extension = file.path.endsWith(".css") ? "css" : "js"
+    if (extension === "css" && (entry === "client" || entry === "server"))
+      throw Error(
+        "Import CSS in a view or use inline styles in client components",
+      )
+    files[entry + "." + extension] = file.contents
   }
 }
 if (m.jobs) files["background.js"] = readFileSync("background.js")
