@@ -23,36 +23,20 @@ Install [Docker](https://docs.docker.com/get-docker/) with Docker Compose.
 ```bash
 git clone https://github.com/DDDASHXD/Backtick.git
 cd Backtick
-cp .env.example .env
+docker compose up -d
 ```
 
-Set `SESSION_SECRET` in `.env` to a long random string:
+This pulls `ghcr.io/dddashxd/backtick` and starts MongoDB beside it. The first start stores a database password and a session secret in the `secrets` volume. Open [http://localhost:3000](http://localhost:3000). The first visit creates the admin account. Further accounts are created by an admin or by invite. An admin can allow public registration under **Admin → Settings**.
 
-```bash
-openssl rand -base64 32
-```
-
-Set `APP_URL` to the origin you open in the browser. On the machine running Docker that is `http://localhost:3000`. On a server, use the public `https://` origin.
-
-Change `MONGO_INITDB_ROOT_PASSWORD` before the first start. Use letters and numbers. The database volume keeps the user and password from that first start, so later changes to `.env` do not update MongoDB. If you also run the app from source, put the same user, password, and database name in `MONGODB_URI`.
-
-```bash
-docker compose up -d --build
-```
-
-Open the URL. The first visit creates the admin account. Further accounts are created by an admin or by invite. An admin can allow public registration under **Admin → Settings**.
-
-The app listens on port 3000 inside the container. `BACKTICK_PORT` changes the published host port.
+Set `APP_URL` in `.env` when people open Backtick on a public domain, for example `https://notes.example.com`. Set `SESSION_SECRET` only when you want to choose that secret yourself. `BACKTICK_PORT` changes the published host port. The image tag is `BACKTICK_VERSION`, default `0.0.1`.
 
 ## Configuration
 
 | Variable | Purpose |
 | --- | --- |
-| `APP_URL` | Public origin, such as `https://notes.example.com`. Invite links, OAuth, and MCP use it. |
-| `SESSION_SECRET` | Signs session cookies. Keep this secret with your backups. |
-| `MONGO_INITDB_ROOT_USERNAME` | Database user created on first start. Default `whackmd`. |
-| `MONGO_INITDB_ROOT_PASSWORD` | Database password created on first start. Default `whackmd`. |
-| `MONGO_INITDB_DATABASE` | Database name. Default `whackmd`. |
+| `APP_URL` | Public origin, such as `https://notes.example.com`. Defaults to `http://localhost:3000`. |
+| `SESSION_SECRET` | Signs session cookies. Generated on first start when unset. |
+| `BACKTICK_VERSION` | Image tag to pull. Default `0.0.1`. |
 | `BACKTICK_PORT` | Host port. Default `3000`. |
 | `TZ` | Container timezone. Default `UTC`. |
 
@@ -78,29 +62,29 @@ Instance administrators can install plugins from **Admin → Plugin store**. Pac
 
 ## Backups
 
-Back up three things together:
+Back up these volumes together:
 
-- the `mongodb_data` volume
-- the `uploads` volume
-- `SESSION_SECRET` (and `S3_SETTINGS_KEY` or `GITHUB_SETTINGS_KEY` if you set them)
+- `mongodb_data`
+- `uploads`
+- `plugins`
+- `secrets` (database password and session secret)
 
-`SESSION_SECRET` decrypts credentials saved in the admin UI. Restoring the database without the same secret leaves those saved credentials unreadable. Sessions also stop working until people sign in again.
+The session secret decrypts credentials saved in the admin UI. Restoring the database without the same `secrets` volume leaves those saved credentials unreadable.
 
 ```bash
 docker compose exec mongodb mongodump \
-  --username whackmd \
-  --password whackmd \
+  --username backtick \
+  --password "$(docker compose exec -T mongodb tr -d '\n\r' < /run/secrets/mongo_password)" \
   --authenticationDatabase admin \
   --archive > backtick.archive
 ```
-
-Use the username and password from your `.env`. Plugin packages are files in the `plugins` volume; include that volume when you restore an instance that has plugins installed.
 
 ## Update
 
 ```bash
 git pull
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 ```
 
 Take a backup first.

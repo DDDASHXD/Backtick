@@ -11,9 +11,24 @@ ensure_dir() {
 ensure_dir "${UPLOAD_DIR:-/data/uploads}"
 ensure_dir /data/plugins
 
+read_secret() {
+  if [ -s "$1" ]; then
+    tr -d '\n\r' < "$1"
+  fi
+}
+
 if [ -z "${SESSION_SECRET:-}" ]; then
-  echo "SESSION_SECRET is required. Set it to a long random string." >&2
+  SESSION_SECRET=$(read_secret /data/secrets/session_secret || true)
+  export SESSION_SECRET
+fi
+if [ -z "${SESSION_SECRET:-}" ]; then
+  echo "SESSION_SECRET is required. Set it, or mount the generated secrets volume at /data/secrets." >&2
   exit 1
+fi
+
+if [ -z "${MONGO_INITDB_ROOT_PASSWORD:-}" ]; then
+  MONGO_INITDB_ROOT_PASSWORD=$(read_secret /data/secrets/mongo_password || true)
+  export MONGO_INITDB_ROOT_PASSWORD
 fi
 
 if [ -n "${MONGO_HOST:-}" ]; then

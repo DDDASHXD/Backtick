@@ -45,6 +45,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY docker-entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
+LABEL org.opencontainers.image.source="https://github.com/DDDASHXD/Backtick" \
+  org.opencontainers.image.title="Backtick" \
+  org.opencontainers.image.description="Self-hosted Markdown workspace"
+
 EXPOSE 3000
 
 ENTRYPOINT ["/entrypoint.sh"]

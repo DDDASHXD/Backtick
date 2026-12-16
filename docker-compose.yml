@@ -1,12 +1,30 @@
-# Backtick and MongoDB. The app listens on port 3000.
+# Pulls the published app image and starts MongoDB beside it.
+# The first start writes a database password and session secret into the secrets volume.
 
 services:
+  secrets:
+    image: alpine:3.21
+    command:
+      - /bin/sh
+      - -c
+      - |
+        set -eu
+        mkdir -p /secrets
+        write_secret() {
+          if [ ! -s "$$1" ]; then
+            dd if=/dev/urandom bs=16 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n' > "$$1"
+            chmod 644 "$$1"
+          fi
+        }
+        write_secret /secrets/mongo_password
+        write_secret /secrets/session_secret
+    volumes:
+      - secrets:/secrets
+    restart: "no"
+
   app:
     stop_grace_period: 45s
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: backtick
+    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.1}
     ports:
       - "${BACKTICK_PORT:-3000}:3000"
     env_file:
@@ -18,11 +36,9 @@ services:
       PORT: "3000"
       TZ: ${TZ:-UTC}
       MONGO_HOST: mongodb
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-whackmd}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-whackmd}
-      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-whackmd}
-      SESSION_SECRET: ${SESSION_SECRET:-${SERVICE_REALBASE64_64_SESSION}}
-      # Browser origin. Platforms that provide SERVICE_URL_APP_3000 use it when APP_URL is empty.
+      MONGO_INITDB_ROOT_USERNAME: backtick
+      MONGO_INITDB_DATABASE: backtick
+      SESSION_SECRET: ${SESSION_SECRET:-${SERVICE_PASSWORD_64_SESSION:-}}
       APP_URL: ${APP_URL:-${SERVICE_URL_APP_3000:-http://localhost:3000}}
       PLUGIN_DIR: /data/plugins
       PLUGIN_REGISTRY: ${PLUGIN_REGISTRY:-}
@@ -59,7 +75,10 @@ services:
     volumes:
       - plugins:/data/plugins
       - uploads:/data/uploads
+      - secrets:/data/secrets:ro
     depends_on:
+      secrets:
+        condition: service_completed_successfully
       mongodb:
         condition: service_healthy
     healthcheck:
@@ -77,27 +96,22 @@ services:
     restart: unless-stopped
 
   mongodb:
-    image: mongo:7
+    image: mongo:7.0
     environment:
-      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-whackmd}
-      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-whackmd}
-      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-whackmd}
+      MONGO_INITDB_ROOT_USERNAME: backtick
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/mongo_password
+      MONGO_INITDB_DATABASE: backtick
     volumes:
       - mongodb_data:/data/db
+      - secrets:/run/secrets:ro
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
     healthcheck:
       test:
         [
-          "CMD",
-          "mongosh",
-          "--quiet",
-          "--username",
-          "${MONGO_INITDB_ROOT_USERNAME:-whackmd}",
-          "--password",
-          "${MONGO_INITDB_ROOT_PASSWORD:-whackmd}",
-          "--authenticationDatabase",
-          "admin",
-          "--eval",
-          "db.runCommand({ ping: 1 }).ok",
+          "CMD-SHELL",
+          "mongosh --quiet --username backtick --password \"$$(tr -d '\\n\\r' < /run/secrets/mongo_password)\" --authenticationDatabase admin --eval 'db.runCommand({ ping: 1 }).ok'",
         ]
       interval: 5s
       timeout: 5s
@@ -109,3 +123,4 @@ volumes:
   plugins:
   mongodb_data:
   uploads:
+  secrets:
