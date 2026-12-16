@@ -1,5 +1,4 @@
-# Production stack for Coolify. Coolify's proxy reaches the app on the
-# Docker network — do not bind host ports (that conflicts with other services).
+# Backtick and MongoDB. The app listens on port 3000.
 
 services:
   app:
@@ -7,10 +6,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-
     image: backtick
-    expose:
-      - "3000"
+    ports:
+      - "${BACKTICK_PORT:-3000}:3000"
     env_file:
       - path: .env
         required: false
@@ -18,23 +16,46 @@ services:
       NODE_ENV: production
       HOSTNAME: "0.0.0.0"
       PORT: "3000"
-      MONGODB_URI: mongodb://whackmd:${MONGO_INITDB_ROOT_PASSWORD:-whackmd}@mongodb:27017/whackmd?authSource=admin
-      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET is required}
-      # Public HTTPS origin ChatGPT/OAuth/MCP and invite links use. On Coolify,
-      # set this to your FQDN (https://backtick.example.com). COOLIFY_URL is also read.
-      APP_URL: ${APP_URL:-}
+      TZ: ${TZ:-UTC}
+      MONGO_HOST: mongodb
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-whackmd}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-whackmd}
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-whackmd}
+      SESSION_SECRET: ${SESSION_SECRET:-${SERVICE_REALBASE64_64_SESSION}}
+      # Browser origin. Platforms that provide SERVICE_URL_APP_3000 use it when APP_URL is empty.
+      APP_URL: ${APP_URL:-${SERVICE_URL_APP_3000:-http://localhost:3000}}
       PLUGIN_DIR: /data/plugins
-
       PLUGIN_REGISTRY: ${PLUGIN_REGISTRY:-}
-      BACKTICK_SAFE_MODE: ${BACKTICK_SAFE_MODE:-false}
       PLUGIN_OFFLINE: ${PLUGIN_OFFLINE:-false}
+      PLUGIN_ALLOWED_ENDPOINT: ${PLUGIN_ALLOWED_ENDPOINT:-}
+      BACKTICK_SAFE_MODE: ${BACKTICK_SAFE_MODE:-false}
       UPLOAD_DIR: /data/uploads
-      # Live collaboration (same-origin /_collab via gateway; no extra public ports).
       COLLAB_PATH: ${COLLAB_PATH:-/_collab}
       COLLAB_PORT: "1234"
       COLLAB_HOSTNAME: "127.0.0.1"
       COLLAB_INTERNAL_URL: http://127.0.0.1:1234
       NEXT_INTERNAL_URL: http://127.0.0.1:3001
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      OAUTH_ACCESS_TOKEN_TTL: ${OAUTH_ACCESS_TOKEN_TTL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_SETTINGS_KEY: ${GITHUB_SETTINGS_KEY:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_SESSION_TOKEN: ${S3_SESSION_TOKEN:-}
+      S3_ENABLED: ${S3_ENABLED:-}
+      S3_SETTINGS_KEY: ${S3_SETTINGS_KEY:-}
+      S3_TRUSTED_ENDPOINT: ${S3_TRUSTED_ENDPOINT:-}
     volumes:
       - plugins:/data/plugins
       - uploads:/data/uploads
@@ -47,12 +68,12 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
+          "fetch('http://127.0.0.1:3000/api/health').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))",
         ]
       interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 20s
+      start_period: 40s
     restart: unless-stopped
 
   mongodb:
@@ -60,7 +81,7 @@ services:
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-whackmd}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-whackmd}
-      MONGO_INITDB_DATABASE: whackmd
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-whackmd}
     volumes:
       - mongodb_data:/data/db
     healthcheck:

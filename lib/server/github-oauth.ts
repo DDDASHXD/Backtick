@@ -17,6 +17,7 @@ import {
   resolveGithubOAuth,
 } from "@/lib/server/github-config"
 import { resolvePublicOriginFromHeaders } from "@/lib/public-origin"
+import { secureCookie } from "@/lib/server/secure-cookie"
 
 const STATE_COOKIE = "backtick_github_oauth"
 const SCOPES = ["repo", "read:user"]
@@ -64,7 +65,7 @@ export const startGithubOAuth = async (user: UserDoc, returnTo: string) => {
   jar.set(STATE_COOKIE, state, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: await secureCookie(),
     path: "/",
     maxAge: 60 * 10,
   })

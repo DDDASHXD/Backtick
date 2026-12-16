@@ -4,6 +4,7 @@ import { cookies } from "next/headers"
 import { cache } from "react"
 
 import { decodeSession, encodeSession, SESSION_COOKIE } from "@/lib/cookie"
+import { secureCookie } from "@/lib/server/secure-cookie"
 import { sessions, users, type UserDoc } from "@/lib/db"
 import { getRequestAuth } from "@/lib/server/request-user"
 
@@ -42,7 +43,7 @@ export const setSessionCookie = async (user: UserDoc, sessionId: ObjectId) => {
   jar.set(SESSION_COOKIE, encodeSession({ sid: sessionId.toString(), role: user.role, exp }), {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: await secureCookie(),
     path: "/",
     expires: new Date(exp),
   })

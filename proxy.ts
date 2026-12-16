@@ -17,6 +17,7 @@ const isPublic = (pathname: string) =>
 export const proxy = async (request: Request) => {
   const url = new URL(request.url)
   const { pathname } = url
+  if (pathname === "/api/health") return NextResponse.next()
   const users = await countUsers()
   if (users === 0) {
     if (pathname === "/setup") return NextResponse.next()

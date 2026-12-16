@@ -1,12 +1,60 @@
 #!/bin/sh
-set -e
+set -eu
 
-upload_dir="${UPLOAD_DIR:-/data/uploads}"
-mkdir -p "$upload_dir"
-chown nextjs:nodejs "$upload_dir"
+ensure_dir() {
+  mkdir -p "$1"
+  if [ "$(stat -c %U "$1")" != "nextjs" ]; then
+    chown -R nextjs:nodejs "$1"
+  fi
+}
 
-mkdir -p /data/plugins
-chown nextjs:nodejs /data/plugins
+ensure_dir "${UPLOAD_DIR:-/data/uploads}"
+ensure_dir /data/plugins
+
+if [ -z "${SESSION_SECRET:-}" ]; then
+  echo "SESSION_SECRET is required. Set it to a long random string." >&2
+  exit 1
+fi
+
+if [ -n "${MONGO_HOST:-}" ]; then
+  MONGODB_URI="$(
+    node --input-type=module -e '
+      const user = process.env.MONGO_INITDB_ROOT_USERNAME || "whackmd"
+      const pass = process.env.MONGO_INITDB_ROOT_PASSWORD || "whackmd"
+      const db = process.env.MONGO_INITDB_DATABASE || "whackmd"
+      const host = process.env.MONGO_HOST
+      const port = process.env.MONGO_PORT || "27017"
+      const auth = `${encodeURIComponent(user)}:${encodeURIComponent(pass)}`
+      process.stdout.write(`mongodb://${auth}@${host}:${port}/${db}?authSource=admin`)
+    '
+  )"
+  export MONGODB_URI
+fi
+
+if [ -z "${MONGODB_URI:-}" ]; then
+  echo "MONGODB_URI is required." >&2
+  exit 1
+fi
+
+node --input-type=module -e '
+  import { MongoClient } from "mongodb"
+  const client = new MongoClient(process.env.MONGODB_URI)
+  let last
+  for (let attempt = 1; attempt <= 30; attempt++) {
+    try {
+      await client.connect()
+      await client.db().command({ ping: 1 })
+      await client.close()
+      process.exit(0)
+    } catch (error) {
+      last = error
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+    }
+  }
+  console.error("MongoDB did not become ready.", last)
+  process.exit(1)
+'
+
 cd /app
 
 # Next standalone listens privately; the gateway exposes :3000 and upgrades /_collab.
@@ -15,9 +63,8 @@ export COLLAB_INTERNAL_URL="${COLLAB_INTERNAL_URL:-http://127.0.0.1:1234}"
 export COLLAB_PORT="${COLLAB_PORT:-1234}"
 export COLLAB_HOSTNAME="${COLLAB_HOSTNAME:-127.0.0.1}"
 
-# Run as nextjs for the app processes.
 run_as_app() {
-  su -s /bin/sh nextjs -c "$*"
+  su --preserve-environment -s /bin/sh nextjs -c "$*"
 }
 
 run_as_app "./node_modules/.bin/tsx server/prepare.ts"

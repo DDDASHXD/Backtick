@@ -20,7 +20,7 @@ services:
       WATCHPACK_POLLING: "true"
       HOSTNAME: "0.0.0.0"
       PORT: "3000"
-      MONGODB_URI: mongodb://whackmd:${MONGO_INITDB_ROOT_PASSWORD:-whackmd}@mongodb:27017/whackmd?authSource=admin
+      MONGODB_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME:-whackmd}:${MONGO_INITDB_ROOT_PASSWORD:-whackmd}@mongodb:27017/${MONGO_INITDB_DATABASE:-whackmd}?authSource=admin
       SESSION_SECRET: ${SESSION_SECRET:-backtick-dev-session-secret}
       APP_URL: ${APP_URL:-http://localhost:3000}
       UPLOAD_DIR: /app/uploads
@@ -44,9 +44,9 @@ services:
     ports:
       - "27017:27017"
     environment:
-      MONGO_INITDB_ROOT_USERNAME: whackmd
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-whackmd}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-whackmd}
-      MONGO_INITDB_DATABASE: whackmd
+      MONGO_INITDB_DATABASE: ${MONGO_INITDB_DATABASE:-whackmd}
     volumes:
       - ./data/mongodb:/data/db
     healthcheck:
@@ -56,7 +56,7 @@ services:
           "mongosh",
           "--quiet",
           "--username",
-          "whackmd",
+          "${MONGO_INITDB_ROOT_USERNAME:-whackmd}",
           "--password",
           "${MONGO_INITDB_ROOT_PASSWORD:-whackmd}",
           "--authenticationDatabase",
