@@ -1,4 +1,4 @@
-![Backtick](docs/banner.jpg)
+![Backtick](docs/banner.png)
 
 # Backtick
 
