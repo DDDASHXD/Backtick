@@ -109,6 +109,8 @@ export const registerBacktickTools = (server: McpServer) => {
       inputSchema: z.object({
         workspace_slug: z.string().min(1),
         folder_id: z.string().nullable().optional(),
+        document_type: z.string().optional(),
+        document_data: z.unknown().optional(),
         title: z.string().optional(),
         content: z.string().optional(),
         tags: z.array(z.string()).optional(),
@@ -120,8 +122,9 @@ export const registerBacktickTools = (server: McpServer) => {
         openWorldHint: false,
       },
     },
-    async ({ workspace_slug, folder_id, title, content, tags }) =>
+    async ({ workspace_slug, folder_id, title, content, tags,document_type,document_data }) =>
       createNoteTool({
+        documentType:document_type,documentData:document_data,
         workspaceSlug: workspace_slug,
         folderId: folder_id,
         title,
@@ -139,6 +142,7 @@ export const registerBacktickTools = (server: McpServer) => {
       inputSchema: z.object({
         workspace_slug: z.string().min(1),
         note_id: z.string().min(1),
+        document_data: z.unknown().optional(),
         title: z.string().optional(),
         content: z.string().optional(),
         tags: z.array(z.string()).optional(),
@@ -151,8 +155,9 @@ export const registerBacktickTools = (server: McpServer) => {
         openWorldHint: false,
       },
     },
-    async ({ workspace_slug, note_id, title, content, tags, revision }) =>
+    async ({ workspace_slug, note_id, title, content, tags, revision,document_data }) =>
       updateNoteTool({
+        documentData:document_data,
         workspaceSlug: workspace_slug,
         noteId: note_id,
         title,

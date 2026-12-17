@@ -1,3 +1,4 @@
+import {patchNoteFor} from "@/lib/server/store"
 import { NextResponse } from "next/server"
 
 import { applyNoteContent } from "@/lib/collab/server"
@@ -35,6 +36,14 @@ export const POST = async (
   const version = await getNoteVersion(noteId, versionId)
   if (!version) {
     return NextResponse.json({ error: "Version not found." }, { status: 404, headers })
+  }
+  if(note.documentType) {
+    const result = await patchNoteFor(user,noteId,{revision:note.revision,content:version.content})
+    if(!result.ok) return NextResponse.json({error:result.error},{status:result.status,headers})
+    const saved=await (await notes()).findOne({_id:id,revision:result.revision})
+    if(!saved) return NextResponse.json({error:"Document changed."},{status:409,headers})
+    await insertNoteVersion({noteId:id,content:saved.content,revision:saved.revision,kind:"auto",label:"Restored document",createdBy:user._id})
+    return NextResponse.json({...result,content:saved.content},{headers})
   }
   const applied = await applyNoteContent(noteId, version.content)
   if (!applied.ok) {

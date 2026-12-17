@@ -1,3 +1,4 @@
+import { resolveDocument, summarizeDocument } from "../plugins/documents"
 import { ObjectId } from "mongodb"
 import { cache } from "react"
 
@@ -79,7 +80,7 @@ export const getShellData = cache(async (): Promise<ShellData | null> => {
     (await folders()).find({ workspaceId: { $in: workspaceIds } }).toArray(),
     (await notes())
       .find({ workspaceId: { $in: workspaceIds } })
-      .project<NoteDoc>({ content: 0 })
+      .project<NoteDoc>({ content: 0, documentData:0,documentSearch:0,yjsState:0 })
       .toArray(),
     (await bookmarks()).find({ userId: user._id }).toArray(),
     (await memberships())
@@ -139,7 +140,7 @@ export const getShellData = cache(async (): Promise<ShellData | null> => {
     trees[workspace.slug] = {
       pins: visiblePins(workspace.pins, member?.sidebarPins, visibleNotes, workspaceFolders),
       folders: workspaceFolders,
-      notes: visibleNotes,
+      notes: await Promise.all(visibleNotes.map(note=>summarizeDocument(note,{id:user._id.toString()}))),
       bookmarks: bookmarkDocs.map((bookmark) => bookmark.noteId.toString()),
     }
   }
@@ -195,7 +196,7 @@ export const getNoteForUser = async (slug: string, noteId: string, includeQuickD
       kind: workspace.kind,
       role: membership.role,
     },
-    note: record,
+    note: await resolveDocument(record,{id:user._id.toString()}),
     folders: workspaceFolders.map(toFolder),
     authorName: author?.name,
   }
@@ -344,7 +345,7 @@ export const loadReadableNote = async (note: NoteDoc, user: UserDoc | null) => {
     ? (await (await folders()).find({ workspaceId: note.workspaceId }).toArray()).map(toFolder)
     : []
   return {
-    note: record,
+    note: await resolveDocument(record,viewer),
     canWrite: canWriteNote(viewer, record, membership),
     canManage,
     isMember: Boolean(membership),
@@ -476,7 +477,7 @@ export const resolvePublic = async (segments: string[]): Promise<PublicResolutio
     workspaceId: site.workspaceId, deletedAt: null, "publication.status": "published",
   }).project<NoteDoc>({ content: 0 }).toArray()
   const sitePath = `/p/${encodeURIComponent(head)}`
-  const { entries, folders: siteFolders } = listFolderSiteContents(root, tree, pageDocs.map((note) => toNote(note, false)))
+  const { entries, folders: siteFolders } = listFolderSiteContents(root, tree, await Promise.all(pageDocs.map((note) => summarizeDocument(toNote(note, false),null))))
   const pages = entries.flatMap((entry) => entry.path ? [entry.note] : [])
   const eligible = new Set(pages.map((page) => page.id))
   const visibleDocs = pageDocs.filter((page) => eligible.has(page._id.toString()))

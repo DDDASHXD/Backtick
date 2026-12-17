@@ -1,4 +1,12 @@
 "use client"
+import { watchRoom } from "@/lib/plugins/rooms"
+import { readDocument, patchDocument } from "@/lib/plugins/document-client"
+import * as dialog from "./ui/dialog"
+import * as dropdown from "./ui/dropdown-menu"
+import * as card from "./ui/card"
+import * as menu from "./action-context-menu"
+import { Button } from "./ui/button"
+import { Input } from "./ui/input"
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import * as actions from "@/lib/actions/registry"
@@ -14,8 +22,18 @@ import { selected, type Choice } from "@/lib/plugins/choices"
 import type { Active } from "@/lib/plugins/manifest"
 import { getEditorBridge } from "@/lib/editor-bridge"
 import { registerPluginAction } from "@/lib/actions/registry"
+const NoteCard = React.lazy(async () => ({
+  default: (await import("./folder-browser")).NoteCard,
+}))
 type Render = React.ComponentType<Record<string, unknown>>
-type Slot = { id: string; component: Render; name: string; replace: boolean }
+type Slot = {
+  id: string
+  component: Render
+  name: string
+  replace: boolean
+  wrap?: boolean
+  match?: (props: Record<string, unknown>) => boolean
+}
 type Data = {
   shellData: ShellData
   pathname: string
@@ -45,6 +63,17 @@ class Boundary extends React.Component<{
     return this.state.failed ? this.props.fallback : this.props.children
   }
 }
+function matchesSlot(
+  match: NonNullable<Slot["match"]>,
+  props: Record<string, unknown>,
+) {
+  try {
+    return match(props)
+  } catch (error) {
+    console.error("Extension match failed", error)
+    return false
+  }
+}
 export function ExtensionSlot({
   name,
   children,
@@ -64,22 +93,40 @@ export function ExtensionSlot({
   const { slots, data } = context
   children = clientHooks.run("slot." + name, children) as React.ReactNode
   const id = selected(data.items, data.choices, name)?.m.id
-  const group = slots.filter((s) => s.name === name)
+  const group = slots
+    .filter((s) => s.name === name && (!s.match || matchesSlot(s.match, props)))
+    .sort((a, b) => a.id.localeCompare(b.id))
   const primary = group.find((s) => s.replace && s.id === id)
-  function render(slot: Slot, i: number, fallback: React.ReactNode = null) {
+  function render(
+    slot: Slot,
+    i: number,
+    fallback: React.ReactNode = null,
+    inner = children,
+  ) {
     const View = slot.component
     return (
-      <Boundary key={slot.id + name + i} id={slot.id} fallback={fallback}>
+      <Boundary
+        key={slot.id + name + String(slot.wrap) + i}
+        id={slot.id}
+        fallback={fallback}
+      >
         <View {...data} {...props}>
-          {children}
+          {inner}
         </View>
       </Boundary>
     )
   }
+  const base = primary ? render(primary, -1, children) : children
+  const composed = group
+    .filter((s) => s.wrap)
+    .reduceRight<React.ReactNode>(
+      (inner, slot, i) => render(slot, i, inner, inner),
+      base,
+    )
   return (
     <>
-      {primary ? render(primary, -1, children) : children}
-      {group.filter((s) => !s.replace).map((s, i) => render(s, i))}
+      {composed}
+      {group.filter((s) => !s.replace && !s.wrap).map((s, i) => render(s, i))}
     </>
   )
 }
@@ -108,10 +155,16 @@ export function ExtensionHost({
       const id = p.m.id,
         life = new Lifetime(id)
       lives.push(life)
-      const register = (name: string, component: Render, replace = false) => {
+      const register = (
+        name: string,
+        component: Render,
+        replace = false,
+        wrap = false,
+        match?: Slot["match"],
+      ) => {
         if (replace && !p.m.replaces.includes(name))
           throw Error("Undeclared replacement")
-        const slot = { name, component, id, replace }
+        const slot = { name, component, id, replace, wrap, match }
         set((old) => [...old, slot])
         life.add(() => set((old) => old.filter((x) => x !== slot)))
       }
@@ -131,6 +184,91 @@ export function ExtensionHost({
           if (!start) return
           await life.start(start, {
             React,
+            ui: {
+              ...dialog,
+              ...dropdown,
+              ...card,
+              ...menu,
+              Button,
+              Input,
+              NoteCard,
+            },
+            wrap: (name: string, view: Render, match?: Slot["match"]) =>
+              register(name, view, false, true, match),
+            route: (path: string, view: Render) =>
+              register("route:" + path, view, false, true),
+            document: (
+              name: string,
+              views: { editor: Render; row?: Render },
+            ) => {
+              if (!p.m.documents?.some((d) => d.id === name))
+                throw Error("Undeclared document type")
+              const type = id + ":" + name
+              register("document:" + type, views.editor, false, true)
+              if (views.row)
+                register(
+                  "note-row",
+                  views.row,
+                  false,
+                  true,
+                  (props) =>
+                    (props.note as { documentType?: string })?.documentType ===
+                    type,
+                )
+            },
+            documents: {
+              read: readDocument,
+              patch: patchDocument,
+              create: (
+                type: string,
+                data?: unknown,
+                folderId: string | null = null,
+                tag: string | null = null,
+              ) =>
+                mutations.createNote(
+                  current.current.slug,
+                  folderId,
+                  tag,
+                  type,
+                  data,
+                ),
+            },
+            room: (
+              noteId: string,
+              listener: Parameters<typeof watchRoom>[1],
+            ) => {
+              const stop = watchRoom(noteId, listener)
+              life.add(stop)
+              return stop
+            },
+            newItem: (label: string, run: () => void) =>
+              life.add(
+                clientHooks.register("new.items", (items) => [
+                  ...(items as menu.MenuAction[]),
+                  { label, onSelect: run },
+                ]),
+              ),
+            dropTarget: (
+              selector: string,
+              accept: (event: DragEvent) => boolean,
+              drop: (event: DragEvent) => void,
+            ) => {
+              const handle = (event: DragEvent) => {
+                if (
+                  event.defaultPrevented ||
+                  !(event.target instanceof Element) ||
+                  !event.target.closest(selector) ||
+                  !accept(event)
+                )
+                  return
+                event.preventDefault()
+                if (event.type === "drop") drop(event)
+              }
+              for (const event of ["dragover", "drop"] as const)
+                document.addEventListener(event, handle, {
+                  signal: life.controller.signal,
+                })
+            },
             router,
             actions,
             mutations,

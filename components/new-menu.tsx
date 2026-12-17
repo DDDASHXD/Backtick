@@ -1,5 +1,7 @@
 "use client"
 
+import { useSyncExternalStore } from "react"
+import {clientHooks} from "./extension-slots"
 import { PlusSignIcon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 
@@ -22,7 +24,8 @@ export const NewMenu = ({
   className?: string
   size?: "sm" | "default"
 }) => {
-  const menu = createFileActions()
+  useSyncExternalStore(clientHooks.subscribe,clientHooks.snapshot,()=>0)
+  const menu = clientHooks.run("new.items",createFileActions()) as ReturnType<typeof createFileActions>
   return (
     <ActionContextMenu trigger={<div />} actions={menu}>
       <DropdownMenu>

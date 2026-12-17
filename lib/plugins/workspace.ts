@@ -1,3 +1,4 @@
+import { localPlugin } from "./local"
 import { configFields, configOps, configure, values, invoke } from "./config"
 import { ObjectId } from "mongodb"
 import { z } from "zod"
@@ -99,10 +100,16 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
     prefs = db.collection("pluginPrefs"),
     connections = db.collection("pluginConnections")
   const col = await plugins()
+  const candidate = await localPlugin()
+  const local =
+    candidate && !(await col.findOne({ _id: candidate._id }))
+      ? candidate
+      : undefined
   if (q.op === "list") {
     const list = safe()
       ? []
       : await col.find({ enabled: true, "m.apiVersion": 3 }).toArray()
+    if (local) list.push(local)
     const g = await grants
         .find({ $or: [{ workspace }, { personal: owner }], active: true })
         .toArray(),
@@ -149,12 +156,16 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
     return {
       manager,
       items,
+      local: !!process.env.BACKTICK_EXTENSION_DIR,
       choices: safe() ? [] : await choices.find({ $or: targets }).toArray(),
     }
   }
   const { plugin, hash, op } = q
   check(plugin && hash && !safe())
-  const p = await col.findOne({ _id: plugin, hash, enabled: true })
+  const p =
+    local && local._id === plugin && local.hash === hash
+      ? local
+      : await col.findOne({ _id: plugin, hash, enabled: true })
   check(p)
   const filter = { workspace, plugin }
   if (op === "grant") {
@@ -228,6 +239,7 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
         {
           projection: {
             title: 1,
+            documentType: 1,
             updatedAt: 1,
             createdBy: 1,
             readPermission: 1,
@@ -251,6 +263,7 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
     }
     return visible.map((n) => ({
       id: n._id,
+      documentType: n.documentType,
       title: n.title,
       updated: n.updatedAt,
     }))

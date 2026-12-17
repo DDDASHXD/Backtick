@@ -1,5 +1,7 @@
 "use client"
 
+import { ExtensionSlot } from "./extension-slots"
+
 import { usePlugins } from "./plugin-host"
 import { noteView, pluginIcon, viewPath, viewTitle } from "./plugin-ui"
 import { PinList, SortablePin, usePins } from "@/components/workspace-pins"
@@ -169,7 +171,7 @@ export const WorkspaceSidebar = ({
       label: folder.name, href: hrefFor(folder.id), icon: Folder01Icon, pins: folderPins(folder.id),
     }] as const),
     ...liveNotes.filter((note) => pinned.has(note.id)).map((note) => [note.id, {
-      label: note.title, href: `${rootHref}/note/${note.id}`, icon: File01Icon, pins: notePins(note.id, note.folderId),
+      note, label: note.title, href: `${rootHref}/note/${note.id}`, icon: File01Icon, pins: notePins(note.id, note.folderId),
     }] as const),
   ])
   const sidebarIds = (pins.sidebar ?? []).filter((id) => shortcuts.has(id))
@@ -208,6 +210,7 @@ export const WorkspaceSidebar = ({
         {libraryLinks.map((link) => (
           <SidebarLink key={link.href} {...link} current={here} onNavigate={onNavigate} />
         ))}
+        <ExtensionSlot name="sidebar-section" onNavigate={onNavigate} />
         {sidebarIds.length ? (
           <>
             <SectionLabel>Pins</SectionLabel>
@@ -275,6 +278,7 @@ export const WorkspaceSidebar = ({
       >
         <div className="workspace-sidebar-rail-actions flex min-h-0 flex-1 flex-col items-start gap-0.5 overflow-y-auto [scrollbar-width:none]">
           <WorkspacePicker workspaces={workspaces} activeSlug={activeSlug} onNavigate={onNavigate} compact />
+          <ExtensionSlot name="sidebar-rail" onNavigate={onNavigate} />
           <QuickNoteButton compact variant="default" className="workspace-sidebar-quick-note rounded-full focus-visible:ring-inset" />
           <CommandPaletteButton compact className="workspace-sidebar-icon-button" />
           <Separator className="my-1 ms-1.5 w-6 bg-sidebar-border" />
@@ -475,6 +479,7 @@ const FolderTree = ({
 }
 
 const SidebarLink = ({
+  note,
   pins = [],
   href,
   current,
@@ -486,6 +491,7 @@ const SidebarLink = ({
 }: {
   href: string
   current: string
+  note?:NoteRecord
   pins?: MenuAction[]
   icon: typeof Folder01Icon
   label: string
@@ -522,7 +528,7 @@ const SidebarLink = ({
       actions={[...linkActions(href, onNavigate), ...pins]}
     >
       <HugeiconsIcon icon={icon} aria-hidden="true" className={navigationIcon} />
-      {compact ? null : <span className="flex-1 truncate">{label}</span>}
+      {compact ? null : <span className="flex-1 truncate">{note ? <ExtensionSlot name="note-row" note={note} isList={true} sidebar={true}>{label}</ExtensionSlot> : label}</span>}
       {!compact && count !== undefined ? (
         <span className="text-[11px] tabular-nums text-muted-foreground">{count}</span>
       ) : null}

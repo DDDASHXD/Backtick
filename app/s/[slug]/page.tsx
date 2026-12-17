@@ -1,3 +1,4 @@
+import {renderPublic} from "@/lib/plugins/documents"
 import { Message01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
 import type { Metadata } from "next"
@@ -52,6 +53,7 @@ const SharePage = async ({
   const shared = await getSharedNote(slug)
   if (!shared) notFound()
   const { note } = shared
+  const rendered = await renderPublic(note,shared.viewer,"share")
   const canEdit = shared.canWrite && note.shareView === "edit"
   const mode = shareMode(note.shareView, view, canEdit)
   const showEditor = mode === "edit"
@@ -144,7 +146,7 @@ const SharePage = async ({
           stageMode ? "min-h-0 overflow-y-auto" : "px-5 py-9 sm:px-8 sm:py-14",
         )}
       >
-        {showEditor ? (
+        {rendered !== undefined ? rendered : showEditor ? (
           <div className="h-full min-h-0">
             <NoteEditor
               key={note.id}

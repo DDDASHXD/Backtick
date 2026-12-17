@@ -64,6 +64,10 @@ export const save = async (bytes: Uint8Array) => {
 }
 export async function load(hash: string) {
   check(/^[0-9a-f]{64}$/.test(hash))
+  if (process.env.BACKTICK_EXTENSION_DIR) {
+    const local = await (await import("./local")).localBundle()
+    if (local?.hash === hash) return local
+  }
   const bytes = await readFile(path.join(dir(), hash + ".zip"))
   check(digest(bytes) === hash, "Corrupt package")
   return unpack(bytes)

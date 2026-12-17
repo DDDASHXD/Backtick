@@ -1,5 +1,6 @@
 "use client"
 
+import { ExtensionSlot } from "./extension-slots"
 import { PinList, SortablePin, usePins } from "@/components/workspace-pins"
 import { useExperimentals } from "@/components/experimentals"
 import {
@@ -303,8 +304,8 @@ const FolderBrowserContent = ({
                   const href = note.deletedAt ? undefined : `/w/${workspace.slug}/note/${note.id}`
                   const bookmarked = savedBookmarks.has(note.id)
                   const card = (
+                    <ExtensionSlot key={note.id} name="note-card" note={note} isList={isList} href={href}>
                     <NoteCard
-                      key={note.id}
                       note={note}
                       href={href}
                       bookmarked={bookmarked}
@@ -323,6 +324,7 @@ const FolderBrowserContent = ({
                           : undefined,
                       })}
                     />
+                    </ExtensionSlot>
                   )
                   return group.key === "pins" ? (
                     <SortablePin key={note.id} id={note.id} label={note.title}>{card}</SortablePin>
@@ -528,7 +530,7 @@ const FolderCard = ({
 
 const noteDate = new Intl.DateTimeFormat("en", { dateStyle: "medium", timeZone: "UTC" })
 
-const NoteCard = ({
+export const NoteCard = ({
   note,
   href,
   bookmarked,
@@ -561,6 +563,7 @@ const NoteCard = ({
         <Link
           href={href}
           className="absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:-outline-offset-2"
+          data-document-id={note.id}
           aria-label={note.title}
           title={note.title}
         />
@@ -587,7 +590,7 @@ const NoteCard = ({
               isList && "@lg/browser:line-clamp-1"
             )}
           >
-            {note.title}
+            <ExtensionSlot name="note-row" note={note} isList={isList}>{note.title}</ExtensionSlot>
           </p>
           {tags.length ? (
             <div className="flex min-w-0 flex-wrap items-center gap-1">

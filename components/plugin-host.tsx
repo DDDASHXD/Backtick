@@ -7,17 +7,18 @@ import { subscribeNoteActions } from "@/lib/editor-bridge"
 import { noteView, viewPath } from "./plugin-ui"
 import { transport } from "@/lib/plugins/transport"
 import type { NoteRecord, ShellData } from "@/lib/types"
-import { registerPluginAction } from "@/lib/actions/registry"
+import { getActionHost, registerPluginAction } from "@/lib/actions/registry"
 import { getEditorBridge } from "@/lib/editor-bridge"
 import { updateSyntax } from "@/lib/plugins/syntax"
 import { Lifetime } from "@/lib/plugins/runtime"
 import type { Choice } from "@/lib/plugins/choices"
-import { ExtensionHost } from "./extension-slots"
+import { createNote } from "@/lib/server/mutations"
+import { ExtensionHost, clientHooks } from "./extension-slots"
 import { call } from "@/lib/plugins/client"
 import type { Active, SettingScope } from "@/lib/plugins/manifest"
 import { z } from "zod"
 type Scope = { workspace: string; noteId: string | null }
-type List = { choices: Choice[]; manager: boolean; items: Active[] }
+type List = { local?:boolean; choices: Choice[]; manager: boolean; items: Active[] }
 const fail = (e: Error) => toast.error(e.message)
 export const context = (workspace: string, p: Package) => ({
   plugin: p.m.id,
@@ -186,7 +187,7 @@ export function PluginHost({
     if (n === generation.current) {
       setFailed(false)
       set((old) =>
-        old?.workspace === workspace &&
+        old?.workspace === workspace && old.local===result.local &&
         JSON.stringify(old.items) === JSON.stringify(result.items) &&
         JSON.stringify(old.choices) === JSON.stringify(result.choices) &&
         old.manager === result.manager
@@ -198,7 +199,7 @@ export function PluginHost({
   useEffect(() => {
     const refresh = () => void reload().catch(() => {})
     refresh()
-    const timer = setInterval(refresh, 20000)
+    const timer = setInterval(refresh, data?.local ? 1500 : 20000)
     window.addEventListener("focus", refresh)
     window.addEventListener("extensions-changed", refresh)
     return () => {
@@ -206,7 +207,7 @@ export function PluginHost({
       window.removeEventListener("focus", refresh)
       window.removeEventListener("extensions-changed", refresh)
     }
-  }, [reload])
+  }, [reload,data?.local])
   useEffect(() => {
     const active = state.items.filter((p) => p.active)
     updateSyntax(active.flatMap((p) => p.m.syntax))
@@ -219,6 +220,16 @@ export function PluginHost({
       }),
     ]
     for (const p of active) {
+      for(const doc of p.m.documents ?? []) {
+        const label = "New "+doc.label
+        const run = async () => {
+          const result = await createNote(slug, getActionHost()?.folderId ?? null, null, p.m.id+":"+doc.id)
+          if (result.ok) router.push("/w/"+slug+"/note/"+result.id)
+          else toast.error(result.error)
+        }
+        unregister.push(clientHooks.register("new.items",items=>[...(items as unknown[]),{label,onSelect:run}]))
+        unregister.push(registerPluginAction({id:"plugin."+p.m.id+".new."+doc.id,name:label,category:"File",run}))
+      }
       if (p.m.view)
         unregister.push(
           registerPluginAction({

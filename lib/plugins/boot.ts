@@ -107,6 +107,21 @@ export async function initialize(role: "web" | "collaboration") {
   const { host } = await import("./native-server")
   host.role = role
   await host.refresh()
+  if (role === "web" && process.env.BACKTICK_EXTENSION_DIR) {
+    const { localPlugin } = await import("./local")
+    let hash = (await localPlugin())?.hash
+    setInterval(async () => {
+      try {
+        const next = (await localPlugin())?.hash
+        if (next !== hash) {
+          await host.refresh()
+          hash = next
+        }
+      } catch (error) {
+        console.error("Local reload failed", error)
+      }
+    }, 1000).unref()
+  }
   const ready = async () => {
     await state.updateOne({ role }, { $set: { attempts: 0 } })
   }
@@ -117,10 +132,13 @@ export async function resetProviderState(id: string) {
     config = db.collection("pluginConfig")
   const previous = await config.findOne({ type: "collaboration" })
   if ((previous?.provider ?? "") === id) return
-  // The old process has stopped. Rehydrate only from durable Markdown.
+  // Typed rooms may hold independent maps with no Markdown equivalent.
   await (
     await notes()
-  ).updateMany({ yjsState: { $exists: true } }, { $unset: { yjsState: "" } })
+  ).updateMany(
+    { yjsState: { $exists: true }, documentType: { $exists: false } },
+    { $unset: { yjsState: "" } },
+  )
   await config.updateOne(
     { type: "collaboration" },
     { $set: { provider: id } },

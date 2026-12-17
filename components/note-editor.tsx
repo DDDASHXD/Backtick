@@ -71,6 +71,7 @@ import {
   richRemoteCompartment,
   richRemoteExtensions
 } from "@/lib/collab/editor";
+import {attachRoom} from "@/lib/plugins/rooms"
 import {bindProvider} from "@/lib/collab/extension"
 import { peersFromAwareness, subscribeAwareness } from "@/lib/collab/presence";
 import {
@@ -1345,6 +1346,7 @@ export const NoteEditor = ({
         session.destroy();
         return;
       }
+      controller.signal.addEventListener("abort",attachRoom(noteId,session),{once:true});
       collabSession.current = session;
       collabManagedRef.current = true;
       setCollabLocal(session.local);

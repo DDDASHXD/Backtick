@@ -1,6 +1,6 @@
 # Backtick extensions · API 3
 
-Use [Backtick 0.0.2 or newer](https://github.com/DDDASHXD/Backtick) with [SDK 1.1](https://www.npmjs.com/package/@backticknotes/plugin-sdk). Existing API 3 archives still work. API 1 and 2 archives need a port. Remove old packages before upgrading and back up your database, upload and plugin volumes, credentials and session secret.
+Use [Backtick 0.0.3 or newer](https://github.com/DDDASHXD/Backtick) with [SDK 1.2](https://www.npmjs.com/package/@backticknotes/plugin-sdk). Existing API 3 archives still work. API 1 and 2 archives need a port. Remove old packages before upgrading and back up your database, upload and plugin volumes, credentials and session secret.
 
 **Install at your own risk.** Every extension can execute code in the browser and server process, read secrets, alter other workspaces and destroy data. Activation scopes control behavior. They offer no security isolation. Review code and the actual release archive on every update.
 
@@ -15,7 +15,7 @@ Use `PLUGIN_OFFLINE=true` to disconnect catalog access. This cannot restrict an 
 
 ## Author an extension
 
-Run `npm install -D @backticknotes/plugin-sdk@^1.1.0 typescript @types/react @types/react-dom` and `npm install react react-dom`. Copy the SDK example into an empty project or start with the [template](https://github.com/DDDASHXD/backtick-plugin-template). Run `npx backtick-plugin` to produce `plugin.zip`. ZIP and expanded contents each have a 32 MiB limit. Upload the ZIP to a GitHub release tagged `v<version>`. Never republish different bytes at the same version.
+Run `npm install -D @backticknotes/plugin-sdk@^1.2.0 typescript @types/react @types/react-dom` and `npm install react react-dom`. Copy the SDK example into an empty project or start with the [template](https://github.com/DDDASHXD/backtick-plugin-template). Run `npx backtick-plugin` to produce `plugin.zip`. ZIP and expanded contents each have a 32 MiB limit. Upload the ZIP to a GitHub release tagged `v<version>`. Never republish different bytes at the same version.
 
 A manifest uses `apiVersion: 3`, a namespaced ID, name, three-part version, description, author and license. Set `scopes` to an array of personal, workspace or instance. Use the SDK manifest export for the full schema. The packer bundles TypeScript and TSX entry points. Never include secrets in client bundles.
 
@@ -27,6 +27,19 @@ The [template and author guide](https://github.com/DDDASHXD/backtick-plugin-temp
 - **Server** · Set `server: true` to load `src/server.ts` in Node. Handlers receive `(request, user, core)`. Use `core.store`, `core.queries`, `core.permissions`, `core.session`, `core.auth`, `core.database` and `core.ObjectId` for direct access to Backtick modules in request context. Check the [host source](https://github.com/DDDASHXD/Backtick/tree/main/lib) when upgrading. Module signatures follow the host. Native code also has Node built-ins, network access and the database.
 - **Transport** · `api.fetch(init, query)` in clients and `app.fetch(init, query)` in views or settings return a raw Response from the authenticated extension route. Supply standard RequestInit and an optional query string or URLSearchParams. Check response status. Streams and binary bodies bypass the JSON plugin bridge. Infrastructure limits still apply.
 - **Public routing** · Include instance scope, `server: true` and `"mounts": ["/example"]`. Call `api.publicRoute((request, _user, core) => new Response("Hello"))`. Anyone can call this handler. The user argument is null. Check identity and authorization explicitly before using private data. Mounts take over a path and its descendants before sign-in. Longest segment match wins, then lowest extension ID. A root mount can replace almost the entire site. Setup, health, extension APIs, recovery and framework assets stay reserved. Safe mode bypasses mounts.
+
+### Document providers and composition
+
+Declare `"documents": [{"id":"entry","label":"Entry"}]` with client, server and instance scope. The stable type key is the package ID followed by a colon and the local ID. Existing records default to Markdown. The host adds New and palette commands. Typed records use existing workspace membership, folders, tags, permissions, revisions, trash and sharing. See the [complete provider guide](https://github.com/DDDASHXD/backtick-plugin-template/blob/main/docs/documents.md).
+
+- Register `api.document("entry", {create, patch, search, serialize, deserialize, resolve, summary, renderPublic, export})` on the server. These callbacks are optional. The host stores a JSON payload, a text projection for Git and a search projection. Render public output explicitly. When the provider is disabled, existing data stays available for export and payload edits fail.
+- Register `api.document("entry", {editor, row})` on the client. The editor receives note, writable and manageable. Use `api.documents.read(id)`, `api.documents.patch(id, {revision, documentData})` and `api.documents.create(type, data)`. Subscribe to the host Y.Doc and awareness with `api.room(id, listener)`. Keep extension maps namespaced and check canWrite. Shared maps and the durable document payload are separate. Commit a payload snapshot for search, publishing and Git.
+- Use `api.onDocument(stage, handler)` for sequential server transforms across types, including Markdown. Stages are resolve, patch, search and public. The second argument contains id, workspaceId, actor and type. Server writes through the patch API and live collaboration have separate lifecycles.
+- Use `api.wrap(slot, component, predicate)` for composable React boundaries. Render children to keep inner layers. New boundaries include note-card, note-row, sidebar-section and sidebar-rail. Add menu actions with `api.newItem`, DOM drops with `api.dropTarget` and in-shell routes with `api.route("studio", View)`. Use host dialogs, menus, cards and buttons via `api.ui`. Public mounts can exempt path prefixes through `passThrough`.
+
+### Local rebuilds
+
+On a disposable installation only, set `BACKTICK_EXTENSION_DIR` to a trusted directory visible inside the web process. Run `npx backtick-plugin --watch` in the extension project. The CLI atomically replaces plugin.zip. Backtick polls for changes and reloads the server and browser entries. The local package runs instance-wide without store approval. Use an ID absent from the store. Restart providers require a regular installation. Clear the variable and restart when finished. Safe mode bypasses the loader.
 
 ### Replace a component
 

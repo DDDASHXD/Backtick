@@ -1,3 +1,4 @@
+import {DocumentSurface} from "@/components/document-surface"
 import {ExtensionSlot} from "@/components/extension-slots"
 import Link from "next/link"
 import { notFound } from "next/navigation"
@@ -56,6 +57,8 @@ const NotePage = async ({
     )
   }
 
+  if(loaded.note.documentType) return <DocumentSurface key={loaded.note.id} note={loaded.note} writable={writable} manageable={manageable}/>
+
   const people = []
   if ((await readExperimentals()).todos) {
     const members = await (await memberships()).find({ workspaceId: oid(loaded.workspace.id)! }).toArray()
@@ -100,7 +103,7 @@ const NotePage = async ({
   ).flatMap(({ tag }) => (tag === null ? [] : [tag]))
 
   return (
-    <ExtensionSlot name="editor" initialContent={loaded.note.content}><NoteEditor
+    <ExtensionSlot name="editor" note={loaded.note} writable={writable} manageable={manageable} initialContent={loaded.note.content}><NoteEditor
       people={people}
       key={loaded.note.id}
       noteId={loaded.note.id}

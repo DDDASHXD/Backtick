@@ -1,3 +1,9 @@
+import { localPlugin } from "./local"
+import {
+  onDocument,
+  registerDocument,
+  type DocumentProvider,
+} from "./documents"
 import { createRequire } from "node:module"
 import { getDb } from "../db"
 import { plugins, safe } from "./store"
@@ -40,6 +46,12 @@ class ServerHost {
               : {}),
           })
           .toArray()
+    const local = this.role === "web" ? await localPlugin() : undefined
+    if (
+      local?.m.server &&
+      !(await (await plugins()).findOne({ _id: local._id }))
+    )
+      list.push(local)
     for (const [id, item] of this.entries) {
       if (list.some((p) => p.hash === item.hash)) continue
       this.entries.delete(id)
@@ -67,6 +79,13 @@ class ServerHost {
           process,
           role: this.role,
           manifest: p.m,
+          onDocument: (...args: Parameters<typeof onDocument>) =>
+            life.add(onDocument(...args)),
+          document: (name: string, provider: DocumentProvider) => {
+            if (!p.m.documents?.some((d) => d.id === name))
+              throw Error("Undeclared document type")
+            life.add(registerDocument(id + ":" + name, provider))
+          },
           publicRoute: (fn: Handler) => {
             if (!p.m.mounts?.length) throw Error("Declare public mounts first")
             item.publicHandler = fn
@@ -86,6 +105,7 @@ class ServerHost {
       this.entries.set(id, item)
     } catch (error) {
       console.error("Extension startup failed", id, error)
+      if (p.source === "local") return
       await (
         await getDb()
       )

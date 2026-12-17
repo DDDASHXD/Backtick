@@ -52,15 +52,19 @@ const flushNote = async (
   if (!id) return null
   const existing = await (await notes()).findOne(
     { _id: id, deletedAt: null },
-    { projection: { autoTitle: 1, revision: 1, yjsState: 1, content: 1 } }
+    { projection: { documentType:1,autoTitle: 1, revision: 1, yjsState: 1, content: 1 } }
   )
   if (!existing) return null
   // An MCP commit can beat its notification or race a debounced room save.
   if (existing.yjsState) mergeStoredState(document, existing.yjsState)
-  const content = readNoteMarkdown(document)
+  const content = existing.documentType ? existing.content : readNoteMarkdown(document)
   const yjsState = encodeYjsState(document)
   if (existing.content === content && existing.yjsState &&
     Buffer.from(existing.yjsState.value()).equals(yjsState.value())) return existing
+  if (existing.documentType) {
+    const saved=await (await notes()).updateOne({_id:id,revision:existing.revision,deletedAt:null},{$set:{yjsState}})
+    return saved.matchedCount ? existing : flushNote(documentName,document)
+  }
   const $set: Record<string, unknown> = {
     content,
     yjsState,
@@ -168,9 +172,13 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
       if (!id) return document
       const note = await (await notes()).findOne(
         { _id: id, deletedAt: null },
-        { projection: { content: 1, yjsState: 1 } }
+        { projection: { documentType:1,content: 1, yjsState: 1 } }
       )
       if (!note) return document
+      if (note.documentType) {
+        if(note.yjsState) mergeStoredState(document,note.yjsState)
+        return document
+      }
       // Establish the shared item IDs before exposing the room to any client.
       if (!note.yjsState && note.content) {
         const state = markdownState({}, note.content)
@@ -328,9 +336,10 @@ export const applyNoteContent = async (noteId: string, content: string) => {
   if (!id) return { ok: false as const, error: "Invalid note." }
   const existing = await (await notes()).findOne(
     { _id: id, deletedAt: null },
-    { projection: { autoTitle: 1 } }
+    { projection: { autoTitle: 1,documentType:1 } }
   )
   if (!existing) return { ok: false as const, error: "Note not found." }
+  if(existing.documentType) return {ok:false as const,error:"Use the document provider to restore this version."}
   const $set: Record<string, unknown> = { content, updatedAt: new Date() }
   if (existing.autoTitle === true) $set.title = noteTitleFromMarkdown(content)
   // Drop CRDT state so the next room load seeds from this Markdown instead of

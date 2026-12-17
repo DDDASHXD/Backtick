@@ -4,11 +4,12 @@ export function matches(path: string, prefix: string) {
 
 export function matchMount(
   path: string,
-  plugins: { _id: string; m: { mounts: string[] } }[],
+  plugins: { _id: string; m: { mounts: string[]; passThrough?: string[] } }[],
 ) {
   let best = "",
     id = ""
   for (const plugin of plugins) {
+    if (plugin.m.passThrough?.some((prefix) => matches(path, prefix))) continue
     for (const prefix of plugin.m.mounts) {
       if (
         matches(path, prefix) &&

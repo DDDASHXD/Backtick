@@ -1,3 +1,4 @@
+import { resolveDocument, summarizeDocument } from "../plugins/documents"
 import { ObjectId } from "mongodb"
 import * as Y from "yjs"
 
@@ -149,10 +150,12 @@ export const listNotesTool = async (input: {
     .limit(limit)
     .toArray()
   const viewer = { id: auth.user._id.toString() }
-  const visible = docs
+  const visible = (await Promise.all(docs
     .map((note) => toNote({ ...note, content: "" }, false))
     .filter((note) => canReadNote(viewer, note, loaded.membership))
+    .map(note=>summarizeDocument(note,viewer))))
     .map((note) => ({
+      documentType:note.documentType,
       id: note.id,
       title: note.title,
       folderId: note.folderId,
@@ -200,11 +203,12 @@ export const getNoteTool = async (workspaceSlug: string, noteId: string) => {
   if (!canReadNote({ id: auth.user._id.toString() }, record, loaded.membership)) {
     return errorResult("Note not found.")
   }
+  const resolved = await resolveDocument(record,{id:auth.user._id.toString()})
   // Use `markdown` (not `content`) so ChatGPT does not collide with MCP content[].
   return textResult({
     id: record.id,
-    title: record.title,
-    markdown: noteMarkdown(note),
+    title: resolved.title,
+    ...(record.documentType ? {documentType:record.documentType,documentData:resolved.documentData,content:resolved.content} : {markdown: noteMarkdown(note)}),
     tags: record.tags,
     folderId: record.folderId,
     quick: record.quick,
@@ -215,6 +219,8 @@ export const getNoteTool = async (workspaceSlug: string, noteId: string) => {
 }
 
 export const createNoteTool = async (input: {
+  documentType?:string
+  documentData?:unknown
   workspaceSlug: string
   folderId?: string | null
   title?: string
@@ -223,7 +229,7 @@ export const createNoteTool = async (input: {
 }) => {
   const auth = requireAuth(NOTES_WRITE)
   if (!auth.ok) return errorResult(auth.error)
-  const created = await createNoteFor(input.workspaceSlug, input.folderId ?? null)
+  const created = await createNoteFor(input.workspaceSlug, input.folderId ?? null,null,input.documentType,input.documentData)
   if (!created.ok) return errorResult(created.error)
   if (input.title !== undefined || input.content !== undefined || input.tags !== undefined) {
     const note = await (await notes()).findOne({ _id: new ObjectId(created.id) })
@@ -245,6 +251,7 @@ export const createNoteTool = async (input: {
 }
 
 export const updateNoteTool = async (input: {
+  documentData?:unknown
   workspaceSlug: string
   noteId: string
   title?: string
@@ -267,6 +274,7 @@ export const updateNoteTool = async (input: {
   })
   if (!note) return errorResult("Note not found.")
   if (
+    input.documentData === undefined &&
     input.title === undefined &&
     input.content === undefined &&
     input.tags === undefined
@@ -275,6 +283,7 @@ export const updateNoteTool = async (input: {
   }
   const patched = await patchNoteFor(auth.user, input.noteId, {
     revision: input.revision ?? note.revision,
+    documentData:input.documentData,
     ...(input.title !== undefined ? { title: input.title } : {}),
     ...(input.content !== undefined ? { content: input.content } : {}),
     ...(input.tags !== undefined ? { tags: input.tags } : {}),

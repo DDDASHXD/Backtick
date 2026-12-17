@@ -1,3 +1,4 @@
+import {resolveDocument,renderPublic} from "@/lib/plugins/documents"
 import type { Metadata } from "next"
 import { notFound, redirect } from "next/navigation"
 import * as React from "react"
@@ -78,10 +79,14 @@ const PublicPage = async ({ params }: PublicPageProps) => {
   const { canonicalPath, folder } = resolved
   if (requestedPath !== canonicalPath) redirect(canonicalPath)
 
-  const note =
+  const rawNote =
     resolved.kind === "note"
       ? toNote(resolved.note, true)
       : resolved.indexNote
+  const actor = await getCurrentUser()
+  const viewer = actor ? {id:actor._id.toString()} : null
+  const note = rawNote ? await resolveDocument(rawNote,viewer) : null
+  const rendered = note ? await renderPublic(note,viewer,"publish") : undefined
   const siteRecord = resolved.site ? toFolder(resolved.site) : null
   const isSiteHome = resolved.kind === "folder" && resolved.folder._id.equals(resolved.site._id)
   const title = note ? publicTitle(note) : ((isSiteHome && siteRecord?.siteTitle) || folder?.name || site)
@@ -173,7 +178,7 @@ const PublicPage = async ({ params }: PublicPageProps) => {
           {breadcrumbItems.length > 1 ? (
             <ReaderBreadcrumbs items={breadcrumbItems} />
           ) : null}
-          {note ? (
+          {note ? rendered !== undefined ? rendered : (
             <ReaderArticle
               title={title}
               author={resolved.authorName}

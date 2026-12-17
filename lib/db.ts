@@ -133,6 +133,9 @@ export type PublicationDoc = {
 }
 
 export type NoteDoc = {
+  documentType?: string
+  documentData?: unknown
+  documentSearch?: string
   _id: ObjectId
   workspaceId: ObjectId
   folderId: ObjectId | null
@@ -658,6 +661,7 @@ export function toNote(note: NoteDoc, withContent: false): StoredNoteRecord
 export function toNote(note: NoteDoc, withContent: boolean): StoredNoteRecord | (StoredNoteRecord & NoteDocument)
 export function toNote(note: NoteDoc, withContent: boolean): StoredNoteRecord | (StoredNoteRecord & NoteDocument) {
   const record: StoredNoteRecord = {
+    ...(note.documentType ? {documentType:note.documentType} : {}),
     id: note._id.toString(),
     workspaceId: note.workspaceId.toString(),
     folderId: idString(note.folderId),
@@ -694,7 +698,7 @@ export function toNote(note: NoteDoc, withContent: boolean): StoredNoteRecord | 
       : undefined,
   }
   if (!withContent) return record
-  return { ...record, content: note.content, autoTitle: note.autoTitle === true }
+  return { ...record, ...(note.documentType ? {documentData:note.documentData} : {}), content: note.content, autoTitle: note.autoTitle === true }
 }
 
 export type Collections = {

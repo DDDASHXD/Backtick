@@ -1,3 +1,4 @@
+import * as Y from "yjs"
 import * as React from "react"
 import * as JSX from "react/jsx-runtime"
 import type { Entry } from "./runtime"
@@ -10,6 +11,7 @@ export function clientModule(source: string) {
     "require",
     source,
   )(module, module.exports, (id: string) => {
+    if (id === "yjs") return Y
     if (id === "react") return React
     if (id === "react/jsx-runtime") return JSX
     throw Error("Unknown external module " + id)

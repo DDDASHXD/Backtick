@@ -1,3 +1,4 @@
+import { filterDocument, documentContext, encodeDocument, summarizeDocument } from "../plugins/documents"
 import { markdownState } from "@/lib/collab/document-state"
 import { notifyMcpEdit } from "@/lib/collab/notify-mcp"
 import { canAccessWorkspace, getRequestAuth, isStdioRequest } from "@/lib/server/request-user"
@@ -1110,7 +1111,7 @@ async function prepareNoteTags(
   return cleanEditedNoteTags(tags, [...existing], available)
 }
 
-export const createNoteFor = async (slug: string, folderId: string | null, tag: string | null = null) => {
+export const createNoteFor = async (slug: string, folderId: string | null, tag: string | null = null, documentType?: string, data?: unknown) => {
   const user = await requireUser()
   if (!user) return fail("Sign in first.")
   const loaded = await loadMembership(user, slug)
@@ -1132,13 +1133,20 @@ export const createNoteFor = async (slug: string, folderId: string | null, tag: 
   }
   const id = new ObjectId()
   const document = newNoteDocument(id, loaded.workspace._id, user._id, parent)
+  if (documentType) {
+    document.documentType = documentType
+    document.autoTitle = false
+    try {
+      Object.assign(document, await encodeDocument(documentContext(toNote(document,false), {id:user._id.toString()}), data, "create"))
+    } catch { return fail("Unable to initialize document.") }
+  }
   if (tag !== null) {
     if (typeof tag !== "string" || !tag.trim()) return fail("Invalid tag.")
     document.tags = await prepareNoteTags(document, [tag], user._id, loaded.membership.role)
   }
   await (await notes()).insertOne(document)
   pushActivity(loaded.workspace, user, "created", document)
-  emitNoteWebhook("note.created", loaded.workspace, document)
+  emitNoteWebhook("note.created", loaded.workspace, document,user._id.toString())
   refresh()
   return { ok: true as const, id: id.toString() }
 }
@@ -1212,7 +1220,7 @@ export const deleteNoteFor = async (slug: string, noteId: string) => {
     await notes()
   ).updateOne({ _id: note._id }, { $set: { deletedAt: new Date(), updatedAt: new Date() } })
   pushActivity(loaded.workspace, user, "trashed", note)
-  emitNoteWebhook("note.trashed", loaded.workspace, note)
+  emitNoteWebhook("note.trashed", loaded.workspace, note,user._id.toString())
   refresh()
   return { ok: true as const }
 }
@@ -1239,7 +1247,7 @@ const restoreNoteWithAddress = async (slug: string, noteId: string) => {
     await notes()
   ).updateOne({ _id: note._id }, { $set: { deletedAt: null, updatedAt: new Date() } })
   pushActivity(loaded.workspace, user, "restored", note)
-  emitNoteWebhook("note.restored", loaded.workspace, note)
+  emitNoteWebhook("note.restored", loaded.workspace, note,user._id.toString())
   refresh()
   return { ok: true as const }
 }
@@ -1385,7 +1393,7 @@ export const searchWorkspaceFor = async (slug: string, query: string) => {
       .find({
         workspaceId: loaded.workspace._id,
         deletedAt: null,
-        $or: [{ title: regex }, { tags: regex }, { content: regex }],
+        $or: [{ title: regex }, { tags: regex }, { content: regex, documentType: { $exists: false } }, { documentSearch: regex }],
       })
       .limit(30)
       .toArray(),
@@ -1399,10 +1407,14 @@ export const searchWorkspaceFor = async (slug: string, query: string) => {
       .toArray(),
   ])
   return {
-    notes: foundNotes
+    notes: await Promise.all(foundNotes
       .map((note) => toNote(note, false))
       .filter((note) => canReadNote({ id: user._id.toString() }, note, loaded.membership))
-      .map((note) => ({ id: note.id, title: note.title, folderId: note.folderId })),
+      .map(async (record) => {
+        const note = await summarizeDocument(record,{id:user._id.toString()})
+        const result = await filterDocument("search",note,{...documentContext(record,{id:user._id.toString()}),query:trimmed})
+        return {id:record.id,title:result.title,folderId:record.folderId,documentType:record.documentType}
+      })),
     folders: foundFolders.map((folder) => ({
       id: folder._id.toString(),
       name: folder.name,
@@ -1411,6 +1423,7 @@ export const searchWorkspaceFor = async (slug: string, query: string) => {
 }
 
 export type NotePatch = {
+  documentData?: unknown
   revision: number
   content?: string
   title?: string
@@ -1560,6 +1573,7 @@ const patchNoteWithAddress = async (
   const record = toNote(note, false)
   const viewer = { id: user._id.toString() }
   const writing =
+    patch.documentData !== undefined ||
     patch.content !== undefined ||
     patch.title !== undefined ||
     patch.tags !== undefined ||
@@ -1577,6 +1591,14 @@ const patchNoteWithAddress = async (
   if (note.revision !== patch.revision) {
     return { ok: false as const, status: 409, error: "This note changed somewhere else.", revision: note.revision }
   }
+  if (writing) {
+    try {
+      const {title,content,documentData,tags,customCss}=await filterDocument("patch",
+        {title:patch.title,content:patch.content,documentData:patch.documentData,tags:patch.tags,customCss:patch.customCss},
+        {...documentContext(record,viewer),note:toNote(note,true)})
+      patch={...patch,title,content,documentData,tags,customCss}
+    } catch {return {ok:false as const,status:400,error:"Document update rejected."}}
+  }
   const $set: Partial<NoteDoc> = { updatedAt: new Date() }
   const $unset: Record<string, ""> = {}
   if (patch.title !== undefined) {
@@ -1586,7 +1608,15 @@ const patchNoteWithAddress = async (
     $set.title = normalizeNoteTitle(patch.title)
     $set.autoTitle = false
   }
-  if (patch.content !== undefined) {
+  if (patch.documentData !== undefined || (note.documentType && patch.content !== undefined)) {
+    if (!note.documentType || (patch.content !== undefined && patch.documentData !== undefined))
+      return {ok:false as const,status:400,error:"Invalid document patch."}
+    try {
+      Object.assign($set, await encodeDocument(documentContext(record,viewer),
+        patch.content !== undefined ? patch.content : patch.documentData,
+        patch.content !== undefined ? "import" : "patch", note.documentData))
+    } catch { return {ok:false as const,status:400,error:"Document update rejected."} }
+  } else if (patch.content !== undefined) {
     if (typeof patch.content !== "string") {
       return { ok: false as const, status: 400, error: "Invalid content." }
     }
@@ -1594,7 +1624,7 @@ const patchNoteWithAddress = async (
       return { ok: false as const, status: 400, error: "This note is too long." }
     }
     $set.content = patch.content
-    if (getRequestAuth()) $set.yjsState = markdownState(note, patch.content)
+    if (getRequestAuth() || note.yjsState) $set.yjsState = markdownState(note, patch.content)
     else $unset.yjsState = ""
     if (patch.title === undefined && note.autoTitle === true) {
       $set.title = noteTitleFromMarkdown(patch.content)
@@ -1735,7 +1765,7 @@ const patchNoteWithAddress = async (
   if (writing) {
     const workspace = await (await workspaces()).findOne({ _id: updated.workspaceId })
     if (workspace && patch.title !== undefined) pushActivity(workspace, user, "renamed", updated, note.title)
-    if (workspace) emitNoteWebhook("note.updated", workspace, updated)
+    if (workspace) emitNoteWebhook("note.updated", workspace, updated,user._id.toString())
   }
   refresh()
   return {

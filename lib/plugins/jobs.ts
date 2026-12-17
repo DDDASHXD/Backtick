@@ -75,9 +75,9 @@ async function schedule(c: Connection, event: string, id: string) {
     { upsert: true },
   )
 }
-export async function emitPluginEvent(workspace: string, event: string) {
+export async function emitPluginEvent(workspace: string, event: string, id?:string, actor?:string) {
   if (safe()) return
-  host.hooks.run(event, { workspace, event })
+  host.hooks.run(event, { workspace, event, id, actor })
   for await (const c of (await connections()).find({
     workspace,
     events: event,

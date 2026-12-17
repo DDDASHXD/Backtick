@@ -51,6 +51,7 @@ export type FolderRecord = {
 }
 
 export type NoteRecord = {
+  documentType?: string
   id: string
   workspaceId: string
   folderId: string | null
@@ -84,6 +85,7 @@ export type NoteRecord = {
 }
 
 export type NoteDocument = NoteRecord & {
+  documentData?: unknown
   content: string
   autoTitle: boolean
 }

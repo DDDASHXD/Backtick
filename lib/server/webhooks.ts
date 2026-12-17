@@ -463,8 +463,9 @@ export const emitNoteWebhook = (
   event: "note.created" | "note.updated" | "note.trashed" | "note.restored",
   workspace: WorkspaceDoc,
   note: Pick<NoteDoc, "_id" | "folderId" | "title">,
+  actor?:string,
 ) => {
-  void emitPluginEvent(workspace._id.toString(), event).catch(() => console.error("Plugin event unavailable"))
+  void emitPluginEvent(workspace._id.toString(), event,note._id.toString(),actor).catch(() => console.error("Plugin event unavailable"))
   void emitWorkspaceWebhook({ type: "note", event, workspace, note })
 }
 
@@ -473,6 +474,6 @@ export const emitFolderWebhook = (
   workspace: WorkspaceDoc,
   folder: Pick<FolderDoc, "_id" | "parentId" | "name">,
 ) => {
-  void emitPluginEvent(workspace._id.toString(), event).catch(() => console.error("Plugin event unavailable"))
+  void emitPluginEvent(workspace._id.toString(), event,folder._id.toString()).catch(() => console.error("Plugin event unavailable"))
   void emitWorkspaceWebhook({ type: "folder", event, workspace, folder })
 }

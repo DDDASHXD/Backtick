@@ -1,3 +1,5 @@
+import { markdownState } from "../collab/document-state"
+import { encodeDocument, documentContext } from "../plugins/documents"
 import { ObjectId } from "mongodb"
 
 import {
@@ -30,6 +32,10 @@ import { loadMembership } from "@/lib/server/store"
 import { canManageNote, canWriteNote } from "@/lib/permissions"
 import { newNoteDocument } from "@/lib/server/new-note"
 import { uniqueFolderSlug } from "@/lib/server/store"
+
+async function importFields(note: NoteDoc, content:string, actorId:string) {
+  return note.documentType ? encodeDocument(documentContext(toNote(note,false), {id:actorId}),content,"import",note.documentData) : {content, ...(note.yjsState ? {yjsState:markdownState(note,content)} : {})}
+}
 
 type Ok<T> = { ok: true } & T
 type Err = { ok: false; error: string; conflict?: NoteGitSync["conflict"] }
@@ -312,12 +318,11 @@ export const linkNoteGitSync = async (
         { _id: note._id },
         {
           $set: {
-            content,
+            ...await importFields(note, content,user._id.toString()),
             title: note.autoTitle ? titleFromPath : note.title,
             updatedAt: new Date(),
             revision: note.revision + 1,
           },
-          $unset: { yjsState: "" },
         },
       )
     }
@@ -529,7 +534,7 @@ export const pullNoteGitSync = async (
     { _id: note._id },
     {
       $set: {
-        content: remote.content,
+        ...await importFields(note, remote.content,user._id.toString()),
         updatedAt: new Date(),
         revision: note.revision + 1,
         gitSync: {
@@ -540,7 +545,6 @@ export const pullNoteGitSync = async (
           conflict: null,
         },
       },
-      $unset: { yjsState: "" },
     },
   )
   return { ok: true, content: remote.content }
@@ -578,7 +582,7 @@ export const resolveNoteGitConflict = async (
     { _id: note._id },
     {
       $set: {
-        content,
+        ...await importFields(note, content,user._id.toString()),
         updatedAt: new Date(),
         revision: note.revision + 1,
         gitSync: {
@@ -588,7 +592,6 @@ export const resolveNoteGitConflict = async (
           lastError: null,
         },
       },
-      $unset: { yjsState: "" },
     },
   )
   return { ok: true, content }
@@ -683,7 +686,7 @@ export const pullFolderGitSync = async (
           { _id: existing._id },
           {
             $set: {
-              content: remote.content,
+              ...await importFields(existing, remote.content,user._id.toString()),
               updatedAt: new Date(),
               revision: existing.revision + 1,
               gitSync: {
@@ -700,7 +703,6 @@ export const pullFolderGitSync = async (
                 fromFolder: true,
               },
             },
-            $unset: { yjsState: "" },
           },
         )
         updated += 1

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 
 import { SESSION_COOKIE } from "@/lib/cookie"
+import { localPlugin } from "@/lib/plugins/local"
 import { matchMount } from "@/lib/plugins/mounts"
 import { countUsers, getDb } from "@/lib/db"
 import { resolveUser } from "@/lib/server/session"
@@ -46,9 +47,22 @@ export const proxy = async (request: Request) => {
           "m.server": true,
           "m.mounts.0": { $exists: true },
         },
-        { projection: { "m.mounts": 1 } },
+        { projection: { "m.mounts": 1, "m.passThrough": 1 } },
       )
       .toArray()
+    const local = await localPlugin()
+    if (
+      local?.m.mounts?.length &&
+      !(await (
+        await getDb()
+      )
+        .collection<{ _id: string }>("plugins")
+        .findOne({ _id: local._id }))
+    )
+      installed.push({
+        _id: local._id,
+        m: { ...local.m, mounts: local.m.mounts },
+      })
     const target = matchMount(pathname, installed)
     if (target) {
       const headers = new Headers(request.headers)
