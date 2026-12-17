@@ -1,6 +1,6 @@
 {
   "name": "@backticknotes/plugin-sdk",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Author and package Backtick community plugins",
   "type": "module",
   "license": "UNLICENSED",
@@ -41,8 +41,10 @@
     "test": "npm run build && node --test test.mjs"
   },
   "dependencies": {
-    "esbuild": "^0.27.0",
+    "esbuild": "^0.28.2",
     "fflate": "^0.8.4",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33",
     "zod": "^4.6.7"
   },
   "devDependencies": {

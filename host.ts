@@ -74,6 +74,7 @@ export type FolderRecord = {
   gitSync?: FolderGitSync
 }
 export type NoteRecord = {
+  documentType?: string
   id: string
   workspaceId: string
   folderId: string | null
@@ -106,6 +107,7 @@ export type NoteRecord = {
   gitSync?: NoteGitSync
 }
 export type NoteDocument = NoteRecord & {
+  documentData?: unknown
   content: string
   autoTitle: boolean
 }
@@ -234,6 +236,7 @@ export type Action = {
   enabled: (context?: ActionContext) => boolean
 }
 export type NotePatch = {
+  documentData?: unknown
   revision: number
   content?: string
   title?: string
@@ -260,55 +263,200 @@ export type NotePatch = {
     commentAudience?: PublicationCommentAudience
   }
 }
+export type WorkspaceInviteDraft = {
+  email: string
+  role: "member" | "admin"
+  selectedUserId?: string
+}
+export type WorkspaceSetup = {
+  name: string
+  slug: string
+  invites: WorkspaceInviteDraft[]
+}
+type PublicResolution = {
+  canonicalPath: string
+  folders: FolderRecord[]
+  pages: NoteRecord[]
+  authorName?: string
+} & (
+  | { kind: "note"; note: NoteDoc; site: FolderDoc | null; folder: FolderDoc | null }
+  | { kind: "folder"; site: FolderDoc; folder: FolderDoc; indexNote: NoteDocument | null }
+)
+export type WorkspaceDoc = {
+  pins?: Record<string, string[]>
+  _id: ObjectId
+  name: string
+  slug: string
+  ownerId: ObjectId
+  kind: WorkspaceKind
+  createdAt: Date
+  logo?: IdentityImageDoc
+  banner?: IdentityImageDoc
+}
+export type MembershipDoc = {
+  sidebarPins?: string[]
+  _id: ObjectId
+  workspaceId: ObjectId
+  userId: ObjectId
+  role: WorkspaceRole
+  createdAt: Date
+}
+export type FolderDoc = {
+  _id: ObjectId
+  workspaceId: ObjectId
+  parentId: ObjectId | null
+  name: string
+  slug: string
+  siteSlug: string | null
+  siteOffline?: boolean
+  siteIndexNoteId: ObjectId | null
+  siteTitle?: string
+  siteDescription?: string
+  siteIndexable?: boolean
+  publishedAt: Date | null
+  createdAt: Date
+  updatedAt: Date
+  deletedAt: Date | null
+  hackmdImportId?: ObjectId
+  gitSync?: FolderGitSync
+}
+export type PublicationDoc = {
+  status: "draft" | "published"
+  description: string
+  coverPath: string | null
+  topics: string[]
+  slug: string | null
+  publishedAt: Date | null
+  commentsEnabled?: boolean
+  title?: string
+  indexable?: boolean
+  showAuthor?: boolean
+  showTopics?: boolean
+  commentAudience?: PublicationCommentAudience
+}
+export type NoteDoc = {
+  documentType?: string
+  documentData?: unknown
+  documentSearch?: string
+  _id: ObjectId
+  workspaceId: ObjectId
+  folderId: ObjectId | null
+  quick?: boolean
+  title: string
+  autoTitle?: boolean
+  content: string
+  /** Per-note CSS scoped to preview and rich editor surfaces. */
+  customCss?: string
+  /** Yjs document update; required for collab reconnect without duplicating Markdown. */
+  yjsState?: Binary
+  tags: string[]
+  createdBy: ObjectId
+  createdAt: Date
+  updatedAt: Date
+  deletedAt: Date | null
+  revision: number
+  shareSlug: string | null
+  shareView: ShareView
+  readPermission: Access
+  writePermission: Access
+  commentsEnabled: boolean
+  publication: PublicationDoc | null
+  attachmentIds?: ObjectId[]
+  hackmdImportId?: ObjectId
+  gitSync?: NoteGitSync
+}
+export type FolderSiteSettings = { title: string; description: string; indexable: boolean }
+export type PublicApiToken = {
+  id: string
+  name: string
+  prefix: string
+  scopes: ApiTokenScope[]
+  createdAt: string
+  lastUsedAt: string | null
+  expiresAt: string | null
+}
+export type PublicWebhook = {
+  id: string
+  workspaceId: string
+  workspaceSlug: string
+  workspaceName: string
+  folderId: string | null
+  folderName: string | null
+  name: string
+  url: string
+  active: boolean
+  createdAt: string
+  updatedAt: string
+}
+export type PublicWebhookDelivery = {
+  id: string
+  eventType: WebhookEventType
+  success: boolean
+  statusCode: number | null
+  error: string | null
+  durationMs: number
+  createdAt: string
+}
+
+export interface ObjectId { toString():string; toHexString():string; equals(other:unknown):boolean }
+type WithId<T> = T & {_id:ObjectId}
+type Binary = {value():Uint8Array}
+type UserDoc = { _id:ObjectId; name:string; email:string; role:AppRole; [key:string]:unknown }
+type IdentityImageDoc = {id:ObjectId}
+type PersonalAppearance = Record<string,unknown>
+type ParsedImage = unknown
+type ApiTokenScope = string
+type WebhookEventType = string
+
 export type HostModules = {
   mutations: {
-    setupAdmin: (formData: FormData) => Promise<any>
-    signIn: (formData: FormData) => Promise<any>
-    register: (formData: FormData) => Promise<any>
-    signOut: () => Promise<any>
-    acceptInvite: (formData: FormData) => Promise<any>
-    claimInvite: (token: string) => Promise<any>
-    saveAccount: (formData: FormData) => Promise<any>
-    createWorkspace: (input: any) => Promise<any>
-    renameWorkspace: (slug: string, name: string) => Promise<any>
-    removeWorkspace: (slug: string) => Promise<any>
-    leaveWorkspace: (slug: string) => Promise<any>
-    inviteToWorkspace: (slug: string, email: string, role: WorkspaceRole, selectedUserId?: string) => Promise<any>
-    removeWorkspaceMember: (slug: string, userId: string) => Promise<any>
-    changeWorkspaceRole: (slug: string, userId: string, role: WorkspaceRole) => Promise<any>
-    searchUsers: (slug: string | null, query: string) => Promise<any>
-    createFolder: (slug: string, parentId: string | null, name: string) => Promise<any>
-    renameFolder: (slug: string, folderId: string, name: string) => Promise<any>
-    deleteFolder: (slug: string, folderId: string) => Promise<any>
-    restoreFolder: (slug: string, folderId: string) => Promise<any>
-    publishFolder: (slug: string, folderId: string, siteSlug: string, indexNoteId: string | null, settings?: any) => Promise<any>
-    unpublishFolder: (slug: string, folderId: string) => Promise<any>
-    createNote: (slug: string, folderId: string | null, tag?: string | null) => Promise<any>
-    startQuickNote: (slug: string) => Promise<any>
-    duplicateNote: (slug: string, noteId: string) => Promise<any>
-    moveNote: (slug: string, noteId: string, destination: { folderId: string | null; quick: boolean }) => Promise<any>
-    deleteNote: (slug: string, noteId: string) => Promise<any>
-    restoreNote: (slug: string, noteId: string) => Promise<any>
-    toggleBookmark: (noteId: string) => Promise<any>
-    searchWorkspace: (slug: string, query: string) => Promise<any>
-    addComment: (noteId: string, body: string, context: CommentContext) => Promise<any>
-    removeComment: (commentId: string, context: CommentContext) => Promise<any>
-    setRegistrationAllowed: (allowed: boolean) => Promise<any>
-    createManagedUser: (formData: FormData) => Promise<any>
-    setUserRole: (userId: string, role: "admin" | "member") => Promise<any>
-    setUserDisabled: (userId: string, disabled: boolean) => Promise<any>
-    createInstanceInvite: (formData: FormData) => Promise<any>
-    revokeInvite: (inviteId: string) => Promise<any>
-    markNotificationRead: (id: string) => Promise<any>
-    markAllNotificationsRead: () => Promise<any>
-    respondToInvitation: (id: string, response: "accept" | "decline") => Promise<any>
-    createDeveloperApiToken: (formData: FormData) => Promise<any>
-    revokeDeveloperApiToken: (tokenId: string) => Promise<any>
-    createDeveloperWebhook: (formData: FormData) => Promise<any>
-    updateDeveloperWebhook: (formData: FormData) => Promise<any>
-    deleteDeveloperWebhook: (webhookId: string) => Promise<any>
-    pingDeveloperWebhook: (webhookId: string) => Promise<any>
-    loadDeveloperWebhookDeliveries: (webhookId: string) => Promise<any>
+    setupAdmin: (formData: FormData) => Promise<{ ok: false; error: string; }>
+    signIn: (formData: FormData) => Promise<{ ok: false; error: string; }>
+    register: (formData: FormData) => Promise<{ ok: false; error: string; }>
+    signOut: () => Promise<never>
+    acceptInvite: (formData: FormData) => Promise<{ ok: false; error: string; }>
+    claimInvite: (token: string) => Promise<{ ok: false; error: string; }>
+    saveAccount: (formData: FormData) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    createWorkspace: (input: WorkspaceSetup) => Promise<{ ok: false; error: string; } | { ok: true; slug: string; invitations: { failed: { email: string; error: string; }[]; linkOnly: number; }; }>
+    renameWorkspace: (slug: string, name: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    removeWorkspace: (slug: string) => Promise<{ ok: false; error: string; }>
+    leaveWorkspace: (slug: string) => Promise<{ ok: false; error: string; }>
+    inviteToWorkspace: (slug: string, email: string, role: WorkspaceRole, selectedUserId?: string) => Promise<{ ok: false; error: string; } | { ok: true; link: string; emailed: boolean; inApp: boolean; }>
+    removeWorkspaceMember: (slug: string, userId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    changeWorkspaceRole: (slug: string, userId: string, role: WorkspaceRole) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    searchUsers: (slug: string | null, query: string) => Promise<{ id: string; name: string; email: string; }[]>
+    createFolder: (slug: string, parentId: string | null, name: string) => Promise<{ ok: false; error: string; } | { ok: true; id: string; }>
+    renameFolder: (slug: string, folderId: string, name: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    deleteFolder: (slug: string, folderId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    restoreFolder: (slug: string, folderId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    publishFolder: (slug: string, folderId: string, siteSlug: string, indexNoteId: string | null, settings?: FolderSiteSettings) => Promise<{ ok: false; error: string; } | { ok: true; path: string; }>
+    unpublishFolder: (slug: string, folderId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    createNote: (slug: string, folderId: string | null, tag?: string | null, documentType?: string, data?: unknown) => Promise<{ ok: false; error: string; } | { ok: true; id: string; }>
+    startQuickNote: (slug: string) => Promise<{ ok: false; error: string; } | { ok: true; id: string; }>
+    duplicateNote: (slug: string, noteId: string) => Promise<{ ok: false; error: string; } | { ok: true; id: string; }>
+    moveNote: (slug: string, noteId: string, destination: { folderId: string | null; quick: boolean; }) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    deleteNote: (slug: string, noteId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    restoreNote: (slug: string, noteId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    toggleBookmark: (noteId: string) => Promise<{ ok: false; error: string; } | { ok: true; bookmarked: boolean; }>
+    searchWorkspace: (slug: string, query: string) => Promise<{ notes: { id: string; title: string; folderId: string | null; documentType: string | undefined; }[]; folders: { id: string; name: string; }[]; }>
+    addComment: (noteId: string, body: string, context: CommentContext) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    removeComment: (commentId: string, context: CommentContext) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    setRegistrationAllowed: (allowed: boolean) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    createManagedUser: (formData: FormData) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    setUserRole: (userId: string, role: "admin" | "member") => Promise<{ ok: false; error: string; } | { ok: true; }>
+    setUserDisabled: (userId: string, disabled: boolean) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    createInstanceInvite: (formData: FormData) => Promise<{ ok: false; error: string; } | { ok: true; link: string; emailed: boolean; inApp: boolean; }>
+    revokeInvite: (inviteId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    markNotificationRead: (id: string) => Promise<{ ok: false; error: string; } | { ok: true; readonly error?: undefined; }>
+    markAllNotificationsRead: () => Promise<{ ok: false; error: string; } | { ok: true; readonly error?: undefined; }>
+    respondToInvitation: (id: string, response: "accept" | "decline") => Promise<{ ok: false; error: string; } | { ok: true; slug: string; }>
+    createDeveloperApiToken: (formData: FormData) => Promise<{ ok: true; token: string; record: PublicApiToken; readonly error?: undefined; } | { ok: false; error: string; }>
+    revokeDeveloperApiToken: (tokenId: string) => Promise<{ ok: true; readonly error?: undefined; } | { ok: false; error: string; }>
+    createDeveloperWebhook: (formData: FormData) => Promise<{ ok: true; webhook: PublicWebhook; secret: string; } | { ok: false; error: string; }>
+    updateDeveloperWebhook: (formData: FormData) => Promise<{ ok: false; error: string; workspace?: undefined; membership?: undefined; } | { ok: true; webhook: PublicWebhook; }>
+    deleteDeveloperWebhook: (webhookId: string) => Promise<{ ok: false; error: string; workspace?: undefined; membership?: undefined; } | { ok: true; }>
+    pingDeveloperWebhook: (webhookId: string) => Promise<{ ok: false; error: string; workspace?: undefined; membership?: undefined; } | { success: boolean; statusCode: number | null; error: string | null; durationMs: number; id: string; ok: true; }>
+    loadDeveloperWebhookDeliveries: (webhookId: string) => Promise<{ ok: false; error: string; workspace?: undefined; membership?: undefined; } | { ok: true; deliveries: PublicWebhookDelivery[]; }>
   }
   editor: {
     subscribeNoteActions: (listener: () => void) => any
@@ -326,89 +474,76 @@ export type HostModules = {
     registerPluginAction: (spec: ActionSpec) => any
   }
   queries: {
-    publicUser: (user: any) => any
-    membershipFor: (userId: any, workspaceId: any) => Promise<any>
-    workspaceBySlug: (slug: string) => Promise<any>
-    getShellData: any
-    getNoteForUser: (slug: string, noteId: string, includeQuickDraft?: any) => Promise<any>
-    getMembers: (slug: string) => Promise<any>
-    getAdminOverview: () => Promise<any>
-    getAdminUsers: () => Promise<any>
-    getInvitePreview: (token: string, user: any) => Promise<any>
-    loadReadableNote: (note: any, user: any) => Promise<any>
-    getSharedNote: (shareSlug: string) => Promise<any>
-    getComments: (noteId: string, surface: "share" | "publication", viewerId?: string | null, canManage?: any) => Promise<any>
-    resolvePublic: (segments: string[]) => Promise<any>
+    publicUser: (user: UserDoc) => PublicUser
+    membershipFor: (userId: ObjectId, workspaceId: ObjectId) => Promise<WithId<MembershipDoc> | null>
+    workspaceBySlug: (slug: string) => Promise<WithId<WorkspaceDoc> | null>
+    getShellData: () => Promise<ShellData | null>
+    getNoteForUser: (slug: string, noteId: string, includeQuickDraft?: boolean) => Promise<{ user: PublicUser; workspace: { id: string; name: string; slug: string; kind: WorkspaceKind; role: WorkspaceRole; }; note: NoteDocument; folders: FolderRecord[]; authorName: string | undefined; } | null>
+    getMembers: (slug: string) => Promise<{ workspace: { id: string; name: string; slug: string; kind: WorkspaceKind; role: WorkspaceRole; bannerUrl: string | undefined; logoUrl: string | undefined; }; members: MemberRecord[]; invites: InviteRecord[]; } | null>
+    getAdminOverview: () => Promise<{ counts: { users: number; workspaces: number; notes: number; published: number; sites: number; comments: number; }; registrationAllowed: boolean; } | null>
+    getAdminUsers: () => Promise<{ people: { id: string; name: string; email: string; role: AppRole; disabled: boolean; }[]; invites: InviteRecord[]; currentUserId: string; } | null>
+    getInvitePreview: (token: string, user: UserDoc | null) => Promise<{ email: null; workspaceName: null; accountExists: boolean; signedIn: boolean; } | { email: string; workspaceName: string | null; accountExists: boolean; signedIn: boolean; } | null>
+    loadReadableNote: (note: NoteDoc, user: UserDoc | null) => Promise<{ note: NoteDocument; canWrite: boolean; canManage: boolean; isMember: boolean; folders: FolderRecord[]; } | null>
+    getSharedNote: (shareSlug: string) => Promise<{ authorName: string; viewer: PublicUser | null; editorPreferences: PersonalAppearance | undefined; workspaceNotePath: string | null; note: NoteDocument; canWrite: boolean; canManage: boolean; isMember: boolean; folders: FolderRecord[]; } | null>
+    getComments: (noteId: string, surface: "share" | "publication", viewerId?: string | null, canManage?: boolean) => Promise<{ id: string; body: string; createdAt: string; authorName: string; canRemove: boolean; }[]>
+    resolvePublic: (segments: string[]) => Promise<PublicResolution | null>
   }
   store: {
-    loadMembership: (user: any, slug: string) => Promise<any>
-    uniqueFolderSlug: (workspaceId: any, parentId: any, base: string, except?: any) => Promise<any>
-    setupAccount: (name: string, email: string, password: string) => Promise<any>
-    registerAccount: (input: { name: string; email: string; password: string }) => Promise<any>
-    login: (email: string, password: string) => Promise<any>
-    logout: () => Promise<any>
-    acceptNewInvite: (input: {
-  token: string
-  name: string
-  password: string
-}) => Promise<any>
-    updateProfile: (input: {
-  name: string
-  currentPassword: string
-  nextPassword: string
-}) => Promise<any>
-    createTeam: (name: string, address?: any, workspaceId?: any) => Promise<any>
-    renameTeam: (slug: string, name: string) => Promise<any>
-    deleteTeam: (slug: string) => Promise<any>
-    canInvite: (role: WorkspaceRole) => any
-    searchPeople: (slug: string | null, query: string) => Promise<any>
-    inviteMember: (slug: string, email: string, role: WorkspaceRole, selectedUserId?: string) => Promise<any>
-    sendWorkspaceInvites: (slug: string, drafts: any) => Promise<any>
-    leaveWorkspaceForCurrentUser: (slug: string) => Promise<any>
-    removeMember: (slug: string, userId: string) => Promise<any>
-    setMemberRole: (slug: string, userId: string, role: WorkspaceRole) => Promise<any>
-    createFolderFor: (...args: any[]) => Promise<any>
-    renameFolderFor: (...args: any[]) => Promise<any>
-    deleteFolderFor: (slug: string, folderId: string) => Promise<any>
-    restoreFolderFor: (...args: any[]) => Promise<any>
-    checkFolderSiteAddressFor: (slug: string, folderId: string, address: string) => Promise<any>
-    publishFolderFor: (...args: any[]) => Promise<any>
-    unpublishFolderFor: (...args: any[]) => Promise<any>
-    createNoteFor: (slug: string, folderId: string | null, tag?: string | null) => Promise<any>
-    startQuickNoteFor: (slug: string) => Promise<any>
-    duplicateNoteFor: (slug: string, noteId: string) => Promise<any>
-    deleteNoteFor: (slug: string, noteId: string) => Promise<any>
-    restoreNoteFor: (...args: any[]) => Promise<any>
-    moveNoteFor: (...args: any[]) => Promise<any>
-    toggleBookmarkFor: (noteId: string) => Promise<any>
-    searchWorkspaceFor: (slug: string, query: string) => Promise<any>
-    checkNoteAddressFor: (user: any, noteId: string, addressType: string | null, inputSlug: string | null) => Promise<any>
-    createQuickNoteFor: (user: any, noteId: string, input: unknown) => Promise<any>
-    patchNoteFor: (user: any, noteId: string, patch: NotePatch, shareSlug?: string | null) => Promise<any>
-    addCommentFor: (noteId: string, body: string, context: CommentContext) => Promise<any>
-    deleteCommentFor: (commentId: string, context: CommentContext) => Promise<any>
-    adminSetRegistrationAllowed: (allowed: boolean) => Promise<any>
-    adminCreateAccount: (input: {
-  name: string
-  email: string
-  password: string
-  role: "admin" | "member"
-}) => Promise<any>
-    adminSetRoleFor: (userId: string, role: "admin" | "member") => Promise<any>
-    adminSetDisabledFor: (userId: string, disabled: boolean) => Promise<any>
-    adminInviteFor: (email: string, role: "admin" | "member") => Promise<any>
-    deleteInviteFor: (inviteId: string) => Promise<any>
-    claimOpenInvite: (token: string) => Promise<any>
-    respondToInvitationFor: (notificationId: string, response: "accept" | "decline") => Promise<any>
-    saveUpload: (input: any) => Promise<any>
+    loadMembership: (user: UserDoc, slug: string) => Promise<{ workspace: WithId<WorkspaceDoc>; membership: WithId<MembershipDoc>; } | null>
+    uniqueFolderSlug: (workspaceId: ObjectId, parentId: ObjectId | null, base: string, except?: ObjectId) => Promise<string>
+    setupAccount: (name: string, email: string, password: string) => Promise<{ ok: false; error: string; } | { ok: true; slug: string; }>
+    registerAccount: (input: { name: string; email: string; password: string; }) => Promise<{ ok: false; error: string; } | { ok: true; slug: string; }>
+    login: (email: string, password: string) => Promise<{ ok: false; error: string; } | { ok: true; slug: string; }>
+    logout: () => Promise<void>
+    acceptNewInvite: (input: { token: string; name: string; password: string; }) => Promise<{ ok: false; error: string; } | { ok: true; slug: string; }>
+    updateProfile: (input: { name: string; currentPassword: string; nextPassword: string; }) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    createTeam: (name: string, address?: string, workspaceId?: ObjectId) => Promise<{ ok: false; error: string; } | { ok: true; slug: string; workspaceId: ObjectId; }>
+    renameTeam: (slug: string, name: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    deleteTeam: (slug: string) => Promise<{ ok: false; error: string; } | { ok: true; slug: string; }>
+    canInvite: (role: WorkspaceRole) => role is "admin" | "owner"
+    searchPeople: (slug: string | null, query: string) => Promise<{ id: string; name: string; email: string; }[]>
+    inviteMember: (slug: string, email: string, role: WorkspaceRole, selectedUserId?: string) => Promise<{ ok: false; error: string; } | { ok: true; link: string; emailed: boolean; inApp: boolean; }>
+    sendWorkspaceInvites: (slug: string, drafts: WorkspaceInviteDraft[]) => Promise<{ failed: { email: string; error: string; }[]; linkOnly: number; }>
+    leaveWorkspaceForCurrentUser: (slug: string) => Promise<{ ok: false; error: string; } | { ok: true; slug: string | null; }>
+    removeMember: (slug: string, userId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    setMemberRole: (slug: string, userId: string, role: WorkspaceRole) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    createFolderFor: (slug: string, parentId: string | null, name: string) => Promise<{ ok: false; error: string; } | { ok: true; id: string; }>
+    renameFolderFor: (slug: string, folderId: string, name: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    deleteFolderFor: (slug: string, folderId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    restoreFolderFor: (slug: string, folderId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    checkFolderSiteAddressFor: (slug: string, folderId: string, address: string) => Promise<{ available: boolean; } | null>
+    publishFolderFor: (slug: string, folderId: string, siteSlug: string, indexNoteId: string | null, settings?: FolderSiteSettings | undefined) => Promise<{ ok: false; error: string; } | { ok: true; path: string; }>
+    unpublishFolderFor: (slug: string, folderId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    createNoteFor: (slug: string, folderId: string | null, tag?: string | null, documentType?: string, data?: unknown) => Promise<{ ok: false; error: string; } | { ok: true; id: string; }>
+    startQuickNoteFor: (slug: string) => Promise<{ ok: false; error: string; } | { ok: true; id: string; }>
+    duplicateNoteFor: (slug: string, noteId: string) => Promise<{ ok: false; error: string; } | { ok: true; id: string; }>
+    deleteNoteFor: (slug: string, noteId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    restoreNoteFor: (slug: string, noteId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    moveNoteFor: (slug: string, noteId: string, destination: { folderId: string | null; quick: boolean; }) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    toggleBookmarkFor: (noteId: string) => Promise<{ ok: false; error: string; } | { ok: true; bookmarked: boolean; }>
+    searchWorkspaceFor: (slug: string, query: string) => Promise<{ notes: { id: string; title: string; folderId: string | null; documentType: string | undefined; }[]; folders: { id: string; name: string; }[]; }>
+    checkNoteAddressFor: (user: UserDoc, noteId: string, addressType: string | null, inputSlug: string | null) => Promise<{ ok: false; status: number; error: string; available?: undefined; } | { ok: true; available: boolean; status?: undefined; readonly error?: undefined; }>
+    createQuickNoteFor: (user: UserDoc, noteId: string, input: unknown) => Promise<{ ok: false; status: number; error: string; revision?: undefined; } | { ok: true; revision: number; status?: undefined; readonly error?: undefined; }>
+    patchNoteFor: (user: UserDoc, noteId: string, patch: NotePatch, shareSlug?: string | null) => Promise<{ ok: false; status: number; error: string; revision?: undefined; updatedAt?: undefined; title?: undefined; autoTitle?: undefined; customCss?: undefined; settings?: undefined; } | { ok: false; status: number; error: string; revision: number | undefined; updatedAt?: undefined; title?: undefined; autoTitle?: undefined; customCss?: undefined; settings?: undefined; } | { ok: true; revision: number; updatedAt: string; title: string; autoTitle: boolean; customCss: string; settings: { shareSlug: string | null; shareView: ShareView; readPermission: Access; writePermission: Access; commentsEnabled: boolean; published: boolean; publicationSlug: string | null; publicationDescription: string; publicationCover: string | null; publicationTopics: string[]; publicationCommentsEnabled: boolean; publicationTitle: string; publicationIndexable: boolean; publicationShowAuthor: boolean; publicationShowTopics: boolean; publicationCommentAudience: "workspace" | "signed-in" | "managers"; publicPath: string | null; workspaceNotePath: string | null; tags: string[]; } | undefined; status?: undefined; readonly error?: undefined; }>
+    addCommentFor: (noteId: string, body: string, context: CommentContext) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    deleteCommentFor: (commentId: string, context: CommentContext) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    adminSetRegistrationAllowed: (allowed: boolean) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    adminCreateAccount: (input: { name: string; email: string; password: string; role: "admin" | "member"; }) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    adminSetRoleFor: (userId: string, role: "admin" | "member") => Promise<{ ok: false; error: string; } | { ok: true; }>
+    adminSetDisabledFor: (userId: string, disabled: boolean) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    adminInviteFor: (email: string, role: "admin" | "member") => Promise<{ ok: false; error: string; } | { ok: true; link: string; emailed: boolean; inApp: boolean; }>
+    deleteInviteFor: (inviteId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
+    claimOpenInvite: (token: string) => Promise<{ ok: false; error: string; } | { ok: true; slug: string; }>
+    respondToInvitationFor: (notificationId: string, response: "accept" | "decline") => Promise<{ ok: false; error: string; } | { ok: true; slug: string; }>
+    saveUpload: (input: { user: UserDoc; noteId: string | null; draftNoteId?: string | null; shareSlug?: string | null; image: ParsedImage; }) => Promise<{ ok: false; error: string; } | { ok: true; id: string; }>
   }
   session: {
     resolveUser: (token: string | undefined | null) => Promise<any>
     getCurrentUser: () => Promise<any>
     getRenderUser: any
-    setSessionCookie: (user: any, sessionId: any) => Promise<any>
+    setSessionCookie: (user: UserDoc, sessionId: any) => Promise<any>
     clearSessionCookie: () => Promise<any>
-    startSession: (user: any) => Promise<any>
+    startSession: (user: UserDoc) => Promise<any>
     endSession: () => Promise<any>
   }
   permissions: {
@@ -458,9 +593,9 @@ export type HostModules = {
     invalidateUserCount: () => any
     oid: (id: string) => any
     idString: (id: any) => any
-    toFolder: (folder: any) => any
-    publicationPreferences: (publication: any) => any
-    toNote: (note: any, withContent: boolean) => any
+    toFolder: (folder: FolderDoc) => any
+    publicationPreferences: (publication: PublicationDoc | null) => any
+    toNote: (note: NoteDoc, withContent: boolean) => any
   }
   auth: {
     getRequestAuth: () => any

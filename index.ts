@@ -1,3 +1,7 @@
+import type { NoteDocument, NotePatch } from "./host.js"
+import type { ReactNode } from "react"
+import type { Doc } from "yjs"
+import type { Awareness } from "y-protocols/awareness"
 import type { Manifest } from "./manifest.js"
 import type {
   ShellData,
@@ -66,6 +70,59 @@ type Events = {
   intercept: <T = unknown>(name: string, handler: (value: T) => unknown) => void
   emit: (name: string, value: unknown) => unknown
 }
+type Awaitable<T> = T | Promise<T>
+export type DocumentContext = {
+  id: string
+  workspaceId: string
+  type: string
+  actor: { id: string } | null
+}
+export type DocumentProvider<T = unknown> = {
+  create?(ctx: DocumentContext & { data: unknown }): Awaitable<T>
+  patch?(ctx: DocumentContext & { data: unknown; previous: T }): Awaitable<T>
+  serialize?(ctx: DocumentContext & { data: T }): Awaitable<string>
+  deserialize?(ctx: DocumentContext & { content: string }): Awaitable<T>
+  search?(ctx: DocumentContext & { data: T }): Awaitable<string>
+  resolve?(
+    ctx: DocumentContext & { note: NoteDocument },
+  ): Awaitable<
+    Partial<Pick<NoteDocument, "title" | "content" | "documentData">>
+  >
+  summary?(
+    ctx: DocumentContext & { note: NoteRecord },
+  ): Awaitable<{ title?: string }>
+  renderPublic?(
+    ctx: DocumentContext & { note: NoteDocument; surface: "share" | "publish" },
+  ): Awaitable<ReactNode>
+  export?(ctx: DocumentContext & { note: NoteDocument }): Awaitable<Response>
+}
+export type DocumentStages = {
+  resolve: NoteDocument
+  patch: Pick<
+    NotePatch,
+    "title" | "content" | "documentData" | "tags" | "customCss"
+  >
+  search: NoteRecord
+  public: ReactNode
+}
+export type Room = {
+  doc: Doc
+  awareness: Awareness
+  canWrite: boolean
+  local: { id: string; name: string; color: string }
+  whenSynced: Promise<void>
+}
+export type DocumentProps = Context & {
+  note: NoteDocument
+  writable: boolean
+  manageable: boolean
+  children?: ReactNode
+}
+export type HostUI = Record<string, ComponentType<any>> & {
+  Button: ComponentType<any>
+  Input: ComponentType<any>
+  NoteCard: ComponentType<any>
+}
 export type Client = Lifecycle &
   Events & {
     manifest: Manifest
@@ -86,6 +143,47 @@ export type Client = Lifecycle &
       getActionHost(): ActionContext | null
     }
     React: typeof import("react")
+    ui: HostUI
+    wrap(
+      name: string,
+      component: ComponentType<any>,
+      match?: (props: Record<string, unknown>) => boolean,
+    ): void
+    route(
+      segment: string,
+      component: ComponentType<
+        Context & { segments: string[]; children?: ReactNode }
+      >,
+    ): void
+    newItem(label: string, run: () => void): void
+    dropTarget(
+      selector: string,
+      accept: (event: DragEvent) => boolean,
+      drop: (event: DragEvent) => void,
+    ): void
+    document(
+      name: string,
+      views: {
+        editor: ComponentType<DocumentProps>
+        row?: ComponentType<
+          Context & { note: NoteRecord; isList: boolean; children?: ReactNode }
+        >
+      },
+    ): void
+    documents: {
+      read(id: string): Promise<NoteDocument>
+      patch(
+        id: string,
+        patch: NotePatch,
+      ): Promise<{ revision: number; title: string; updatedAt: string }>
+      create(
+        type: string,
+        data?: unknown,
+        folderId?: string | null,
+        tag?: string | null,
+      ): ReturnType<HostModules["mutations"]["createNote"]>
+    }
+    room(id: string, listener: (session: Room | null) => void): () => void
     register: (
       name: string,
       component: ComponentType<any>,
@@ -100,6 +198,18 @@ export type Client = Lifecycle &
 export type Server = Lifecycle &
   Events & {
     manifest: Manifest
+    onDocument<S extends keyof DocumentStages>(
+      stage: S,
+      handler: (
+        value: DocumentStages[S],
+        ctx: DocumentContext & {
+          query?: string
+          surface?: string
+          note?: NoteDocument
+        },
+      ) => Awaitable<DocumentStages[S] | undefined>,
+    ): void
+    document<T = unknown>(name: string, provider: DocumentProvider<T>): void
     publicRoute: (
       handler: (
         request: Request,
@@ -156,7 +266,9 @@ export const app = {
       request<T>("http", { action, body }),
   },
   notes: () =>
-    request<{ id: string; title: string; updated: string }[]>("notes"),
+    request<
+      { id: string; title: string; updated: string; documentType?: string }[]
+    >("notes"),
   editor: {
     read: () => request<string>("read"),
     edit: (

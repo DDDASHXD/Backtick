@@ -68,6 +68,8 @@ export const manifest = z
       .optional(),
     scopes: z.array(settingScope).min(1).max(3).default(["workspace"]),
     client: z.boolean().default(false),
+    documents: z.array(z.strictObject({ id: key, label })).optional(),
+    passThrough: z.array(z.string().startsWith("/")).optional(),
     mounts: z
       .array(z.string().regex(/^\/(?:[A-Za-z0-9_~-]+(?:\/[A-Za-z0-9_~-]+)*)?$/))
       .optional(),
@@ -141,6 +143,18 @@ export const manifest = z
       .optional(),
   })
   .superRefine((m, c) => {
+    if (
+      m.documents?.length &&
+      (!m.server ||
+        !m.client ||
+        !m.scopes.includes("instance") ||
+        new Set(m.documents.map((d) => d.id)).size !== m.documents.length)
+    )
+      c.addIssue({
+        code: "custom",
+        message:
+          "Document types need unique IDs and instance client and server entries",
+      })
     if (m.mounts?.length && (!m.server || !m.scopes.includes("instance")))
       c.addIssue({
         code: "custom",

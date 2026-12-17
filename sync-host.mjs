@@ -29,6 +29,75 @@ types.push(
     )
     .getText(patch),
 )
+const root = process.argv[2]
+const config = ts.parseJsonConfigFileContent(
+  ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile).config,
+  ts.sys,
+  root,
+)
+const sources = ["server/store", "server/queries", "server/mutations"]
+const program = ts.createProgram(
+  sources.map((file) => join(root, "lib", file + ".ts")),
+  config.options,
+)
+const checker = program.getTypeChecker()
+const include = (file, names) => {
+  const source = ts.createSourceFile(
+    file + ".ts",
+    read(file),
+    ts.ScriptTarget.Latest,
+  )
+  for (const node of source.statements)
+    if (ts.isTypeAliasDeclaration(node) && names.includes(node.name.text))
+      types.push(node.getText(source))
+}
+include("workspace-setup", ["WorkspaceSetup", "WorkspaceInviteDraft"])
+include("server/queries", ["PublicResolution"])
+include("db", [
+  "MembershipDoc",
+  "WorkspaceDoc",
+  "NoteDoc",
+  "FolderDoc",
+  "PublicationDoc",
+])
+include("folder-site", ["FolderSiteSettings"])
+include("server/api-tokens", ["PublicApiToken"])
+include("server/webhooks", ["PublicWebhook", "PublicWebhookDelivery"])
+types.push(`
+export interface ObjectId { toString():string; toHexString():string; equals(other:unknown):boolean }
+type WithId<T> = T & {_id:ObjectId}
+type Binary = {value():Uint8Array}
+type UserDoc = { _id:ObjectId; name:string; email:string; role:AppRole; [key:string]:unknown }
+type IdentityImageDoc = {id:ObjectId}
+type PersonalAppearance = Record<string,unknown>
+type ParsedImage = unknown
+type ApiTokenScope = string
+type WebhookEventType = string
+`)
+function contracts(file) {
+  const source = program.getSourceFile(join(root, "lib", file + ".ts"))
+  const signatures = []
+  for (const symbol of checker.getExportsOfModule(
+    checker.getSymbolAtLocation(source),
+  )) {
+    const fn = checker
+      .getTypeOfSymbolAtLocation(symbol, source)
+      .getCallSignatures()[0]
+    if (!fn) continue
+    const signature = checker.signatureToString(
+      fn,
+      source,
+      ts.TypeFormatFlags.NoTruncation |
+        ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope |
+        ts.TypeFormatFlags.WriteArrowStyleSignature,
+      ts.SignatureKind.Call,
+    )
+    if (signature.includes("import("))
+      throw Error("Non-portable signature: " + symbol.name)
+    signatures.push("    " + symbol.name + ": " + signature)
+  }
+  return signatures.join("\n")
+}
 // Preserve parameter names and portable annotations. Internal Node, database and
 // Next types stay loose so browser extensions need no host build dependencies.
 const portable = new Set(
@@ -72,6 +141,8 @@ const surfaces = Object.entries(modules).map(([name, file]) => {
     read(file),
     ts.ScriptTarget.Latest,
   )
+  if (sources.includes(file))
+    return "  " + name + ": {\n" + contracts(file) + "\n  }"
   const names = new Map()
   for (const node of source.statements) {
     if (!node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
