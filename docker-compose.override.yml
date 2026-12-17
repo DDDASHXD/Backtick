@@ -1,0 +1,7 @@
+# Local port publish. `docker compose up` merges this file.
+# A deployment that points at docker-compose.yml directly does not.
+
+services:
+  app:
+    ports:
+      - "${BACKTICK_PORT:-3000}:3000"

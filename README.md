@@ -28,7 +28,7 @@ docker compose up -d
 
 This pulls `ghcr.io/dddashxd/backtick` and starts MongoDB beside it. The first start stores a database password and a session secret in the `secrets` volume. Open [http://localhost:3000](http://localhost:3000). The first visit creates the admin account. Further accounts are created by an admin or by invite. An admin can allow public registration under **Admin → Settings**.
 
-Set `APP_URL` in `.env` when people open Backtick on a public domain, for example `https://notes.example.com`. Set `SESSION_SECRET` only when you want to choose that secret yourself. `BACKTICK_PORT` changes the published host port. The image tag is `BACKTICK_VERSION`, default `0.0.1`.
+Set `APP_URL` in `.env` when people open Backtick on a public domain, for example `https://notes.example.com`. Set `SESSION_SECRET` only when you want to choose that secret yourself. On this machine, `docker compose up` publishes port 3000. `BACKTICK_PORT` changes that host port. The Compose file itself only exposes container port 3000, so a reverse proxy can reach the app without binding a host port. The image tag is `BACKTICK_VERSION`, default `0.0.1`.
 
 ## Configuration
 

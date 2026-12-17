@@ -25,8 +25,8 @@ services:
   app:
     stop_grace_period: 45s
     image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.1}
-    ports:
-      - "${BACKTICK_PORT:-3000}:3000"
+    expose:
+      - "3000"
     env_file:
       - path: .env
         required: false
