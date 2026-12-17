@@ -39,7 +39,7 @@ Declare `"documents": [{"id":"entry","label":"Entry"}]` with client, server and 
 
 ### Host UI in native clients
 
-With SDK 1.3 and Backtick 0.0.5 or newer, import components in `src/client.tsx` or read them from `api.ui`. Backtick supplies the live components and theme. Updating the app updates their appearance after reload, provided the props remain compatible.
+With SDK 1.3 and Backtick 0.0.6 or newer, import components in `src/client.tsx` or read them from `api.ui`. Backtick supplies the live components and theme. Updating the app updates their appearance after reload, provided the props remain compatible.
 
 ```tsx
 import { Button, Input, toast } from "@backticknotes/plugin-sdk/host-ui"
