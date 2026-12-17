@@ -23,3 +23,24 @@ test("uses native view context", async () => {
     delete globalThis.__backtick
   }
 })
+test("public mounts require an instance server entry", () => {
+  const pkg = JSON.parse(readFileSync("example/manifest.json"))
+  pkg.mounts = ["/example"]
+  assert.equal(manifest.safeParse(pkg).success, false)
+  assert.ok(manifest.parse({ ...pkg, scopes: ["instance"], server: true }))
+})
+test("raw view requests return the original response", async () => {
+  const response = new Response("ok", { status: 201 })
+  globalThis.__backtick = {
+    fetch: async (init, query) => {
+      assert.equal(init.method, "PUT")
+      assert.equal(query, "a=b")
+      return response
+    },
+  }
+  try {
+    assert.equal(await app.fetch({ method: "PUT" }, "a=b"), response)
+  } finally {
+    delete globalThis.__backtick
+  }
+})

@@ -23,7 +23,16 @@ for (const entry of ["main", "settings", "client", "server"]) {
     outdir: "dist",
     jsx: "automatic",
     define: { "process.env.NODE_ENV": '"production"' },
-    loader: { ".svg": "dataurl", ".png": "dataurl", ".woff2": "dataurl" },
+    loader: {
+      ".wasm": "binary",
+      ".jpg": "dataurl",
+      ".webp": "dataurl",
+      ".gif": "dataurl",
+      ".woff": "dataurl",
+      ".svg": "dataurl",
+      ".png": "dataurl",
+      ".woff2": "dataurl",
+    },
     write: false,
     bundle: true,
     platform: entry === "server" ? "node" : "browser",
@@ -32,7 +41,11 @@ for (const entry of ["main", "settings", "client", "server"]) {
   })
   for (const file of outputFiles) {
     const extension = file.path.endsWith(".css") ? "css" : "js"
-    if (extension === "css" && (entry === "client" || entry === "server"))
+    if (extension === "css" && entry === "client") {
+      files["client.css"] = file.contents
+      continue
+    }
+    if (extension === "css" && entry === "server")
       throw Error(
         "Import CSS in a view or use inline styles in client components",
       )
@@ -44,9 +57,9 @@ for (const name of ["LICENSE", "README.md"])
   if (existsSync(name)) files[name] = readFileSync(name)
 const bytes = zipSync(files)
 if (
-  Object.values(files).reduce((n, f) => n + f.length, 0) > 2097152 ||
-  bytes.length > 2097152
+  Object.values(files).reduce((n, f) => n + f.length, 0) > 33554432 ||
+  bytes.length > 33554432
 )
-  throw Error("Plugin exceeds 2 MiB")
+  throw Error("Plugin exceeds 32 MiB")
 writeFileSync("plugin.zip", bytes)
 console.log(m.id, m.version, bytes.length, "bytes")

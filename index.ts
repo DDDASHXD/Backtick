@@ -1,3 +1,20 @@
+import type { Manifest } from "./manifest.js"
+import type {
+  ShellData,
+  NoteRecord,
+  Action,
+  ActionContext,
+  HostModules,
+} from "./host.js"
+export type * from "./host.js"
+
+type Transport = (
+  init?: RequestInit,
+  query?: string | URLSearchParams,
+) => Promise<Response>
+export type Core = Omit<HostModules, "mutations" | "editor" | "actions"> & {
+  ObjectId: any
+}
 export type { Manifest } from "./manifest.js"
 type Fields = Record<string, string | number | boolean>
 export type Row<T = Fields> = {
@@ -20,6 +37,7 @@ export type Lifecycle = {
   onUnload: (callback: () => void | Promise<void>) => void
 }
 type Bridge = {
+  fetch: Transport
   root: HTMLElement
   workspace: string
   noteId: string | null
@@ -36,14 +54,37 @@ export type Context = {
   workspace: string
   slug: string
   noteId: string | null
-  notes: unknown[]
+  notes: NoteRecord[]
+  name: string
+  pathname: string
+  shellData: ShellData
+  manager: boolean
+  items: import("./manifest.js").Active[]
+  choices: { name: string; scope: SettingScope; plugin: string }[]
 }
 type Events = {
-  intercept: (name: string, handler: (value: unknown) => unknown) => void
+  intercept: <T = unknown>(name: string, handler: (value: T) => unknown) => void
   emit: (name: string, value: unknown) => unknown
 }
 export type Client = Lifecycle &
   Events & {
+    manifest: Manifest
+    fetch: Transport
+    invalidate: () => void
+    router: {
+      push(href: string): void
+      replace(href: string): void
+      refresh(): void
+      back(): void
+      forward(): void
+      prefetch(href: string): void
+    }
+    mutations: HostModules["mutations"]
+    editor: HostModules["editor"]
+    actions: Omit<HostModules["actions"], "listActions" | "getActionHost"> & {
+      listActions(): Action[]
+      getActionHost(): ActionContext | null
+    }
     React: typeof import("react")
     register: (
       name: string,
@@ -58,11 +99,23 @@ export type Client = Lifecycle &
   }
 export type Server = Lifecycle &
   Events & {
+    manifest: Manifest
+    publicRoute: (
+      handler: (
+        request: Request,
+        user: null,
+        core: Core,
+      ) => Promise<Response> | Response,
+    ) => void
     role: "web" | "collaboration"
     db: any
     process: any
     route: (
-      handler: (request: Request, user: any) => Promise<Response> | Response,
+      handler: (
+        request: Request,
+        user: any,
+        core: Core,
+      ) => Promise<Response> | Response,
     ) => void
     provide: (name: string, service: (...args: any[]) => any) => void
   }
@@ -80,6 +133,7 @@ function collection<T extends Fields = Fields>(name: string) {
   }
 }
 export const app = {
+  fetch: ((init, query) => bridge().fetch(init, query)) as Transport,
   db: { collection },
   get workspace() {
     return bridge().workspace
