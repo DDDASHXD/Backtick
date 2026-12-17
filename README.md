@@ -1,6 +1,6 @@
 # Backtick extensions · API 3
 
-Use [Backtick 0.0.5 or newer](https://github.com/DDDASHXD/Backtick) with [SDK 1.3](https://www.npmjs.com/package/@backticknotes/plugin-sdk). Existing API 3 archives still work. API 1 and 2 archives need a port. Remove old packages before upgrading and back up your database, upload and plugin volumes, credentials and session secret.
+Use [Backtick 0.0.6 or newer](https://github.com/DDDASHXD/Backtick) with [SDK 1.3](https://www.npmjs.com/package/@backticknotes/plugin-sdk). Existing API 3 archives still work. API 1 and 2 archives need a port. Remove old packages before upgrading and back up your database, upload and plugin volumes, credentials and session secret.
 
 **Install at your own risk.** Every extension can execute code in the browser and server process, read secrets, alter other workspaces and destroy data. Activation scopes control behavior. They offer no security isolation. Review code and the actual release archive on every update.
 
@@ -39,7 +39,7 @@ Declare `"documents": [{"id":"entry","label":"Entry"}]` with client, server and 
 
 ### Host UI in native clients
 
-With SDK 1.3 and Backtick 0.0.5 or newer, import components in `src/client.tsx` or read them from `api.ui`. Backtick supplies the live components and theme. Updating the app updates their appearance after reload, provided the props remain compatible.
+With SDK 1.3 and Backtick 0.0.6 or newer, import components in `src/client.tsx` or read them from `api.ui`. Backtick supplies the live components and theme. Updating the app updates their appearance after reload, provided the props remain compatible.
 
 ```tsx
 import { Button, Input, toast } from "@backticknotes/plugin-sdk/host-ui"
@@ -57,7 +57,7 @@ export function TitleField() {
 }
 ```
 
-The module includes form controls, dialogs, sheets, navigation, menus, cards, tooltips and toast notifications. The app mounts the toaster. Supply CSS for any custom styles. The SDK packer leaves these imports for the native client loader. For standalone views and settings in a shadow root, use `@backticknotes/plugin-sdk/ui` and `@backticknotes/plugin-sdk/ui.css`. Older app releases through 0.0.4 cannot resolve the new module.
+The module includes form controls, dialogs, sheets, navigation, menus, cards, tooltips and toast notifications. The app mounts the toaster. Supply CSS for any custom styles. The SDK packer leaves these imports for the native client loader. For standalone views and settings in a shadow root, use `@backticknotes/plugin-sdk/ui` and `@backticknotes/plugin-sdk/ui.css`. Older app releases through 0.0.5 cannot resolve the new module.
 
 ### Local rebuilds
 
