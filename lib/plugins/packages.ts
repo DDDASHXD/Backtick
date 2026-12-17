@@ -76,6 +76,12 @@ export const remove = (hash: string) => {
   check(/^[0-9a-f]{64}$/.test(hash))
   return rm(path.join(dir(), hash + ".zip"), { force: true })
 }
+export class DownloadError extends Error {
+  constructor(readonly status: number) {
+    super("Download failed")
+  }
+}
+
 export async function request(
   url: string,
   approved = false,
@@ -147,7 +153,7 @@ export async function request(
         }
         if (!res.statusCode || (action ? res.statusCode<200 || res.statusCode>=300 : res.statusCode !== 200)) {
           res.destroy()
-          reject(Error("Download failed"))
+          reject(new DownloadError(res.statusCode ?? 0))
           return
         }
         const chunks: Buffer[] = []

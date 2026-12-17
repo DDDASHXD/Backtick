@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util"
 import { z } from "zod"
 import { manifest } from "./manifest"
-import { check, request, unpack } from "./packages"
+import { check, DownloadError, request, unpack } from "./packages"
 
 export const repository = z
   .string()
@@ -24,12 +24,26 @@ export const catalogue = z
     "Duplicate plugin ID",
   )
 
-export async function readCatalog(url: string) {
+export async function readCatalog(url: string, download = request) {
   const slug = repository.parse(url).slice("https://github.com/".length)
-  const data = await request(
-    `https://raw.githubusercontent.com/${slug}/HEAD/plugins.json`,
-  )
-  return catalogue.parse(JSON.parse(data.toString()))
+  // Raw HEAD can stay stale for five minutes, even with a unique query string.
+  const data = await download(
+    `https://api.github.com/repos/${slug}/contents/plugins.json`,
+    false,
+    { Accept: "application/vnd.github.raw+json", "Cache-Control": "no-cache" },
+  ).catch((error) => {
+    // Shared servers can exhaust GitHub's unauthenticated API quota.
+    if (!(error instanceof DownloadError) || ![403, 429].includes(error.status))
+      throw error
+    return download(`https://raw.githubusercontent.com/${slug}/HEAD/plugins.json`)
+  })
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(data.toString())
+  } catch {
+    throw new Error("The catalog repository contains invalid JSON in plugins.json")
+  }
+  return catalogue.parse(parsed)
 }
 
 export async function downloadRelease(

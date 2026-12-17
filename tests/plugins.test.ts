@@ -1,8 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { catalogue, downloadRelease, repository } from "../lib/plugins/catalog"
+import { catalogue, downloadRelease, readCatalog, repository } from "../lib/plugins/catalog"
 import { zipSync, strToU8 } from "fflate"
-import { unpack, digest, gitURL, request } from "../lib/plugins/packages"
+import { unpack, digest, DownloadError, gitURL, request } from "../lib/plugins/packages"
 import { manifest, newer } from "../lib/plugins/manifest"
 import { listActions, registerPluginAction } from "../lib/actions/registry"
 const theme = {
@@ -54,6 +54,36 @@ test("invalid packages and obsolete permissions are rejected", () => {
     }),
   )
 })
+test("catalog refresh reads the default branch and falls back on API rate limits", async () => {
+  const repo = "https://github.com/example/catalog"
+  let calls = 0
+  const download: typeof request = async (url, approved, headers) => {
+    calls++
+    if (calls === 3) {
+      assert.equal(url, "https://raw.githubusercontent.com/example/catalog/HEAD/plugins.json")
+    } else {
+      assert.equal(url, "https://api.github.com/repos/example/catalog/contents/plugins.json")
+      assert.equal(approved, false)
+      assert.equal(headers?.Accept, "application/vnd.github.raw+json")
+      assert.equal(headers?.["Cache-Control"], "no-cache")
+      if (calls === 2) throw new DownloadError(403)
+    }
+    return Buffer.from("[]")
+  }
+  assert.deepEqual(await readCatalog(repo, download), [])
+  assert.deepEqual(await readCatalog(repo, download), [])
+  assert.equal(calls, 3)
+})
+
+test("malformed catalog JSON identifies the file without exposing its contents", async () => {
+  await assert.rejects(
+    readCatalog("https://github.com/example/catalog", async () =>
+      Buffer.from('[{"author": SKXV}]'),
+    ),
+    { message: "The catalog repository contains invalid JSON in plugins.json" },
+  )
+})
+
 test("catalog pins GitHub assets, manifests and bytes", async () => {
   const url = "https://github.com/test/example"
   for (const bad of [

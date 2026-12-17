@@ -24,7 +24,7 @@ services:
 
   app:
     stop_grace_period: 45s
-    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.3}
+    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.4}
     expose:
       - "3000"
     env_file:
