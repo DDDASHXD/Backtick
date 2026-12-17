@@ -5,7 +5,8 @@ import { createContext, useContext, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import { subscribeNoteActions } from "@/lib/editor-bridge"
 import { noteView, viewPath } from "./plugin-ui"
-import type { NoteRecord } from "@/lib/types"
+import { transport } from "@/lib/plugins/transport"
+import type { NoteRecord, ShellData } from "@/lib/types"
 import { registerPluginAction } from "@/lib/actions/registry"
 import { getEditorBridge } from "@/lib/editor-bridge"
 import { updateSyntax } from "@/lib/plugins/syntax"
@@ -101,7 +102,7 @@ export function PluginFrame({
         Function(
           "__backtick",
           code,
-        )({ root, workspace, noteId, scope, request, onUnload: life.add })
+        )({ root, workspace, noteId, scope, request, fetch: transport(plugin), onUnload: life.add })
       })
       .catch((e) => {
         console.error(plugin, e)
@@ -141,6 +142,8 @@ export function switchPlugin(id?: string) {
   window.history.pushState(null, "", url)
 }
 type Shell = {
+  shellData: ShellData
+  pathname: string
   workspace: string
   slug: string
   name: string
@@ -150,7 +153,7 @@ type Shell = {
 const empty = { choices: [] as Choice[], manager: false, items: [] as Active[] }
 const Plugins = createContext<
   List &
-    Shell & { loaded: boolean; failed: boolean; reload: () => Promise<void> }
+    Omit<Shell, "shellData" | "pathname"> & { loaded: boolean; failed: boolean; reload: () => Promise<void> }
 >({
   ...empty,
   workspace: "",

@@ -68,6 +68,9 @@ export const manifest = z
       .optional(),
     scopes: z.array(settingScope).min(1).max(3).default(["workspace"]),
     client: z.boolean().default(false),
+    mounts: z
+      .array(z.string().regex(/^\/(?:[A-Za-z0-9_~-]+(?:\/[A-Za-z0-9_~-]+)*)?$/))
+      .optional(),
     server: z.boolean().default(false),
     restart: z.boolean().default(false),
     replaces: z.array(key).default([]),
@@ -138,6 +141,11 @@ export const manifest = z
       .optional(),
   })
   .superRefine((m, c) => {
+    if (m.mounts?.length && (!m.server || !m.scopes.includes("instance")))
+      c.addIssue({
+        code: "custom",
+        message: "Public mounts require an instance server",
+      })
     if (new Set(m.scopes).size !== m.scopes.length)
       c.addIssue({ code: "custom", message: "Duplicate activation scope" })
     if (

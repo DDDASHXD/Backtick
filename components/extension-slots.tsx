@@ -1,5 +1,11 @@
 "use client"
 import * as React from "react"
+import { useRouter } from "next/navigation"
+import * as actions from "@/lib/actions/registry"
+import * as mutations from "@/lib/server/mutations"
+import * as editor from "@/lib/editor-bridge"
+import { transport } from "@/lib/plugins/transport"
+import type { ShellData } from "@/lib/types"
 import { toast } from "sonner"
 import { clientModule } from "@/lib/plugins/client-module"
 import { Hooks, Lifetime, type Hook } from "@/lib/plugins/runtime"
@@ -11,6 +17,8 @@ import { registerPluginAction } from "@/lib/actions/registry"
 type Render = React.ComponentType<Record<string, unknown>>
 type Slot = { id: string; component: Render; name: string; replace: boolean }
 type Data = {
+  shellData: ShellData
+  pathname: string
   workspace: string
   slug: string
   noteId: string | null
@@ -46,9 +54,15 @@ export function ExtensionSlot({
   children?: React.ReactNode
   [key: string]: unknown
 }) {
+  React.useSyncExternalStore(
+    clientHooks.subscribe,
+    clientHooks.snapshot,
+    () => 0,
+  )
   const context = React.useContext(Slots)
   if (!context) return children
   const { slots, data } = context
+  children = clientHooks.run("slot." + name, children) as React.ReactNode
   const id = selected(data.items, data.choices, name)?.m.id
   const group = slots.filter((s) => s.name === name)
   const primary = group.find((s) => s.replace && s.id === id)
@@ -76,6 +90,7 @@ export function ExtensionHost({
   data: Data
   children: React.ReactNode
 }) {
+  const router = useRouter()
   const [slots, set] = React.useState<Slot[]>([])
   const [settingsRevision, bumpSettings] = React.useReducer((n) => n + 1, 0)
   React.useEffect(() => {
@@ -101,13 +116,28 @@ export function ExtensionHost({
         life.add(() => set((old) => old.filter((x) => x !== slot)))
       }
       const ctx = { workspace, plugin: id, hash: p.hash }
-      void call<string>("client", ctx)
+      void call<string | { client: string; clientCss: string }>("client", ctx)
         .then(async (source) => {
           if (life.controller.signal.aborted) return
-          const start = clientModule(source).default
+          if (typeof source !== "string") {
+            const style = document.createElement("style")
+            style.textContent = source.clientCss
+            document.head.append(style)
+            life.add(() => style.remove())
+          }
+          const start = clientModule(
+            typeof source === "string" ? source : source.client,
+          ).default
           if (!start) return
           await life.start(start, {
             React,
+            router,
+            actions,
+            mutations,
+            editor,
+            manifest: p.m,
+            fetch: transport(id),
+            invalidate: clientHooks.invalidate,
             register,
             context: () => current.current,
             getEditorBridge,
@@ -141,6 +171,7 @@ export function ExtensionHost({
           })
         })
         .catch((e) => {
+          void life.close()
           console.error(id, e)
           toast.error(p.m.name + " could not start")
         })
@@ -148,7 +179,7 @@ export function ExtensionHost({
     return () => {
       for (const life of lives) void life.close()
     }
-  }, [workspace, items, choices, settingsRevision])
+  }, [workspace, items, choices, settingsRevision, router])
   return (
     <Slots.Provider value={{ data, slots }}>
       <ExtensionSlot name="shell">{children}</ExtensionSlot>

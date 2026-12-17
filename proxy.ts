@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server"
 
 import { SESSION_COOKIE } from "@/lib/cookie"
-import { countUsers } from "@/lib/db"
+import { matchMount } from "@/lib/plugins/mounts"
+import { countUsers, getDb } from "@/lib/db"
 import { resolveUser } from "@/lib/server/session"
 
 const isPublic = (pathname: string) =>
@@ -20,13 +21,44 @@ export const proxy = async (request: Request) => {
   if (pathname === "/api/health") return NextResponse.next()
   const users = await countUsers()
   if (users === 0) {
-    if (pathname === "/setup") return NextResponse.next()
+    if (pathname === "/setup" || pathname.includes("."))
+      return NextResponse.next()
     return NextResponse.redirect(new URL("/setup", url))
   }
   if (pathname === "/setup") {
     return NextResponse.redirect(new URL("/sign-in", url))
   }
 
+  if (
+    process.env.BACKTICK_SAFE_MODE !== "true" &&
+    !/^\/(?:api\/(?:extension-recovery|extensions|plugins)|_next)(?:\/|$)/.test(
+      pathname,
+    )
+  ) {
+    const installed = await (
+      await getDb()
+    )
+      .collection<{ _id: string; m: { mounts: string[] } }>("plugins")
+      .find(
+        {
+          enabled: true,
+          "m.apiVersion": 3,
+          "m.server": true,
+          "m.mounts.0": { $exists: true },
+        },
+        { projection: { "m.mounts": 1 } },
+      )
+      .toArray()
+    const target = matchMount(pathname, installed)
+    if (target) {
+      const headers = new Headers(request.headers)
+      headers.set("x-backtick-path", pathname)
+      url.pathname = "/api/extensions/" + target + "/public"
+      return NextResponse.rewrite(url, { request: { headers } })
+    }
+  }
+
+  if (pathname.includes(".")) return NextResponse.next()
   const token = request.headers.get("cookie")
   const sessionCookie = readCookie(token, SESSION_COOKIE)
   if (pathname === "/admin" || pathname.startsWith("/admin/")) {
@@ -58,5 +90,5 @@ const readCookie = (header: string | null, name: string) => {
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\..*).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
 }

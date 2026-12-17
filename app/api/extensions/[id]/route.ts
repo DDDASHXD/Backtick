@@ -1,4 +1,5 @@
 import { getCurrentUser } from "@/lib/server/session"
+import { core } from "@/lib/plugins/core"
 import { host } from "@/lib/plugins/native-server"
 import { safe } from "@/lib/plugins/store"
 async function route(
@@ -17,13 +18,15 @@ async function route(
   const handler = host.entries.get(id)?.handler
   if (!handler) return new Response(null, { status: 404 })
   try {
-    return await handler(req, user)
+    return await handler(req, user, core)
   } catch (error) {
     console.error(id, error)
     return new Response(null, { status: 500 })
   }
 }
 export {
+  route as HEAD,
+  route as OPTIONS,
   route as GET,
   route as POST,
   route as DELETE,

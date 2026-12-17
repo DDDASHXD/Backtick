@@ -53,13 +53,27 @@ export class Lifetime {
 }
 export type Hook = (value: unknown) => unknown
 export class Hooks {
+  private revision = 0
+  private listeners = new Set<() => void>()
+  snapshot = () => this.revision
+  subscribe = (fn: () => void) => {
+    this.listeners.add(fn)
+    return () => {
+      this.listeners.delete(fn)
+    }
+  }
+  invalidate = () => {
+    this.revision++
+    for (const listener of this.listeners) listener()
+  }
   private handlers = new Map<string, Set<Hook>>()
   register = (name: string, handler: Hook) => {
     const group = this.handlers.get(name) ?? new Set<Hook>()
     this.handlers.set(name, group)
     group.add(handler)
+    this.invalidate()
     return () => {
-      group.delete(handler)
+      if (group.delete(handler)) this.invalidate()
     }
   }
   run(name: string, input: unknown) {

@@ -6,14 +6,14 @@ import { lookup } from "node:dns/promises"
 import ipaddr from "ipaddr.js"
 import { unzipSync, strFromU8 } from "fflate"
 import { manifest } from "./manifest"
-export const max = 2 * 1024 * 1024
+export const max = 32 * 1024 * 1024
 export function check(value: unknown, reason = "Access denied"): asserts value {
   if (!value) throw Error(reason)
 }
 export const digest = (data: Uint8Array | string) =>
   createHash("sha256").update(data).digest("hex")
 export function unpack(bytes: Uint8Array) {
-  check(bytes.length <= max, "Package exceeds 2 MiB")
+  check(bytes.length <= max, "Package exceeds 32 MiB")
   let size = 0
   const names = new Set<string>()
   const files = unzipSync(bytes, {
@@ -22,7 +22,7 @@ export function unpack(bytes: Uint8Array) {
         [
           "manifest.json",
           "main.js", "main.css", "settings.js", "settings.css",
-          "background.js","client.js","server.js",
+          "background.js","client.css","client.js","server.js",
           "README.md",
           "LICENSE",
         ].includes(f.name) && !names.has(f.name),
@@ -45,8 +45,9 @@ export function unpack(bytes: Uint8Array) {
   const settings = strFromU8(files["settings.js"] ?? new Uint8Array())
   check(!!settings === m.settings.some(s => s.custom) && (!files["main.css"] || main) && (!files["settings.css"] || settings), "Unexpected UI assets")
   const client=strFromU8(files["client.js"]??new Uint8Array()),server=strFromU8(files["server.js"]??new Uint8Array())
+  check(!files["client.css"] || client, "Unexpected client stylesheet")
   check(!!client===m.client && !!server===m.server,"Mismatched native entries")
-  return { client,server,m, main, background, hash: digest(bytes), settings,
+  return { clientCss: strFromU8(files["client.css"] ?? new Uint8Array()), client,server,m, main, background, hash: digest(bytes), settings,
     css: strFromU8(files["main.css"] ?? new Uint8Array()),
     settingsCss: strFromU8(files["settings.css"] ?? new Uint8Array()) }
 }

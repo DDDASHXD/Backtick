@@ -58,7 +58,7 @@ const subscribeDesktop = (onChange: () => void) => subscribeMedia(desktopQuery, 
 const getDesktop = () => window.matchMedia(desktopQuery).matches
 
 export const AppShell = ({
-  data,
+  data: original,
   initialSidebarCollapsed,
   initialWorkspaceId,
   children,
@@ -68,6 +68,8 @@ export const AppShell = ({
   initialWorkspaceId?: string
   children: React.ReactNode
 }) => {
+  const revision = React.useSyncExternalStore(clientHooks.subscribe, clientHooks.snapshot, () => 0)
+  const data = React.useMemo(() => clientHooks.run("shell.data", original) as ShellData, [original, revision])
   const { github } = useExperimentals()
   const pathname = usePathname()
   const router = useRouter()
@@ -251,7 +253,7 @@ export const AppShell = ({
   )
 
   return (
-    <PluginHost workspace={activeWorkspace?.id ?? ""} slug={workspaceSlug} name={activeWorkspace?.name ?? ""} notes={tree?.notes ?? []} noteId={noteId}>
+    <PluginHost shellData={data} pathname={pathname} workspace={activeWorkspace?.id ?? ""} slug={workspaceSlug} name={activeWorkspace?.name ?? ""} notes={tree?.notes ?? []} noteId={noteId}>
     <PinProvider slug={workspaceSlug} saved={tree?.pins ?? {}}>
     <ActionHost value={context} catalogue={data} historyKey={`backtick:palette:${data.user.id}`}>
       <div
@@ -360,7 +362,7 @@ export const AppShell = ({
                 standalone ? "max-md:top-0" : "max-md:bottom-0"
               )}
             >
-              {children}
+              <ExtensionSlot name="page">{children}</ExtensionSlot>
             </div>
             {mobileOpen ? (
               <button

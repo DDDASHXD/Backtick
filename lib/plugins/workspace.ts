@@ -179,7 +179,10 @@ export async function workspaceApi(user: UserDoc, q: z.infer<typeof input>) {
         $or: [{ workspace }, { personal: owner }],
       })),
   )
-  if (op === "client") return (await load(hash)).client
+  if (op === "client") {
+    const { client, clientCss } = await load(hash)
+    return clientCss ? { client, clientCss } : client
+  }
   const { m } = p
   if (configOps.some((x) => x === op))
     return configure(p, q, workspace, owner, manager)

@@ -1,6 +1,6 @@
 # Backtick extensions · API 3
 
-Use the [extension architecture branch](https://github.com/DDDASHXD/Backtick/tree/codex/extension-architecture) with [SDK 1](https://www.npmjs.com/package/@backticknotes/plugin-sdk). Earlier hosts and packages are incompatible. Remove old packages before upgrading and back up your database, upload and plugin volumes, credentials and session secret.
+Use [Backtick 0.0.2 or newer](https://github.com/DDDASHXD/Backtick) with [SDK 1.1](https://www.npmjs.com/package/@backticknotes/plugin-sdk). Existing API 3 archives still work. API 1 and 2 archives need a port. Remove old packages before upgrading and back up your database, upload and plugin volumes, credentials and session secret.
 
 **Install at your own risk.** Every extension can execute code in the browser and server process, read secrets, alter other workspaces and destroy data. Activation scopes control behavior. They offer no security isolation. Review code and the actual release archive on every update.
 
@@ -15,9 +15,18 @@ Use `PLUGIN_OFFLINE=true` to disconnect catalog access. This cannot restrict an 
 
 ## Author an extension
 
-Run `npm install -D @backticknotes/plugin-sdk@1 typescript @types/react @types/react-dom` and `npm install react react-dom`. Copy the SDK example into an empty project or start with the [template](https://github.com/DDDASHXD/backtick-plugin-template). Run `npx backtick-plugin` to produce `plugin.zip`. ZIP and expanded contents each have a 2 MiB limit. Upload the ZIP to a GitHub release tagged `v<version>`. Never republish different bytes at the same version.
+Run `npm install -D @backticknotes/plugin-sdk@^1.1.0 typescript @types/react @types/react-dom` and `npm install react react-dom`. Copy the SDK example into an empty project or start with the [template](https://github.com/DDDASHXD/backtick-plugin-template). Run `npx backtick-plugin` to produce `plugin.zip`. ZIP and expanded contents each have a 32 MiB limit. Upload the ZIP to a GitHub release tagged `v<version>`. Never republish different bytes at the same version.
 
 A manifest uses `apiVersion: 3`, a namespaced ID, name, three-part version, description, author and license. Set `scopes` to an array of personal, workspace or instance. Use the SDK manifest export for the full schema. The packer bundles TypeScript and TSX entry points. Never include secrets in client bundles.
+
+### Choose your entry points
+
+The [template and author guide](https://github.com/DDDASHXD/backtick-plugin-template/tree/main/docs) cover lifecycle, source files, typed APIs, deployment and recovery. You can omit views altogether. The convenience methods on `app` are one way to use the host.
+
+- **Client** · Set `client: true` to run `src/client.tsx` while active. Use the host React instance, DOM, browser APIs, global CSS imports, `api.router`, `api.actions`, `api.editor` and `api.mutations`. These modules expose Backtick’s actual registry, editor bridge and server actions. `api.context().shellData` includes the user, workspace summaries and trees. Use `api.intercept<ShellData>("shell.data", transform)` to return a new snapshot. Transform React children through `slot.shell`, `slot.page`, `slot.sidebar`, `slot.editor` or `slot.mobile-navigation`. Keep render transforms synchronous and pure. Call `api.invalidate()` after external state changes.
+- **Server** · Set `server: true` to load `src/server.ts` in Node. Handlers receive `(request, user, core)`. Use `core.store`, `core.queries`, `core.permissions`, `core.session`, `core.auth`, `core.database` and `core.ObjectId` for direct access to Backtick modules in request context. Check the [host source](https://github.com/DDDASHXD/Backtick/tree/main/lib) when upgrading. Module signatures follow the host. Native code also has Node built-ins, network access and the database.
+- **Transport** · `api.fetch(init, query)` in clients and `app.fetch(init, query)` in views or settings return a raw Response from the authenticated extension route. Supply standard RequestInit and an optional query string or URLSearchParams. Check response status. Streams and binary bodies bypass the JSON plugin bridge. Infrastructure limits still apply.
+- **Public routing** · Include instance scope, `server: true` and `"mounts": ["/example"]`. Call `api.publicRoute((request, _user, core) => new Response("Hello"))`. Anyone can call this handler. The user argument is null. Check identity and authorization explicitly before using private data. Mounts take over a path and its descendants before sign-in. Longest segment match wins, then lowest extension ID. A root mount can replace almost the entire site. Setup, health, extension APIs, recovery and framework assets stay reserved. Safe mode bypasses mounts.
 
 ### Replace a component
 

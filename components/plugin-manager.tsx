@@ -481,6 +481,9 @@ export function PluginManager() {
                 </DialogDescription>
               </DialogHeader>
               <Details m={review.m} />
+              {!!review.m.mounts?.length && (
+                <p className="break-all text-sm">Public routes can override built-in pages at {review.m.mounts.join(", ")} and all paths below them.</p>
+              )}
               {!same && (
                 <label className="flex items-center gap-2">
                   <input
@@ -551,7 +554,7 @@ export function PluginManager() {
               </form>
               <label className="grid cursor-pointer justify-items-center gap-2 rounded-xl border border-dashed bg-muted/40 p-6 text-muted-foreground hover:bg-muted focus-within:ring-2">
                 <HugeiconsIcon icon={Add01Icon} />
-                <span>Choose a ZIP file · up to 2 MiB</span>
+                <span>Choose a ZIP file · up to 32 MiB</span>
                 <Input
                   className="sr-only"
                   type="file"
@@ -561,7 +564,7 @@ export function PluginManager() {
                     const f = e.target.files?.[0]
                     if (f)
                       void run(async () =>
-                        inspect({ source: "zip", zip: await encode(f) }),
+                        inspect({ source: "zip", zip: await encode(f, 32 * 1024 * 1024) }),
                       )
                   }}
                 />

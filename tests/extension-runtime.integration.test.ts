@@ -37,6 +37,7 @@ test(
               description: "Fixture",
               name: "Provider",
               server: true,
+              mounts: ["/fixture"],
               client: true,
               restart: true,
               scopes: ["instance"],
@@ -47,7 +48,7 @@ test(
             "exports.default=()=>{};exports.collaboration=()=>{}",
           ),
           "server.js": strToU8(
-            'exports.default=({provide,route})=>{route(()=>Response.json({ok:true}));provide("authentication",()=>42);provide("collaboration",()=>123)}',
+            'exports.default=({provide,route,publicRoute})=>{publicRoute((req,user,core)=>Response.json([req.url,user,typeof core.store.createNoteFor]));route(()=>Response.json({ok:true}));provide("authentication",()=>42);provide("collaboration",()=>123)}',
           ),
         }),
       ).toString("base64")
@@ -66,6 +67,15 @@ test(
       await host.refresh()
       const handler = host.entries.get(id)?.handler
       assert.ok(handler)
+      const publicHandler = host.entries.get(id)?.publicHandler
+      assert.ok(publicHandler)
+      const req = new Request("http://localhost/fixture/a?q=1")
+      assert.deepEqual(
+        await (
+          await publicHandler(req, null, { store: { createNoteFor() {} } })
+        ).json(),
+        [req.url, null, "function"],
+      )
       assert.deepEqual(
         await (await handler(new Request("http://localhost"), user)).json(),
         { ok: true },

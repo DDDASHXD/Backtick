@@ -31,3 +31,72 @@ test("disabled replacements fall back while enabling a competitor preserves expl
   items[0].enabledScopes = []
   assert.equal(selected(items, choices, "sidebar"), undefined)
 })
+
+import { matchMount } from "../lib/plugins/mounts"
+import { manifest } from "../lib/plugins/manifest"
+import { transport } from "../lib/plugins/transport"
+
+test("mounts are instance-only and resolve by segment, specificity and stable id", () => {
+  const pkg = {
+    apiVersion: 3,
+    name: "Test",
+    id: "local.test",
+    version: "1.0.0",
+    description: "",
+    license: "MIT",
+    author: "Test",
+    mounts: ["/test"],
+  }
+  assert.equal(manifest.safeParse(pkg).success, false)
+  const server = { ...pkg, server: true, scopes: ["instance"] }
+  assert.ok(manifest.safeParse(server).success)
+  assert.equal(
+    manifest.safeParse({ ...server, mounts: ["//example"] }).success,
+    false,
+  )
+  const plugins = [
+    { _id: "z", m: { mounts: ["/test", "/test/child"] } },
+    { _id: "a", m: { mounts: ["/test"] } },
+  ]
+  assert.equal(matchMount("/testing", plugins), "")
+  assert.equal(matchMount("/test", plugins), "a")
+  assert.equal(matchMount("/test/child/a.txt", plugins), "z")
+  assert.equal(
+    matchMount("/other", [{ _id: "root", m: { mounts: ["/"] } }]),
+    "root",
+  )
+})
+
+test("reactive transforms invalidate on registration, explicit update and disposal", () => {
+  const hooks = new Hooks()
+  let calls = 0
+  const stop = hooks.subscribe(() => calls++)
+  const remove = hooks.register("slot.page", (value) => [value])
+  assert.deepEqual(hooks.run("slot.page", 1), [1])
+  hooks.invalidate()
+  remove()
+  stop()
+  hooks.invalidate()
+  assert.equal(calls, 3)
+  assert.equal(hooks.run("slot.page", 1), 1)
+})
+
+test("extension transport preserves raw bytes, headers and query", async (t) => {
+  const body = new Uint8Array([0, 255])
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "/api/extensions/test.raw?q=a+b")
+    assert.equal(init.method, "PUT")
+    assert.equal(new Headers(init.headers).get("x-backtick"), "plugins")
+    assert.equal(
+      new Headers(init.headers).get("accept"),
+      "application/octet-stream",
+    )
+    assert.equal(init.body, body)
+    return new Response(body)
+  })
+  const response = await transport("test.raw")(
+    { method: "PUT", headers: { accept: "application/octet-stream" }, body },
+    "q=a%20b",
+  )
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), body)
+})

@@ -24,8 +24,8 @@ export async function call<T = unknown>(
     window.dispatchEvent(new Event("extension-preferences"))
   return data
 }
-export function encode(file: File): Promise<string> {
-  if (file.size > 2097152) return Promise.reject(Error("File exceeds 2 MiB"))
+export function encode(file: File, maxBytes = 1050000): Promise<string> {
+  if (file.size > maxBytes) return Promise.reject(Error("File exceeds the upload limit"))
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onload = () => resolve(String(reader.result).split(",")[1])

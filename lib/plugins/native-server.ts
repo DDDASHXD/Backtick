@@ -4,7 +4,11 @@ import { plugins, safe } from "./store"
 import { load } from "./packages"
 import { Lifetime, Hooks, evaluate, type Hook } from "./runtime"
 import type { Plugin } from "./manifest"
-type Handler = (request: Request, user: unknown) => Response | Promise<Response>
+type Handler = (
+  request: Request,
+  user: unknown,
+  core?: unknown,
+) => Response | Promise<Response>
 type Service = (...args: any[]) => any
 class ServerHost {
   role: "web" | "collaboration" = "web"
@@ -13,6 +17,8 @@ class ServerHost {
     {
       hash: string
       life: Lifetime
+      mounts?: string[]
+      publicHandler?: Handler
       handler?: Handler
       services: Map<string, Service>
     }
@@ -48,6 +54,8 @@ class ServerHost {
       life,
       hash: p.hash,
       services: new Map<string, Service>(),
+      mounts: p.m.mounts,
+      publicHandler: undefined as Handler | undefined,
       handler: undefined as Handler | undefined,
     }
     try {
@@ -58,6 +66,11 @@ class ServerHost {
           db: await getDb(),
           process,
           role: this.role,
+          manifest: p.m,
+          publicRoute: (fn: Handler) => {
+            if (!p.m.mounts?.length) throw Error("Declare public mounts first")
+            item.publicHandler = fn
+          },
           route: (fn: Handler) => {
             item.handler = fn
           },

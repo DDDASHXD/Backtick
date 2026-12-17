@@ -19,7 +19,7 @@ export async function POST(req: Request) {
       const { value, done } = await reader.read()
       if (done) break
       n += value.length
-      if (n > 3000000) return new Response(null, { status: 413 })
+      if (n > (user.role === "admin" ? 45 * 1024 * 1024 : 3000000)) return new Response(null, { status: 413 })
       pieces.push(value)
     }
     const body = JSON.parse(Buffer.concat(pieces).toString())
