@@ -101,3 +101,32 @@ test(
     assert.match(bundle(), /second/)
   },
 )
+
+test("native clients resolve UI from Backtick at runtime", async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import("node:fs")
+  const { tmpdir } = await import("node:os")
+  const { join, resolve } = await import("node:path")
+  const { execFileSync } = await import("node:child_process")
+  const { unzipSync, strFromU8 } = await import("fflate")
+  const cwd = mkdtempSync(join(tmpdir(), "backtick-host-ui-"))
+  try {
+    mkdirSync(join(cwd, "src"))
+    const pkg = JSON.parse(readFileSync("example/manifest.json"))
+    delete pkg.view
+    pkg.client = true
+    writeFileSync(join(cwd, "manifest.json"), JSON.stringify(pkg))
+    writeFileSync(join(cwd, "src/client.tsx"), 'import { Input } from "@backticknotes/plugin-sdk/host-ui"; export default () => Input')
+    execFileSync(process.execPath, [resolve("pack.mjs")], { cwd })
+    const code = strFromU8(unzipSync(readFileSync(join(cwd, "plugin.zip")))["client.js"])
+    for (const Input of [function Original(){}, function Updated(){}]) {
+      const mod = { exports: {} }
+      Function("module", "exports", "require", code)(mod, mod.exports, id => {
+        assert.equal(id, "@backticknotes/plugin-sdk/host-ui")
+        return { Input }
+      })
+      assert.equal(mod.exports.default(), Input)
+    }
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+})

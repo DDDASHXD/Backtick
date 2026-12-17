@@ -42,7 +42,7 @@ for (const entry of ["main", "settings", "client", "server"]) {
     entryPoints: [
       existsSync(`src/${entry}.ts`) ? `src/${entry}.ts` : `src/${entry}.tsx`,
     ],
-    external: entry === "client" ? ["react", "react/jsx-runtime", "yjs"] : [],
+    external: entry === "client" ? ["react", "react/jsx-runtime", "yjs", "@backticknotes/plugin-sdk/host-ui"] : [],
     format: entry === "server" || entry === "client" ? "cjs" : "iife",
     outdir: "dist",
     jsx: "automatic",

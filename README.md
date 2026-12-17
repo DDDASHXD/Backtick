@@ -1,6 +1,6 @@
 # Backtick extensions · API 3
 
-Use [Backtick 0.0.3 or newer](https://github.com/DDDASHXD/Backtick) with [SDK 1.2](https://www.npmjs.com/package/@backticknotes/plugin-sdk). Existing API 3 archives still work. API 1 and 2 archives need a port. Remove old packages before upgrading and back up your database, upload and plugin volumes, credentials and session secret.
+Use [Backtick 0.0.5 or newer](https://github.com/DDDASHXD/Backtick) with [SDK 1.3](https://www.npmjs.com/package/@backticknotes/plugin-sdk). Existing API 3 archives still work. API 1 and 2 archives need a port. Remove old packages before upgrading and back up your database, upload and plugin volumes, credentials and session secret.
 
 **Install at your own risk.** Every extension can execute code in the browser and server process, read secrets, alter other workspaces and destroy data. Activation scopes control behavior. They offer no security isolation. Review code and the actual release archive on every update.
 
@@ -36,6 +36,28 @@ Declare `"documents": [{"id":"entry","label":"Entry"}]` with client, server and 
 - Register `api.document("entry", {editor, row})` on the client. The editor receives note, writable and manageable. Use `api.documents.read(id)`, `api.documents.patch(id, {revision, documentData})` and `api.documents.create(type, data)`. Subscribe to the host Y.Doc and awareness with `api.room(id, listener)`. Keep extension maps namespaced and check canWrite. Shared maps and the durable document payload are separate. Commit a payload snapshot for search, publishing and Git.
 - Use `api.onDocument(stage, handler)` for sequential server transforms across types, including Markdown. Stages are resolve, patch, search and public. The second argument contains id, workspaceId, actor and type. Server writes through the patch API and live collaboration have separate lifecycles.
 - Use `api.wrap(slot, component, predicate)` for composable React boundaries. Render children to keep inner layers. New boundaries include note-card, note-row, sidebar-section and sidebar-rail. Add menu actions with `api.newItem`, DOM drops with `api.dropTarget` and in-shell routes with `api.route("studio", View)`. Use host dialogs, menus, cards and buttons via `api.ui`. Public mounts can exempt path prefixes through `passThrough`.
+
+### Host UI in native clients
+
+With SDK 1.3 and Backtick 0.0.5 or newer, import components in `src/client.tsx` or read them from `api.ui`. Backtick supplies the live components and theme. Updating the app updates their appearance after reload, provided the props remain compatible.
+
+```tsx
+import { Button, Input, toast } from "@backticknotes/plugin-sdk/host-ui"
+
+export function TitleField() {
+  return (
+    <form onSubmit={event => {
+      event.preventDefault()
+      toast(String(new FormData(event.currentTarget).get("title")))
+    }}>
+      <Input name="title" aria-label="Title" required />
+      <Button type="submit" variant="outline">Preview</Button>
+    </form>
+  )
+}
+```
+
+The module includes form controls, dialogs, sheets, navigation, menus, cards, tooltips and toast notifications. The app mounts the toaster. Supply CSS for any custom styles. The SDK packer leaves these imports for the native client loader. For standalone views and settings in a shadow root, use `@backticknotes/plugin-sdk/ui` and `@backticknotes/plugin-sdk/ui.css`. Older app releases through 0.0.4 cannot resolve the new module.
 
 ### Local rebuilds
 
