@@ -1,12 +1,8 @@
 "use client"
 import { watchRoom } from "@/lib/plugins/rooms"
 import { readDocument, patchDocument } from "@/lib/plugins/document-client"
-import * as dialog from "./ui/dialog"
-import * as dropdown from "./ui/dropdown-menu"
-import * as card from "./ui/card"
+import * as ui from "@/lib/plugins/host-ui"
 import * as menu from "./action-context-menu"
-import { Button } from "./ui/button"
-import { Input } from "./ui/input"
 import * as React from "react"
 import { useRouter } from "next/navigation"
 import * as actions from "@/lib/actions/registry"
@@ -184,15 +180,7 @@ export function ExtensionHost({
           if (!start) return
           await life.start(start, {
             React,
-            ui: {
-              ...dialog,
-              ...dropdown,
-              ...card,
-              ...menu,
-              Button,
-              Input,
-              NoteCard,
-            },
+            ui: { ...ui, ...menu, NoteCard },
             wrap: (name: string, view: Render, match?: Slot["match"]) =>
               register(name, view, false, true, match),
             route: (path: string, view: Render) =>

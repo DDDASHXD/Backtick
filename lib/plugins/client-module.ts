@@ -1,3 +1,4 @@
+import * as ui from "./host-ui"
 import * as Y from "yjs"
 import * as React from "react"
 import * as JSX from "react/jsx-runtime"
@@ -11,6 +12,7 @@ export function clientModule(source: string) {
     "require",
     source,
   )(module, module.exports, (id: string) => {
+    if (id === "@backticknotes/plugin-sdk/host-ui") return ui
     if (id === "yjs") return Y
     if (id === "react") return React
     if (id === "react/jsx-runtime") return JSX

@@ -37,6 +37,28 @@ Declare `"documents": [{"id":"entry","label":"Entry"}]` with client, server and 
 - Use `api.onDocument(stage, handler)` for sequential server transforms across types, including Markdown. Stages are resolve, patch, search and public. The second argument contains id, workspaceId, actor and type. Server writes through the patch API and live collaboration have separate lifecycles.
 - Use `api.wrap(slot, component, predicate)` for composable React boundaries. Render children to keep inner layers. New boundaries include note-card, note-row, sidebar-section and sidebar-rail. Add menu actions with `api.newItem`, DOM drops with `api.dropTarget` and in-shell routes with `api.route("studio", View)`. Use host dialogs, menus, cards and buttons via `api.ui`. Public mounts can exempt path prefixes through `passThrough`.
 
+### Host UI in native clients
+
+With SDK 1.3 and Backtick 0.0.5 or newer, import components in `src/client.tsx` or read them from `api.ui`. Backtick supplies the live components and theme. Updating the app updates their appearance after reload, provided the props remain compatible.
+
+```tsx
+import { Button, Input, toast } from "@backticknotes/plugin-sdk/host-ui"
+
+export function TitleField() {
+  return (
+    <form onSubmit={event => {
+      event.preventDefault()
+      toast(String(new FormData(event.currentTarget).get("title")))
+    }}>
+      <Input name="title" aria-label="Title" required />
+      <Button type="submit" variant="outline">Preview</Button>
+    </form>
+  )
+}
+```
+
+The module includes form controls, dialogs, sheets, navigation, menus, cards, tooltips and toast notifications. The app mounts the toaster. Supply CSS for any custom styles. The SDK packer leaves these imports for the native client loader. For standalone views and settings in a shadow root, use `@backticknotes/plugin-sdk/ui` and `@backticknotes/plugin-sdk/ui.css`. Older app releases through 0.0.4 cannot resolve the new module.
+
 ### Local rebuilds
 
 On a disposable installation only, set `BACKTICK_EXTENSION_DIR` to a trusted directory visible inside the web process. Run `npx backtick-plugin --watch` in the extension project. The CLI atomically replaces plugin.zip. Backtick polls for changes and reloads the server and browser entries. The local package runs instance-wide without store approval. Use an ID absent from the store. Restart providers require a regular installation. Clear the variable and restart when finished. Safe mode bypasses the loader.
