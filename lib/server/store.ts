@@ -11,6 +11,7 @@ import { uploadOrigin } from "@/lib/cookie"
 import {
   bookmarks,
   comments,
+  getDb,
   folders,
   hackmdImports,
   invalidateUserCount,
@@ -430,6 +431,7 @@ export const deleteTeam = async (slug: string) => {
     .toArray()
   const ids = noteIds.map((note) => note._id)
   await (await comments()).deleteMany({ noteId: { $in: ids } })
+  await (await getDb()).collection("annotations").deleteMany({ noteId: { $in: ids } })
   await (await bookmarks()).deleteMany({ noteId: { $in: ids } })
   await (await notes()).deleteMany({ workspaceId })
   await (await folders()).deleteMany({ workspaceId })

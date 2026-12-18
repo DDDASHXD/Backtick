@@ -1,4 +1,5 @@
 "use client"
+import { useComments } from "./note-comments"
 import { useEffect, useRef, useState, useCallback } from "react"
 import { toast } from "sonner"
 import { createContext, useContext, useSyncExternalStore } from "react"
@@ -52,6 +53,7 @@ export function PluginFrame({
   noteId,
   scope,
 }: { p: Package; scope?: SettingScope } & Scope) {
+  const comments = useComments()
   const [error, setError] = useState("")
   const ref = useRef<HTMLDivElement>(null)
   const hash = p.hash,
@@ -103,7 +105,7 @@ export function PluginFrame({
         Function(
           "__backtick",
           code,
-        )({ root, workspace, noteId, scope, request, fetch: transport(plugin), onUnload: life.add })
+        )({ root, workspace, noteId, comments: noteId ? comments ?? undefined : undefined, scope, request, fetch: transport(plugin), onUnload: life.add })
       })
       .catch((e) => {
         console.error(plugin, e)
@@ -113,7 +115,7 @@ export function PluginFrame({
       void life.close()
       shadow.replaceChildren()
     }
-  }, [workspace, hash, plugin, noteId, scope])
+  }, [workspace, hash, plugin, noteId, scope, comments])
   return error ? (
     <p role="alert">{error}</p>
   ) : (

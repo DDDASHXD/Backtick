@@ -1,5 +1,7 @@
 "use client";
 
+import { CommentsToggle, useComments } from "./note-comments";
+import { commentExtensions, connectComments } from "./comment-editor";
 import { ActionMenuItems } from "@/components/action-context-menu";
 import { usePins } from "@/components/workspace-pins";
 import { useExperimentals } from "@/components/experimentals";
@@ -501,6 +503,7 @@ export const NoteEditor = ({
 }) => {
   const sourceHost = React.useRef<HTMLDivElement>(null);
   const richHost = React.useRef<HTMLDivElement>(null);
+  const comments = useComments();
   const sourceView = React.useRef<EditorView | null>(null);
   const richView = React.useRef<EditorView | null>(null);
   const lastActivePane = React.useRef<EditorPane>("source");
@@ -1148,6 +1151,7 @@ export const NoteEditor = ({
       }
     });
     const common = [
+      ...(comments ? commentExtensions(comments) : []),
       syntaxExtension,
       drawSelection(),
       indentOnInput(),
@@ -1286,6 +1290,7 @@ export const NoteEditor = ({
         linked.dispatch("rich", transactions)
     });
     linked.attach(sourceEditor, richEditor);
+    const detachComments = comments && connectComments(comments, [sourceEditor, richEditor]);
     sourceView.current = sourceEditor;
     richView.current = richEditor;
     reportCursor(sourceEditor);
@@ -1421,6 +1426,7 @@ export const NoteEditor = ({
       collabSession.current?.destroy();
       collabSession.current = null;
       session?.destroy();
+      detachComments?.();
       sourceEditor?.destroy();
       richEditor?.destroy();
       sourceView.current = null;
@@ -1430,6 +1436,7 @@ export const NoteEditor = ({
   }, [
     activeEditor,
     activePane,
+    comments,
     isEditorMounted,
     noteId,
     persisted,
@@ -1941,6 +1948,7 @@ export const NoteEditor = ({
                 ) : null}
               </DropdownMenuContent>
             </DropdownMenu>
+            <CommentsToggle />
           </div>
         </div>
       </header>

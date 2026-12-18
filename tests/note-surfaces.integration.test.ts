@@ -24,6 +24,7 @@ import { POST as postImage } from "../app/api/uploads/route"
 import { GET as checkSiteAddress } from "../app/api/workspaces/[workspace]/folders/[folderId]/address/route"
 import PublicPage, { generateMetadata } from "../app/p/[site]/[[...path]]/page"
 import { POST as readNotification } from "../app/api/notifications/read/route"
+import { annotations } from "../lib/server/annotations"
 import { activityRecipients } from "../lib/server/push"
 import { runReminders } from "../lib/server/todo-reminders"
 import { getNotificationInbox } from "../lib/server/notifications"
@@ -230,6 +231,39 @@ test(
       }
       return new NextRequest(`http://localhost:3000${path}`, { ...init, headers })
     }
+
+    const publicPageAsGuest = (props: Parameters<typeof PublicPage>[0]) =>
+      requestScope(request("/p"), () => PublicPage(props))
+
+    await t.test("workspace annotations keep reactions, replies and permissions separate from public discussion", async () => {
+      const note = page("annotated", null, { readPermission: "link", content: "hello" })
+      await notes.insertOne(note)
+      const noteId = note._id.toString()
+      const as = (person: UserDoc, change?: Parameters<typeof annotations>[1]) =>
+        requestScope(request("/notes", person), () => annotations(noteId, change))
+      const [thread] = await as(manager, { type: "create", anchor: { quote: "hello", from: 0 }, body: "Hi" })
+      const id = thread.id
+      const messageId = thread.messages[0].id
+      await assert.rejects(as(outsider))
+      await assert.rejects(as(member, { type: "edit", id, messageId, body: "No" }))
+      await assert.rejects(as(member, { type: "delete", id, messageId }))
+      assert.deepEqual(await getComments(noteId, "share"), [])
+      const react = { type: "react", id, messageId, emoji: "❤️", add: true } as const
+      await as(member, react)
+      await as(member, react)
+      const [both] = await as(manager, react)
+      assert.equal(both.messages[0].reactions?.["❤️"]?.length, 2)
+      const [one] = await as(member, { ...react, add: false })
+      assert.deepEqual(one.messages[0].reactions?.["❤️"], [manager._id.toString()])
+      await as(member, { type: "reply", id, body: "Hey" })
+      await as(manager, { type: "resolve", id, resolved: true })
+      await assert.rejects(as(member, { type: "reply", id, body: "Too late" }))
+      await as(member, { type: "resolve", id, resolved: false })
+      const [remaining] = await as(manager, { type: "delete", id, messageId })
+      assert.equal(remaining.messages[0].body, "Hey")
+      assert.deepEqual(await as(manager, { type: "delete", id, messageId: remaining.messages[0].id }), [])
+      await notes.deleteOne({ _id: note._id })
+    })
 
     await t.test("creating from a tag heading saves the exact tag in the current folder", async () => {
       const parent = folder("tagged-notes")
@@ -498,7 +532,7 @@ test(
       const metadata = await generateMetadata({ params: home })
       assert.equal(metadata.title, "Reader handbook")
       assert.equal(metadata.description, "Find the latest guides.")
-      assert.match(renderToStaticMarkup(await PublicPage({ params: home })), /Find the latest guides\./)
+      assert.match(renderToStaticMarkup(await publicPageAsGuest({ params: home })), /Find the latest guides\./)
       assert.deepEqual(metadata.robots, { index: false, follow: true })
       assert.deepEqual((await generateMetadata({
         params: Promise.resolve({ site: "folder-site-live", path: ["site-section", "live-guide"] }),
@@ -528,7 +562,7 @@ test(
       await folders.insertMany([workspaceParent, root, section, subsection, deleted, offline])
       await notes.insertMany([intro, parentPage, draft])
 
-      const render = async (path?: string[]) => renderToStaticMarkup(await PublicPage({
+      const render = async (path?: string[]) => renderToStaticMarkup(await publicPageAsGuest({
         params: Promise.resolve({ site: "folder-navigation", path }),
       }))
       const home = await render()
@@ -613,7 +647,7 @@ test(
       assert.equal(metadata.twitter?.title, "Reader title")
       assert.equal(metadata.openGraph && "authors" in metadata.openGraph ? metadata.openGraph.authors : undefined, undefined)
       assert.equal(metadata.openGraph && "tags" in metadata.openGraph ? metadata.openGraph.tags : undefined, undefined)
-      const markup = renderToStaticMarkup(await PublicPage({ params }))
+      const markup = renderToStaticMarkup(await publicPageAsGuest({ params }))
       assert.match(markup, /<h1[^>]*>Reader title<\/h1>/)
       assert.match(markup, /<span>Reader title<\/span>/)
       assert.match(markup, /Reader home/)
@@ -623,7 +657,7 @@ test(
       assert.equal(home.title, "Reader home")
       assert.deepEqual(home.robots, { index: true, follow: true })
       assert.equal(home.openGraph && "authors" in home.openGraph ? home.openGraph.authors : undefined, undefined)
-      assert.match(renderToStaticMarkup(await PublicPage({ params: homeParams })), /<h1[^>]*>Reader home<\/h1>/)
+      assert.match(renderToStaticMarkup(await publicPageAsGuest({ params: homeParams })), /<h1[^>]*>Reader home<\/h1>/)
 
       const fallback = await patch(4, { ...publication, title: " ", showAuthor: true, showTopics: true })
       assert.deepEqual(preferences(fallback.body), ["", false, true, true, "managers"])

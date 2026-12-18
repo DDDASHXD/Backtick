@@ -592,6 +592,7 @@
 
 @layer base {
   .workspace-navigation,
+  .note-comments,
   .workspace-note-header {
     --background: var(--sidebar);
     --foreground: var(--sidebar-foreground);
@@ -993,3 +994,15 @@
   opacity: 0.35;
   cursor: default;
 }
+
+.note-comments { width: 0; }
+.note-comments[data-open="true"] { width: min(20rem, 90vw); }
+@media (prefers-reduced-motion: no-preference) {
+  .note-comments { transition: width 260ms cubic-bezier(0.45, 0, 0.2, 1) 40ms; }
+  .note-comments[data-open="true"] { transition: width 300ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .note-comments > div { transition: opacity 170ms ease-out, transform 170ms ease-out; }
+  .note-comments[data-open="false"] > div { opacity: 0; transform: translateX(0.5rem) scale(0.97); }
+}
+.note-comment-mark, ::highlight(note-comments) { background-color: rgb(255 191 48 / 28%); }
+.note-comment-mark { cursor: pointer; border-bottom: 1px solid #d59a28; }
+.note-comment-mark-active { background-color: rgb(151 96 255 / 35%); }

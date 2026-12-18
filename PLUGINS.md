@@ -85,6 +85,24 @@ Set `view` to a label and `presentation.scope` to workspace or note. Use `mount`
 
 Set `server` to true and export a default function in `src/server.ts`. Use `api.db` for MongoDB, `api.route(handler)` for authenticated requests at `/api/extensions/<id>`, and `api.intercept` for workspace events such as note.updated. The handler receives a Request and the signed-in user. Validate membership before accessing workspace data. Call it with `app.server(payload)` or `api.server(payload)`. See [Command Center](https://github.com/DDDASHXD/backtick-plugin-command-center).
 
+### Attach comments to a selection
+
+On Backtick 0.0.7 or newer, SDK 1.4 exposes the workspace comment sidebar to native document components through `api.useComments?.()` and to standalone note views through `app.comments`. Both can be absent outside a note or on older hosts. Backtick handles access, persistence, replies, reactions and resolution.
+
+```tsx
+// In a native document component
+const comments = api.useComments?.()
+api.React.useEffect(() => comments?.onNavigate(({ key }) => {
+  if (key) revealCell(key)
+}), [comments, revealCell])
+
+function onCellSelection(id: string, text: string, element: HTMLElement) {
+  comments?.offer({ key: id, quote: text }, element.getBoundingClientRect())
+}
+```
+
+Pass a stable key and the selected quote, or use a UTF-16 `from` offset and optional `before` and `after` context for Markdown. Use `compose(anchor)` to start a draft directly, `open(threadId)` to select an existing thread, and `subscribe((threads, activeId) => …)` to draw highlights. Both subscription methods return cleanup functions. The sidebar is private to workspace members who can read the note.
+
 ### Replace a shared service
 
 Declare instance scope, server and restart, and name the service in replaces. Use `api.provide("authentication", ({token, cookies, resolveUser}) => resolveUser(token))` to customize request identity. Recovery uses built-in session validation. For collaboration, enable the client too. Register a server factory with `api.provide("collaboration", ({notes, createCollabServer}) => createCollabServer())`. Implement listen and destroy, including flushing writes on destroy. Use `api.role` to distinguish web and collaboration processes. Export a named `collaboration` binding from the client entry. It receives source and rich CodeMirror views, noteId, auth, signal and onUnload. Respect auth.canWrite, persist Markdown, stop old sessions on disconnect and release listeners on unload.

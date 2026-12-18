@@ -1,3 +1,4 @@
+import { NoteComments } from "@/components/note-comments"
 import {DocumentSurface} from "@/components/document-surface"
 import {ExtensionSlot} from "@/components/extension-slots"
 import Link from "next/link"
@@ -57,7 +58,12 @@ const NotePage = async ({
     )
   }
 
-  if(loaded.note.documentType) return <DocumentSurface key={loaded.note.id} note={loaded.note} writable={writable} manageable={manageable}/>
+  const withComments = (children: React.ReactNode) => (
+    <NoteComments key={loaded.note.id} noteId={loaded.note.id} viewer={loaded.user} manager={manageable}>
+      {children}
+    </NoteComments>
+  )
+  if(loaded.note.documentType) return withComments(<DocumentSurface key={loaded.note.id} note={loaded.note} writable={writable} manageable={manageable}/>)
 
   const people = []
   if ((await readExperimentals()).todos) {
@@ -73,7 +79,7 @@ const NotePage = async ({
   }
 
   if (!writable) {
-    return (
+    return withComments(
       <div className="workspace-page">
         <article className="workspace-page-inner max-w-3xl">
           <FolderTrail
@@ -102,7 +108,7 @@ const NotePage = async ({
     (shell?.trees[workspace]?.notes ?? []).filter((note) => !note.deletedAt)
   ).flatMap(({ tag }) => (tag === null ? [] : [tag]))
 
-  return (
+  return withComments(
     <ExtensionSlot name="editor" note={loaded.note} writable={writable} manageable={manageable} initialContent={loaded.note.content}><NoteEditor
       people={people}
       key={loaded.note.id}

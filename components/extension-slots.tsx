@@ -1,4 +1,5 @@
 "use client"
+import { useComments } from "./note-comments"
 import { watchRoom } from "@/lib/plugins/rooms"
 import { readDocument, patchDocument } from "@/lib/plugins/document-client"
 import * as ui from "@/lib/plugins/host-ui"
@@ -261,6 +262,7 @@ export function ExtensionHost({
             actions,
             mutations,
             editor,
+            useComments,
             manifest: p.m,
             fetch: transport(id),
             invalidate: clientHooks.invalidate,

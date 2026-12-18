@@ -378,6 +378,7 @@ const ensureIndexes = async (database: Db) => {
       }
     ),
     database.collection("comments").createIndex({ noteId: 1, createdAt: 1 }),
+    database.collection("annotations").createIndex({ noteId: 1, _id: 1 }),
     database.collection("invites").createIndex({ token: 1 }, { unique: true }),
     database.collection("invites").createIndex({ email: 1, acceptedAt: 1 }),
     database.collection("invites").createIndex({ openKey: 1 }, { sparse: true, unique: true }),
