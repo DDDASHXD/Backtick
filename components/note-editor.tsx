@@ -118,6 +118,7 @@ import { hasQuickNoteText } from "@/lib/quick-note";
 import { todoEnterKeymap } from "@/lib/todo-enter";
 import { todoWidget } from "./todo-widget";
 import type { Person } from "@/lib/todos";
+import { useMentions, mentionWidgets } from "./mentions";
 import { richMarkdown } from "@/lib/rich-markdown";
 import { safeNextPath } from "@/lib/slug";
 import { connectSplitScroll } from "@/lib/split-scroll";
@@ -187,6 +188,7 @@ const getDesktop = () => window.matchMedia(desktopQuery).matches;
 const settingsCompartment = new Compartment();
 const sourceKeymapCompartment = new Compartment();
 const richSettingsCompartment = new Compartment();
+const mentionCompartment = new Compartment();
 const richLanguageCompartment = new Compartment();
 const sourceCollabCompartment = new Compartment();
 const richCollabCompartment = new Compartment();
@@ -779,11 +781,13 @@ export const NoteEditor = ({
     : persisted
       ? `note=${encodeURIComponent(noteId)}`
       : undefined;
+  const mentions = useMentions(people);
+  const currentMentions = React.useEffectEvent(() => mentions.extension);
   const todoCommands = React.useEffectEvent(() => todos && Boolean(people));
   const currentRichLanguage = React.useEffectEvent(() =>
-    richMarkdown({ assetQuery, uploadOrigin,
+    [mentionWidgets(people), richMarkdown({ assetQuery, uploadOrigin,
       listItemWidget: todos && people ? (source, from) => todoWidget(source, from, people) : undefined
-    })
+    })]
   );
   const site = authorDialog ? publicationSite(folders, folderId) : undefined;
   const publicationPrefix = `${(site && folderId && publicFolderPath(folders, site, folderId)) || "/p"}/`;
@@ -1151,6 +1155,7 @@ export const NoteEditor = ({
       }
     });
     const common = [
+      mentionCompartment.of(currentMentions()),
       ...(comments ? commentExtensions(comments) : []),
       syntaxExtension,
       drawSelection(),
@@ -1464,6 +1469,9 @@ export const NoteEditor = ({
   }, [editorKeymap]);
 
   React.useEffect(() => {
+    for (const view of [sourceView.current, richView.current]) {
+      view?.dispatch({ effects: mentionCompartment.reconfigure(currentMentions()) });
+    }
     richView.current?.dispatch({
       effects: richLanguageCompartment.reconfigure(currentRichLanguage())
     });
@@ -1669,6 +1677,7 @@ export const NoteEditor = ({
         inWorkspaceHeader ? "bg-sidebar" : "bg-workspace-paper"
       )}
     >
+      {mentions.menu}
       <NoteSurfaceStyles css={customCss} />
       <header
         data-slot="note-editor-header"

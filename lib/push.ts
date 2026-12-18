@@ -1,4 +1,5 @@
 export const pushTopics = {
+  mentions: "Mentions",
   reminders: "To-do reminders",
   invitations: "Invitations",
   created: "New notes and folders",

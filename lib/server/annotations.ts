@@ -1,4 +1,6 @@
 "use server"
+import { notifyMentions } from "./mentions"
+import { emailsIn } from "@/lib/mentions"
 import { ObjectId } from "mongodb"
 import { getDb, notes, oid, toNote } from "@/lib/db"
 import { canReadNote, canManageNote } from "@/lib/permissions"
@@ -101,13 +103,26 @@ export async function annotations(noteId: string, change?: Change) {
             $set: { "messages.$.body": body },
           })
         } else {
-          result = await collection.updateOne(match, {
-            $pull: { messages: target },
+          const removed = await collection.deleteOne({
+            ...match,
+            "messages.0.id": change.messageId,
           })
-          await collection.deleteOne({ ...filter, messages: { $size: 0 } })
+          result = removed.deletedCount
+            ? { matchedCount: removed.deletedCount }
+            : await collection.updateOne(
+                { ...match, "messages.0.id": { $ne: change.messageId } },
+                { $pull: { messages: target } },
+              )
         }
       }
       if (!result?.matchedCount) throw Error("Comment unavailable")
+    }
+    if (change.type === "create" || change.type === "reply") {
+      await notifyMentions(
+        note,
+        new Map([...emailsIn(body)].map((email) => [email, message.id])),
+        viewer.name,
+      ).catch(console.error)
     }
   }
   const docs = await collection.find(scope).sort({ _id: 1 }).toArray()

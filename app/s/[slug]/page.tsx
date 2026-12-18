@@ -1,3 +1,4 @@
+import { mentionReaders } from "@/lib/server/mentions"
 import {renderPublic} from "@/lib/plugins/documents"
 import { Message01Icon } from "@hugeicons/core-free-icons"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -149,6 +150,7 @@ const SharePage = async ({
         {rendered !== undefined ? rendered : showEditor ? (
           <div className="h-full min-h-0">
             <NoteEditor
+              people={shared.isMember ? await mentionReaders(note) : undefined}
               key={note.id}
               noteId={note.id}
               uploadOrigin={assetOrigin}

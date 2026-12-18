@@ -125,7 +125,7 @@ export type NotificationRecord = {
   body: string
   createdAt: string
   readAt: string | null
-  event: { type: "reminder"; href: string; status: "reminder" } | {
+  event: { type: "reminder" | "mention"; href: string; status: "reminder" | "mention" } | {
     type: "invitation"
     status: "pending" | "accepted" | "declined" | "expired" | "unavailable"
     href: string | null

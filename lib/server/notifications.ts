@@ -103,8 +103,8 @@ export const getNotificationInbox = async (before?: string) => {
       createdAt: item.createdAt.toISOString(),
       readAt: item.readAt?.toISOString() ?? null,
     }
-    if (item.event.type === "reminder")
-      return { ...common, event: { ...item.event, status: "reminder" } }
+    if (item.event.type !== "invitation")
+      return { ...common, event: { ...item.event, status: item.event.type } }
     const invite = byId.get(item.event.inviteId.toString())
     let status: NotificationRecord["event"]["status"] = "unavailable"
     if (invite?.acceptedAt) status = "accepted"

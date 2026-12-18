@@ -259,9 +259,14 @@ test(
       await as(manager, { type: "resolve", id, resolved: true })
       await assert.rejects(as(member, { type: "reply", id, body: "Too late" }))
       await as(member, { type: "resolve", id, resolved: false })
-      const [remaining] = await as(manager, { type: "delete", id, messageId })
-      assert.equal(remaining.messages[0].body, "Hey")
-      assert.deepEqual(await as(manager, { type: "delete", id, messageId: remaining.messages[0].id }), [])
+      const [threadWithReplies] = await as(member, { type: "reply", id, body: "Second" })
+      const [remaining] = await as(member, {
+        type: "delete", id, messageId: threadWithReplies.messages[1].id,
+      })
+      assert.deepEqual(remaining.messages.map((m) => m.body), ["Hi", "Second"])
+      await as(member, { type: "reply", id, body: "Third" })
+      assert.deepEqual(await as(manager, { type: "delete", id, messageId }), [])
+      assert.deepEqual(await as(member), [])
       await notes.deleteOne({ _id: note._id })
     })
 

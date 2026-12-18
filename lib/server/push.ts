@@ -138,8 +138,8 @@ export function pushInbox({
   event,
 }: MessageWithoutUrl, notificationId: string) {
   schedule(() =>
-    event.type === "reminder"
-      ? send([recipientId], "reminders", { title, body, url: event.href, notificationId })
+    event.type !== "invitation"
+      ? send([recipientId], event.type === "mention" ? "mentions" : "reminders", { title, body, url: event.href, notificationId })
       : send([recipientId], "invitations", { title, body, url: "/notifications", notificationId })
   )
 }
@@ -160,7 +160,7 @@ export async function activityRecipients(workspaceId: ObjectId, actorId: ObjectI
 export function pushActivity(
   workspace: WorkspaceDoc,
   actor: UserDoc,
-  topic: Exclude<PushTopic, "invitations" | "reminders">,
+  topic: Exclude<PushTopic, "invitations" | "reminders" | "mentions">,
   item: NoteDoc | { name: string },
   previous?: string
 ) {

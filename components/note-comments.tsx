@@ -36,7 +36,8 @@ import {
 } from "@/lib/annotations"
 import { IdentityAvatar } from "./identity-avatar"
 import { Button } from "./ui/button"
-import { Textarea } from "./ui/textarea"
+import { CommentComposer, CommentMarkdown } from "./comment-composer"
+import type { Person } from "@/lib/todos"
 
 type Rect = Pick<DOMRect, "left" | "right" | "top" | "bottom">
 type Listener = (threads: readonly Thread[], active: string | null) => void
@@ -234,11 +235,13 @@ function ReactionPicker({
 }
 
 function Composer({
+  people,
   initial = "",
   pending,
   send,
   cancel,
 }: {
+  people: Person[]
   initial?: string
   pending: boolean
   send: (body: string) => void
@@ -247,30 +250,20 @@ function Composer({
   const [body, set] = React.useState(initial)
   return (
     <form
-      className="grid gap-2"
+      className="grid min-w-0 grid-cols-1 rounded-xl border border-sidebar-border bg-sidebar/70 p-1.5 focus-within:border-primary/80 focus-within:ring-2 focus-within:ring-primary/15"
       onSubmit={(e) => {
         e.preventDefault()
         if (body.trim() && !pending) send(body.trim())
       }}
     >
-      <Textarea
-        autoFocus
-        aria-label="Comment"
-        className="min-h-16 max-h-52 rounded-xl bg-sidebar/60 text-sm"
-        placeholder="Add a comment…"
-        maxLength={2000}
-        value={body}
-        disabled={pending}
-        onChange={(e) => set(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") cancel()
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault()
-            if (!e.repeat) e.currentTarget.form?.requestSubmit()
-          }
-        }}
+      <CommentComposer
+        people={people}
+        initial={initial}
+        pending={pending}
+        onChange={set}
+        cancel={cancel}
       />
-      <div className="flex justify-end gap-1">
+      <div className="flex items-center justify-end gap-1 pt-1">
         <IconAction
           label="Discard"
           icon={Cancel01Icon}
@@ -290,11 +283,13 @@ function Composer({
 }
 
 export function NoteComments({
+  people,
   noteId,
   viewer,
   manager,
   children,
 }: {
+  people: Person[]
   noteId: string
   viewer: { id: string; name: string; avatarUrl?: string }
   manager: boolean
@@ -381,7 +376,11 @@ export function NoteComments({
       const data = await annotations(noteId, action)
       setThreads(data)
       if (action.type !== "react") edit(null)
-      if (action.type === "delete") setDeleting(null)
+      if (action.type === "delete") {
+        setDeleting(null)
+        if (active === action.id && !data.some((t) => t.id === active))
+          select(null)
+      }
       if (action.type === "create") {
         compose(null)
         select(
@@ -430,6 +429,11 @@ export function NoteComments({
       document.removeEventListener("keydown", key)
     }
   }, [popup])
+  const deletingThread =
+    deleting &&
+    threads.some(
+      (t) => t.id === deleting.id && t.messages[0]?.id === deleting.messageId,
+    )
   const visible = threads.filter((t) => t.resolved === resolved)
   const rect = popup?.rect
   return (
@@ -499,6 +503,7 @@ export function NoteComments({
                       {draft.quote}
                     </blockquote>
                     <Composer
+                      people={people}
                       pending={pending}
                       send={(body) =>
                         change({ type: "create", anchor: draft, body })
@@ -578,6 +583,7 @@ export function NoteComments({
                         </div>
                         {editing === m.id ? (
                           <Composer
+                            people={people}
                             pending={pending}
                             initial={m.body}
                             send={(body) =>
@@ -592,9 +598,7 @@ export function NoteComments({
                           />
                         ) : (
                           <>
-                            <p className="leading-relaxed whitespace-pre-wrap">
-                              {m.body}
-                            </p>
+                            <CommentMarkdown body={m.body} people={people} />
                             <div className="-ms-1 flex flex-wrap items-center gap-1">
                               <ReactionPicker
                                 message={m}
@@ -610,17 +614,19 @@ export function NoteComments({
                                   })
                                 }
                               />
-                              {m === messages.at(-1) && !resolved && (
-                                <IconAction
-                                  icon={ReplyIcon}
-                                  label="Reply"
-                                  disabled={pending}
-                                  onClick={() => {
-                                    select(id)
-                                    edit(id)
-                                  }}
-                                />
-                              )}
+                              {!resolved &&
+                                (m === messages[0] ||
+                                  m === messages.at(-1)) && (
+                                  <IconAction
+                                    icon={ReplyIcon}
+                                    label="Reply"
+                                    disabled={pending}
+                                    onClick={() => {
+                                      select(id)
+                                      edit(id)
+                                    }}
+                                  />
+                                )}
                               <div className="ms-auto flex items-center">
                                 {viewer.id === m.userId && (
                                   <IconAction
@@ -633,7 +639,11 @@ export function NoteComments({
                                 {(manager || viewer.id === m.userId) && (
                                   <IconAction
                                     icon={Delete02Icon}
-                                    label="Delete comment"
+                                    label={
+                                      m === messages[0]
+                                        ? "Delete thread"
+                                        : "Delete reply"
+                                    }
                                     disabled={pending}
                                     onClick={() =>
                                       setDeleting({
@@ -644,7 +654,7 @@ export function NoteComments({
                                     }
                                   />
                                 )}
-                                {m === messages.at(-1) && (
+                                {m === messages[0] && (
                                   <IconAction
                                     icon={
                                       resolved
@@ -674,6 +684,7 @@ export function NoteComments({
                     ))}
                     {editing === id && (
                       <Composer
+                        people={people}
                         pending={pending}
                         send={(body) => change({ type: "reply", id, body })}
                         cancel={() => edit(null)}
@@ -692,10 +703,13 @@ export function NoteComments({
           >
             <DialogContent className="sm:max-w-sm" showCloseButton={false}>
               <DialogHeader>
-                <DialogTitle>Delete comment?</DialogTitle>
+                <DialogTitle>
+                  {deletingThread ? "Delete thread?" : "Delete reply?"}
+                </DialogTitle>
                 <DialogDescription>
-                  This comment and its reactions will be permanently removed.
-                  Other replies will stay in the thread.
+                  {deletingThread
+                    ? "This comment, all replies, and their reactions will be permanently deleted."
+                    : "Only this reply and its reactions will be permanently deleted."}
                 </DialogDescription>
               </DialogHeader>
               {error && (

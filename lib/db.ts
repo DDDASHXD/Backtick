@@ -133,6 +133,7 @@ export type PublicationDoc = {
 }
 
 export type NoteDoc = {
+  pendingMentions?: {email:string; id:ObjectId; due:Date}[]
   documentType?: string
   documentData?: unknown
   documentSearch?: string
@@ -198,7 +199,7 @@ export type NotificationDoc = {
   body: string
   createdAt: Date
   readAt: Date | null
-  event: { type: "invitation"; inviteId: ObjectId } | { type: "reminder"; href: string }
+  event: { type: "invitation"; inviteId: ObjectId } | { type: "reminder" | "mention"; href: string }
 }
 
 export type BookmarkDoc = {
@@ -363,6 +364,7 @@ const ensureIndexes = async (database: Db) => {
         partialFilterExpression: { siteSlug: { $type: "string" } },
       }
     ),
+    database.collection("notes").createIndex({"pendingMentions.due":1},{sparse:true}),
     database.collection("notes").createIndex({ workspaceId: 1, folderId: 1 }),
     database.collection("hackmd-imports").createIndex({ workspaceId: 1, userId: 1, active: 1 }),
     database.collection("hackmd-imports").createIndex(

@@ -8,10 +8,11 @@ import { FolderTrail } from "@/components/folder-trail"
 import { NoteEditor } from "@/components/note-editor"
 import { MarkdownView } from "@/components/markdown-view"
 import { uploadOrigin } from "@/lib/cookie"
-import { memberships, users, readExperimentals, readImageUploadLimit, oid } from "@/lib/db"
+import { readImageUploadLimit } from "@/lib/db"
 import { renderRecipe } from "@/lib/markdown-recipe"
 import { markdownBody } from "@/lib/markdown-frontmatter"
-import { canReadNote, canManageNote, canWriteNote } from "@/lib/permissions"
+import { mentionReaders } from "@/lib/server/mentions"
+import { canManageNote, canWriteNote } from "@/lib/permissions"
 import { getNoteForUser, getShellData } from "@/lib/server/queries"
 import { restoreNote } from "@/lib/server/mutations"
 import { tagsForNotes } from "@/lib/workspace-notes"
@@ -58,25 +59,14 @@ const NotePage = async ({
     )
   }
 
+  const people = await mentionReaders(loaded.note)
   const withComments = (children: React.ReactNode) => (
-    <NoteComments key={loaded.note.id} noteId={loaded.note.id} viewer={loaded.user} manager={manageable}>
+    <NoteComments people={people} key={loaded.note.id} noteId={loaded.note.id} viewer={loaded.user} manager={manageable}>
       {children}
     </NoteComments>
   )
+  // Document surfaces also use the comment sidebar.
   if(loaded.note.documentType) return withComments(<DocumentSurface key={loaded.note.id} note={loaded.note} writable={writable} manageable={manageable}/>)
-
-  const people = []
-  if ((await readExperimentals()).todos) {
-    const members = await (await memberships()).find({ workspaceId: oid(loaded.workspace.id)! }).toArray()
-    const ids = members.filter(member =>
-      canReadNote({ id: member.userId.toString() }, loaded.note, member)
-    ).map(member => member.userId)
-    const readers = await (await users()).find(
-      { _id: { $in: ids }, disabled: { $ne: true } },
-      { projection: { name: 1, email: 1 } }
-    ).sort({ name: 1 }).toArray()
-    for (const reader of readers) people.push({ id: reader._id.toString(), name: reader.name, email: reader.email })
-  }
 
   if (!writable) {
     return withComments(

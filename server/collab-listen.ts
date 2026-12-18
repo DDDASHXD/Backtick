@@ -1,3 +1,4 @@
+import {startMentions} from "../lib/server/mentions"
 import { initialize, resetProviderState } from "../lib/plugins/boot"
 import { service } from "../lib/plugins/native-server"
 import { getDb, notes } from "../lib/db"
@@ -41,6 +42,7 @@ const main = async () => {
   process.once("SIGTERM", shutdown)
   process.once("SIGINT", shutdown)
   startReminders()
+  startMentions(collab.flushLiveNote)
   void startJobs().catch(() => console.error("Plugin scheduler unavailable"))
   console.info(`[collab] listening on ${hostname}:${port}`)
 }

@@ -1,3 +1,4 @@
+import {pendingMentions} from "@/lib/server/mentions"
 import type { IncomingMessage, Server as HttpServer, ServerResponse } from "node:http"
 import * as Y from "yjs"
 import { Hocuspocus, Server } from "@hocuspocus/server"
@@ -52,7 +53,7 @@ const flushNote = async (
   if (!id) return null
   const existing = await (await notes()).findOne(
     { _id: id, deletedAt: null },
-    { projection: { documentType:1,autoTitle: 1, revision: 1, yjsState: 1, content: 1 } }
+    { projection: { documentType:1,pendingMentions:1,autoTitle: 1, revision: 1, yjsState: 1, content: 1 } }
   )
   if (!existing) return null
   // An MCP commit can beat its notification or race a debounced room save.
@@ -67,6 +68,7 @@ const flushNote = async (
   }
   const $set: Record<string, unknown> = {
     content,
+    pendingMentions:pendingMentions(existing,content),
     yjsState,
     updatedAt: new Date(),
   }
@@ -133,6 +135,7 @@ const stopDefault = () => {
 }
 
 export type CollabServerHandles = {
+  flushLiveNote?: (id:string)=>Promise<void>
   hocuspocus: Hocuspocus
   listen: (port: number, hostname?: string) => Promise<HttpServer>
   syncMcpEdit: (noteId: string) => Promise<void>
@@ -308,6 +311,11 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
 
   const handles: CollabServerHandles = {
     hocuspocus,
+    async flushLiveNote(id) {
+      const room = noteRoomName(id)
+      const doc = hocuspocus.documents.get(room)
+      if (doc && !doc.isDestroyed) await flushNote(room, doc)
+    },
     listen: async (port: number, hostname = "0.0.0.0") => {
       server.configuration.address = hostname
       server.configuration.port = port
@@ -336,11 +344,11 @@ export const applyNoteContent = async (noteId: string, content: string) => {
   if (!id) return { ok: false as const, error: "Invalid note." }
   const existing = await (await notes()).findOne(
     { _id: id, deletedAt: null },
-    { projection: { autoTitle: 1,documentType:1 } }
+    { projection: { content:1,pendingMentions:1,autoTitle: 1,documentType:1 } }
   )
   if (!existing) return { ok: false as const, error: "Note not found." }
   if(existing.documentType) return {ok:false as const,error:"Use the document provider to restore this version."}
-  const $set: Record<string, unknown> = { content, updatedAt: new Date() }
+  const $set: Record<string, unknown> = { content, pendingMentions:pendingMentions(existing,content), updatedAt: new Date() }
   if (existing.autoTitle === true) $set.title = noteTitleFromMarkdown(content)
   // Drop CRDT state so the next room load seeds from this Markdown instead of
   // resurrecting a stale Yjs document that disagrees with `content`.

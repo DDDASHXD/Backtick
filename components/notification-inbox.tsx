@@ -23,6 +23,7 @@ const date = new Intl.DateTimeFormat("en", {
 })
 const states: Record<Exclude<NotificationRecord["event"]["status"], "pending">, string> = {
   reminder: "Reminder",
+  mention: "Mention",
   accepted: "Accepted",
   declined: "Declined",
   expired: "Expired",
@@ -63,7 +64,7 @@ const NotificationRow = ({ item }: { item: NotificationRecord }) => {
       else toast.error("Could not mark notification as read.")
     }).catch(() => toast.error("Could not mark notification as read."))
   }
-  const openLabel = event.type === "reminder" ? "Open note" : "Open workspace"
+  const openLabel = event.type !== "invitation" ? "Open note" : "Open workspace"
   const menu: MenuAction[] = []
   if (event.status === "pending") {
     menu.push(

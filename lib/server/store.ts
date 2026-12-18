@@ -1,3 +1,4 @@
+import {pendingMentions} from "@/lib/server/mentions"
 import { filterDocument, documentContext, encodeDocument, summarizeDocument } from "../plugins/documents"
 import { markdownState } from "@/lib/collab/document-state"
 import { notifyMcpEdit } from "@/lib/collab/notify-mcp"
@@ -1503,6 +1504,7 @@ export const createQuickNoteFor = async (user: UserDoc, noteId: string, input: u
       ? noteTitleFromMarkdown(draft.content)
       : normalizeNoteTitle(draft.title),
     content: draft.content,
+    pendingMentions: pendingMentions({content:""},draft.content),
     tags: cleanTags(draft.tags),
   }
   try {
@@ -1626,6 +1628,7 @@ const patchNoteWithAddress = async (
       return { ok: false as const, status: 400, error: "This note is too long." }
     }
     $set.content = patch.content
+    $set.pendingMentions = pendingMentions(note,patch.content)
     if (getRequestAuth() || note.yjsState) $set.yjsState = markdownState(note, patch.content)
     else $unset.yjsState = ""
     if (patch.title === undefined && note.autoTitle === true) {
