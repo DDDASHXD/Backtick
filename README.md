@@ -94,3 +94,14 @@ Declare instance scope, server and restart, and name the service in replaces. Us
 Open `/api/extension-recovery` with a built-in administrator session to disable or roll back an extension independently of the shell. Restart after recovery. If startup fails repeatedly, the host disables extensions. Set `BACKTICK_SAFE_MODE=true` and recreate the containers to bypass extension loading manually. Remove the failing package or roll it back before clearing safe mode. Rollback restores code only. Restore backups for data loss. Native code can defeat recovery, crash the process or block cleanup.
 
 Run `npm run test:workspace`, `npm run typecheck` and `npm run build`. Use isolated disposable MongoDB databases for integration tests. The native integration suite drops its test database.
+
+### Inline comments (SDK 1.4)
+
+On hosts with workspace annotations, call `const comments = api.useComments?.()` at the top of a native editor or document component. Standalone note views use `app.comments`. Both can be absent on older hosts or outside a workspace note. The host owns persistence, access checks, replies, and the sidebar.
+
+```ts
+// In a cell selection handler, pass viewport coordinates.
+comments?.offer({ key: cell.id, quote: cell.text }, cellElement.getBoundingClientRect())
+```
+
+Use a stable key (up to 512 characters) and a nonblank quote (up to 10,000 characters). For Markdown use a UTF-16 source offset in `from` and optional surrounding strings in `before` and `after`. The quote is shared with workspace readers. Use `compose(anchor)` to skip the popup. Use `open()`, `open(threadId)` and `close()` for the panel. Subscribe with `subscribe((threads, activeId) => …)` to paint highlights and `onNavigate(anchor => …)` to reveal the corresponding cell or range. Both return cleanup functions for React effects or view teardown. Message times are Unix milliseconds.

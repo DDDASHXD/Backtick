@@ -130,3 +130,15 @@ test("native clients resolve UI from Backtick at runtime", async () => {
     rmSync(cwd, { recursive: true, force: true })
   }
 })
+test("note views expose the host comment controller when available", () => {
+  const prior = globalThis.__backtick
+  try {
+    globalThis.__backtick = {}
+    assert.equal(app.comments, undefined)
+    const comments = { open() {} }
+    globalThis.__backtick.comments = comments
+    assert.equal(app.comments, comments)
+  } finally {
+    globalThis.__backtick = prior
+  }
+})

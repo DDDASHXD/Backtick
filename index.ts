@@ -40,7 +40,38 @@ export type Lifecycle = {
   signal: AbortSignal
   onUnload: (callback: () => void | Promise<void>) => void
 }
+export type CommentAnchor = {
+  quote: string
+  /** UTF-16 offset in the Markdown source, when applicable. */
+  from?: number
+  before?: string
+  after?: string
+  /** Stable document-specific location, such as a sheet and cell ID. */
+  key?: string
+}
+export type CommentThread = {
+  id: string
+  anchor: CommentAnchor
+  resolved: boolean
+  messages: {
+    id: string
+    body: string
+    userId: string
+    name: string
+    avatarUrl?: string
+    time: number
+  }[]
+}
+export type Comments = {
+  open(threadId?: string): void
+  close(): void
+  offer(anchor: CommentAnchor, rect: Pick<DOMRect, "left" | "right" | "bottom" | "top">): void
+  compose(anchor: CommentAnchor): void
+  subscribe(listener: (threads: readonly CommentThread[], activeId: string | null) => void): () => void
+  onNavigate(listener: (anchor: CommentAnchor) => void): () => void
+}
 type Bridge = {
+  comments?: Comments
   fetch: Transport
   root: HTMLElement
   workspace: string
@@ -139,6 +170,7 @@ export type Client = Lifecycle &
       prefetch(href: string): void
     }
     mutations: HostModules["mutations"]
+    useComments?: () => Comments | null
     editor: HostModules["editor"]
     actions: Omit<HostModules["actions"], "listActions" | "getActionHost"> & {
       listActions(): Action[]
@@ -245,6 +277,9 @@ function collection<T extends Fields = Fields>(name: string) {
   }
 }
 export const app = {
+  get comments(): Comments | undefined {
+    return bridge().comments
+  },
   fetch: ((init, query) => bridge().fetch(init, query)) as Transport,
   db: { collection },
   get workspace() {
