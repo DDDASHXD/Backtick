@@ -106,3 +106,9 @@ docker compose -f docker-compose.dev.yml up --build
 ```
 
 Commands and shortcuts are in [actions.md](actions.md). HTTP and MCP details are in [API.md](API.md).
+
+---
+
+### Use of AI
+
+AI was heavily used in the development of Backtick. If this is a problem for you, i wholeheartedly understand. I believe the security, functionality and technology use in this project lives up to the correct standards for a self hosted platform like this, especially due to my experience with the technologies in use from before AI.
