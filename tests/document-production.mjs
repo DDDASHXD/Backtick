@@ -1,4 +1,4 @@
-// Run after a standalone production build with an empty disposable MongoDB.
+// Run after a standalone production build with an empty disposable MongoDB and Meilisearch.
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
@@ -10,6 +10,9 @@ import { MongoClient, ObjectId } from "mongodb"
 import { zipSync, strToU8 } from "fflate"
 import { encodeSession, SESSION_COOKIE } from "../lib/cookie.ts"
 
+process.env.MEILI_INDEX = "test_" + new ObjectId()
+const { configureIndex, createSync } = await import("../server/search-index.ts")
+const { submit, indexPath } = await import("../lib/server/meili.ts")
 const uri = process.env.MONGODB_URI
 assert.ok(uri?.includes("/bt_document_test?"))
 const mongo = new MongoClient(uri)
@@ -165,6 +168,8 @@ try {
   assert.equal((await patch({ revision: 1, documentData: {} })).status, 409)
   assert.equal((await get()).documentData.value, "saved")
   assert.equal((await call("read", created.id)).title, "Resolved Example")
+  await configureIndex()
+  await createSync(db.collection("notes"))()
   assert.equal((await call("search")).notes[0].title, "Listed Example")
   assert.equal(
     await (await fetch(base + "/state?export", { headers })).text(),
@@ -202,5 +207,6 @@ try {
     await exited
   }
   await mongo.close()
+  await submit(indexPath(), "DELETE").catch(() => {})
   await rm(dir, { recursive: true, force: true })
 }

@@ -37,6 +37,7 @@ import {
   restoreNoteFor,
   searchPeople,
   searchWorkspaceFor,
+  paletteNotesFor,
   setMemberRole,
   setupAccount,
   startQuickNoteFor,
@@ -216,6 +217,8 @@ export const restoreNote = async (slug: string, noteId: string) =>
   restoreNoteFor(slug, noteId)
 
 export const toggleBookmark = async (noteId: string) => toggleBookmarkFor(noteId)
+
+export const paletteNotes = async (slug: string, query: string) => paletteNotesFor(slug, query)
 
 export const searchWorkspace = async (slug: string, query: string) =>
   searchWorkspaceFor(slug, query)

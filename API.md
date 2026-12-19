@@ -187,7 +187,7 @@ Share and publication discussions have separate switches and threads. Anyone who
 | `PATCH /api/identity-images/[kind]/[ownerId]` | profile owner or workspace owner/admin | Replace with multipart `file`, or remove with multipart `remove=true`. `kind` is `account` or `workspace`. |
 | `GET /api/identity-images/[kind]/[ownerId]/[imageId]` | profile owner or relevant workspace member | Private, versioned icon or logo bytes. |
 
-The signed-in shell is `app/(app)/layout.tsx`: workspace switcher, the Search launcher, new note, nested folders, untagged, bookmarks, activity, trash, tags, and the user menu. The launcher searches commands and workspace metadata already loaded in the shell. From two characters, it also uses `searchWorkspace` to match note bodies in the active workspace.
+The signed-in shell is `app/(app)/layout.tsx`: workspace switcher, the Search launcher, new note, nested folders, untagged, bookmarks, activity, trash, tags, and the user menu. The launcher searches commands and workspace metadata already loaded in the shell. From two characters, `paletteNotes` queries Meilisearch for the active workspace. MongoDB verifies access and the indexed revision before the server returns ranked IDs and short excerpts.
 
 Creating a note or folder happens in the folder that is open. Creating a note navigates to it. Editable notes open in the account's default editor view. Split is the default on every screen size and stacks the Markdown source and visual editor on narrow screens. Switching views in an open note does not change the account default. Slides split on `---` lines outside fenced code, after removing leading YAML frontmatter.
 

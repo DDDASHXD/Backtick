@@ -1,3 +1,4 @@
+import { searchNotes } from "./meili"
 import {pendingMentions} from "@/lib/server/mentions"
 import { filterDocument, documentContext, encodeDocument, summarizeDocument } from "../plugins/documents"
 import { markdownState } from "@/lib/collab/document-state"
@@ -1384,6 +1385,17 @@ export const toggleBookmarkFor = async (noteId: string) => {
   return { ok: true as const, bookmarked: true }
 }
 
+export const paletteNotesFor = async (slug: string, query: string) => {
+  const user = await requireUser()
+  if (!user || query.trim().length < 2) return []
+  const loaded = await loadMembership(user, slug)
+  if (!loaded) return []
+  const matches = await searchNotes(
+    await notes(), loaded.workspace._id, user._id, loaded.membership.role, query.trim()
+  )
+  return matches.map(({ result }) => result)
+}
+
 export const searchWorkspaceFor = async (slug: string, query: string) => {
   const user = await requireUser()
   if (!user) return { notes: [], folders: [] }
@@ -1392,14 +1404,8 @@ export const searchWorkspaceFor = async (slug: string, query: string) => {
   if (!loaded || trimmed.length < 2) return { notes: [], folders: [] }
   const regex = new RegExp(escapeRegex(trimmed), "i")
   const [foundNotes, foundFolders] = await Promise.all([
-    (await notes())
-      .find({
-        workspaceId: loaded.workspace._id,
-        deletedAt: null,
-        $or: [{ title: regex }, { tags: regex }, { content: regex, documentType: { $exists: false } }, { documentSearch: regex }],
-      })
-      .limit(30)
-      .toArray(),
+    searchNotes(await notes(), loaded.workspace._id, user._id, loaded.membership.role, trimmed)
+      .then((hits) => hits.slice(0, 30).map(({ row }) => row)),
     (await folders())
       .find({
         workspaceId: loaded.workspace._id,

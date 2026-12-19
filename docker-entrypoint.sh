@@ -26,6 +26,13 @@ if [ -z "${SESSION_SECRET:-}" ]; then
   exit 1
 fi
 
+if [ -z "${MEILI_MASTER_KEY:-}" ]; then
+  MEILI_MASTER_KEY=$(read_secret /run/search/key)
+  export MEILI_MASTER_KEY
+fi
+: "${MEILI_MASTER_KEY:?Missing Meilisearch key}"
+: "${MEILI_HOST:?Missing Meilisearch host}"
+
 if [ -z "${MONGO_INITDB_ROOT_PASSWORD:-}" ]; then
   MONGO_INITDB_ROOT_PASSWORD=$(read_secret /data/secrets/mongo_password || true)
   export MONGO_INITDB_ROOT_PASSWORD

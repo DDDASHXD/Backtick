@@ -1,4 +1,4 @@
-# Pulls the published app image and starts MongoDB beside it.
+# Build from this checkout unless a published release is selected.
 # The first start writes a database password and session secret into the secrets volume.
 
 services:
@@ -18,19 +18,25 @@ services:
         }
         write_secret /secrets/mongo_password
         write_secret /secrets/session_secret
+        write_secret /search/key
     volumes:
       - secrets:/secrets
+      - search_key:/search
     restart: "no"
 
   app:
     stop_grace_period: 45s
-    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.8}
+    build: .
+    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-local}
+    pull_policy: ${BACKTICK_PULL_POLICY:-build}
     expose:
       - "3000"
     env_file:
       - path: .env
         required: false
     environment:
+      MEILI_HOST: http://meilisearch:7700
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-}
       NODE_ENV: production
       HOSTNAME: "0.0.0.0"
       PORT: "3000"
@@ -76,10 +82,13 @@ services:
       - plugins:/data/plugins
       - uploads:/data/uploads
       - secrets:/data/secrets:ro
+      - search_key:/run/search:ro
     depends_on:
       secrets:
         condition: service_completed_successfully
       mongodb:
+        condition: service_healthy
+      meilisearch:
         condition: service_healthy
     healthcheck:
       test:
@@ -93,6 +102,31 @@ services:
       timeout: 5s
       retries: 10
       start_period: 40s
+    restart: unless-stopped
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.32.0
+    environment:
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-}
+    volumes:
+      - meili_data:/meili_data
+      - search_key:/run/search:ro
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        export MEILI_MASTER_KEY="$${MEILI_MASTER_KEY:-$$(cat /run/search/key)}"
+        exec /bin/meilisearch
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
 
   mongodb:
@@ -124,3 +158,5 @@ volumes:
   mongodb_data:
   uploads:
   secrets:
+  meili_data:
+  search_key:

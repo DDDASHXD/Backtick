@@ -15,6 +15,8 @@ services:
       - path: .env
         required: false
     environment:
+      MEILI_HOST: http://meilisearch:7700
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-}
       NODE_ENV: development
       CI: "true"
       WATCHPACK_POLLING: "true"
@@ -33,10 +35,44 @@ services:
       - .:/app
       - dev_node_modules:/app/node_modules
       - dev_next:/app/.next
-    command: sh -c "npm ci && npm run dev"
+      - dev_search_key:/run/search:ro
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        export MEILI_MASTER_KEY="$${MEILI_MASTER_KEY:-$$(cat /run/search/key)}"
+        npm ci
+        exec npm run dev
     depends_on:
       mongodb:
         condition: service_healthy
+      meilisearch:
+        condition: service_healthy
+    restart: unless-stopped
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.32.0
+    environment:
+      MEILI_ENV: production
+      MEILI_NO_ANALYTICS: "true"
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-}
+    volumes:
+      - dev_meili_data:/meili_data
+      - dev_search_key:/run/search
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        if [ ! -s /run/search/key ]; then
+          head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > /run/search/key
+        fi
+        export MEILI_MASTER_KEY="$${MEILI_MASTER_KEY:-$$(cat /run/search/key)}"
+        exec /bin/meilisearch
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:7700/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
     restart: unless-stopped
 
   mongodb:
@@ -73,3 +109,5 @@ services:
 volumes:
   dev_node_modules:
   dev_next:
+  dev_meili_data:
+  dev_search_key:

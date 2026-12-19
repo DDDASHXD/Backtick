@@ -69,7 +69,7 @@ The editor bridge in `lib/editor-bridge.ts` is separate. The mounted CodeMirror 
 
 Open it from the Search button, `Cmd/Ctrl+P`, or `Cmd/Ctrl+Shift+P`. Search ranks exact and partial names ahead of fuzzy matches on names, descriptions, categories, and navigation metadata. From two characters, it also searches note contents in the active workspace. Use the arrow keys to select, Enter or the footer button to run, and Escape to dismiss.
 
-The palette includes actions whose `palette` is not false and whose `enabled(context)` passes. Search can also open notes, folders, and workspaces already visible to the signed-in user. Navigation entries call `actions.workspace.openItem(href)` instead of navigating independently. Deleted items are not indexed. Recent entries are stored by ID in local storage per user, and only entries still available in the current context are shown. Shared-note launchers do not store history.
+The palette includes actions whose `palette` is not false and whose `enabled(context)` passes. Search can also open notes and folders in the active workspace and switch to other workspaces. Body matches show a highlighted excerpt. Navigation entries call `actions.workspace.openItem(href)` instead of navigating independently. Deleted items are not indexed. Recent entries are stored by ID in local storage per user, and only entries still available in the current context are shown. Shared-note launchers do not store history.
 
 ## Keyboard listener
 

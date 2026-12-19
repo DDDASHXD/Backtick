@@ -26,9 +26,9 @@ cd Backtick
 docker compose up -d
 ```
 
-This pulls `ghcr.io/dddashxd/backtick` and starts MongoDB beside it. The first start stores a database password and a session secret in the `secrets` volume. Open [http://localhost:3000](http://localhost:3000). The first visit creates the admin account. Further accounts are created by an admin or by invite. An admin can allow public registration under **Admin → Settings**.
+This builds the app from the checkout and starts MongoDB and Meilisearch alongside it. The first start stores a database password and a session secret in the `secrets` volume. Open [http://localhost:3000](http://localhost:3000). The first visit creates the admin account. Further accounts are created by an admin or by invite. An admin can allow public registration under **Admin → Settings**.
 
-Set `APP_URL` in `.env` when people open Backtick on a public domain, for example `https://notes.example.com`. Set `SESSION_SECRET` only when you want to choose that secret yourself. On this machine, `docker compose up` publishes port 3000. `BACKTICK_PORT` changes that host port. The Compose file itself only exposes container port 3000, so a reverse proxy can reach the app without binding a host port. The image tag is `BACKTICK_VERSION`, default `0.0.8`.
+Set `APP_URL` in `.env` when people open Backtick on a public domain, for example `https://notes.example.com`. Set `SESSION_SECRET` only when you want to choose that secret yourself. On this machine, `docker compose up` publishes port 3000. `BACKTICK_PORT` changes that host port. The Compose file itself only exposes container port 3000, so a reverse proxy can reach the app without binding a host port. For a published release that includes Meilisearch, set `BACKTICK_VERSION` to its tag and `BACKTICK_PULL_POLICY=always`.
 
 ## Configuration
 
@@ -36,11 +36,19 @@ Set `APP_URL` in `.env` when people open Backtick on a public domain, for exampl
 | --- | --- |
 | `APP_URL` | Public origin, such as `https://notes.example.com`. Defaults to `http://localhost:3000`. |
 | `SESSION_SECRET` | Signs session cookies. Generated on first start when unset. |
-| `BACKTICK_VERSION` | Image tag to pull. Default `0.0.8`. |
+| `BACKTICK_VERSION` | Image tag. Default `local`. |
+| `BACKTICK_PULL_POLICY` | Compose image policy. Default `build`. |
+| `MEILI_MASTER_KEY` | Optional server-side key override, at least 16 bytes. Both Compose setups generate a persistent key by default. |
 | `BACKTICK_PORT` | Host port. Default `3000`. |
 | `TZ` | Container timezone. Default `UTC`. |
 
 Optional SMTP, S3, GitHub OAuth, and Web Push settings are listed in [`.env.example`](.env.example).
+
+### Search
+
+Both Compose setups configure the internal address `http://meilisearch:7700` and wait for a healthy service. The search port stays private. No manual index setup is needed. Meilisearch stores searchable note text, titles and tags. Protect its data volume like the MongoDB volume.
+
+The collaboration process indexes existing notes on startup, polls for saved changes every 1.5 seconds and reconciles the full ID list every minute. Search results may lag saves briefly. Each hit is checked against MongoDB before display. After restoring MongoDB into an empty search volume the index rebuilds automatically. Use a separate `MEILI_INDEX` per database if sharing an external server.
 
 ### Email
 
@@ -68,6 +76,7 @@ Back up these volumes together:
 - `uploads`
 - `plugins`
 - `secrets` (database password and session secret)
+- `search_key` (generated Meilisearch key)
 
 The session secret decrypts credentials saved in the admin UI. Restoring the database without the same `secrets` volume leaves those saved credentials unreadable.
 
@@ -83,7 +92,7 @@ docker compose exec mongodb mongodump \
 
 ```bash
 git pull
-docker compose pull
+docker compose pull --ignore-buildable
 docker compose up -d
 ```
 
@@ -91,11 +100,12 @@ Take a backup first.
 
 ## Development
 
-MongoDB has to be running at `MONGODB_URI`.
+For development outside Compose, run MongoDB and Meilisearch and configure `MONGODB_URI`, `MEILI_HOST` and `MEILI_MASTER_KEY` in `.env`.
 
 ```bash
 cp .env.example .env
 npm install
+# Configure the database and search connection in .env first.
 npm run dev
 ```
 

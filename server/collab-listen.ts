@@ -1,3 +1,4 @@
+import { startSearchIndex } from "./search-index"
 import {startMentions} from "../lib/server/mentions"
 import { initialize, resetProviderState } from "../lib/plugins/boot"
 import { service } from "../lib/plugins/native-server"
@@ -41,6 +42,10 @@ const main = async () => {
   }
   process.once("SIGTERM", shutdown)
   process.once("SIGINT", shutdown)
+  void startSearchIndex(await notes()).catch((error) => {
+    console.error("Search index unavailable", error)
+    process.exit(1)
+  })
   startReminders()
   startMentions(collab.flushLiveNote)
   void startJobs().catch(() => console.error("Plugin scheduler unavailable"))

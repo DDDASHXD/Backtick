@@ -1,5 +1,6 @@
 import { defaultFilter } from "cmdk"
 
+import { fold, wordScore, type NoteHit } from "./note-search"
 import type { Action, ActionCategory } from "@/lib/actions/types"
 import type { FolderRecord, ShellData } from "@/lib/types"
 
@@ -10,6 +11,7 @@ export type PaletteEntry = {
   title: string
   group: ActionCategory | "Notes" | "Folders" | "Workspaces"
   detail?: string
+  excerpt?: NoteHit["excerpt"]
   keywords: string[]
   action: Action
   args?: [string]
@@ -59,7 +61,7 @@ export const workspaceEntries = (
         currentWorkspace,
       },
     ]
-    if (!tree) return result
+    if (!currentWorkspace || !tree) return result
 
     const folders = new Map(
       tree.folders.filter((folder) => !folder.deletedAt).map((folder) => [folder.id, folder])
@@ -99,28 +101,29 @@ export const workspaceEntries = (
     return result
   })
 
-const normalize = (value: string) =>
-  value
-    .normalize("NFKD")
-    .replace(/\p{Diacritic}/gu, "")
-    .trim()
-    .toLowerCase()
-
 export const indexPalette = (entries: PaletteEntry[]) =>
   entries.map((entry) => ({
     entry,
-    title: normalize(entry.title),
-    id: normalize(entry.id),
-    keywords: entry.keywords.map(normalize),
+    title: fold(entry.title),
+    words: fold(entry.title).split(/[^\p{L}\p{N}]+/u),
+    id: fold(entry.id),
+    keywords: entry.keywords.map(fold),
   }))
 
-export const searchPalette = (entries: ReturnType<typeof indexPalette>, query: string) => {
-  const needle = normalize(query)
+export const searchPalette = (
+  entries: ReturnType<typeof indexPalette>,
+  query: string,
+  hits: NoteHit[] = []
+) => {
+  const needle = fold(query)
   if (!needle) return []
+  const tokens = needle.split(/\s+/)
+  const matches = new Map(hits.map((hit) => [hit.id, hit]))
   return entries
-    .map(({ entry, title, id, keywords }) => ({
-      entry,
-      score:
+    .map(({ entry, title, words, id, keywords }) => ({
+      entry: matches.has(entry.id) ? { ...entry, excerpt: matches.get(entry.id)?.excerpt } : entry,
+      score: Math.max(
+        matches.get(entry.id)?.score ?? 0,
         title === needle || id === needle
           ? 4
           : title.startsWith(needle)
@@ -128,9 +131,15 @@ export const searchPalette = (entries: ReturnType<typeof indexPalette>, query: s
             : title.includes(needle)
               ? 2
               : Math.max(
+                  Math.min(
+                    ...tokens.map((token) =>
+                      Math.max(...words.map((word) => wordScore(token, word)))
+                    )
+                  ) * 1.4,
                   defaultFilter(title, needle),
                   defaultFilter(title, needle, keywords) * 0.75
-                ),
+                )
+      ),
     }))
     .filter(({ score }) => score > 0)
     .sort(

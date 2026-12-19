@@ -43,7 +43,8 @@ import { listActions } from "@/lib/actions/registry"
 import { isApplePlatform, shortcutLabel } from "@/lib/actions/shortcuts"
 import type { ActionContext } from "@/lib/actions/types"
 import { getNoteActionsVersion, subscribeNoteActions } from "@/lib/editor-bridge"
-import { searchWorkspace } from "@/lib/server/mutations"
+import type { NoteHit } from "@/lib/actions/note-search"
+import { paletteNotes } from "@/lib/server/mutations"
 
 const icons = {
   File: File01Icon,
@@ -121,38 +122,34 @@ export const CommandPalette = ({
   const [contentSearch, setContentSearch] = React.useState<{
     workspace: string
     query: string
-    ids: Set<string>
+    hits: NoteHit[]
+    failed?: boolean
   } | null>(null)
+
   const inputRef = React.useRef<HTMLInputElement>(null)
   // The CodeMirror bridge and note view can change independently of the shell.
   React.useSyncExternalStore(subscribeNoteActions, getNoteActionsVersion, () => 0)
 
   const { workspaceSlug } = context
   const search = query.trim()
-  const contentWorkspace = catalogue && search.length >= 2 ? workspaceSlug : null
-  const matchingContent =
+  const contentWorkspace = catalogue ? workspaceSlug : null
+  const response =
     contentSearch?.workspace === contentWorkspace && contentSearch.query === search
-      ? contentSearch.ids
+      ? contentSearch
       : undefined
 
   React.useEffect(() => {
-    if (!contentWorkspace) return
+    if (!contentWorkspace || search.length < 2) return
     let active = true
     const timer = window.setTimeout(async () => {
       try {
-        const { notes } = await searchWorkspace(contentWorkspace, search)
-        if (active) {
-          setContentSearch({
-            workspace: contentWorkspace,
-            query: search,
-            ids: new Set(notes.map((note) => `note:${note.id}`)),
-          })
-        }
+        const hits = await paletteNotes(contentWorkspace, search)
+        if (active) setContentSearch({ workspace: contentWorkspace, query: search, hits })
       } catch {
-        // Local commands and metadata remain searchable if the request fails.
-        if (active) setContentSearch({ workspace: contentWorkspace, query: search, ids: new Set() })
+        if (active)
+          setContentSearch({ workspace: contentWorkspace, query: search, hits: [], failed: true })
       }
-    }, 250)
+    }, 85)
     return () => {
       active = false
       window.clearTimeout(timer)
@@ -172,15 +169,12 @@ export const CommandPalette = ({
   const groups = new Map<string, PaletteEntry[]>()
 
   if (search) {
-    const results = searchPalette([...indexPalette(commands), ...indexedTargets], search)
+    const results = searchPalette(
+      [...indexPalette(commands), ...indexedTargets],
+      search,
+      response?.hits
+    )
     groups.set("Results", results)
-    if (matchingContent?.size) {
-      const seen = new Set(results.map((entry) => entry.id))
-      const matches = targets.filter(
-        (entry) => entry.currentWorkspace && matchingContent.has(entry.id) && !seen.has(entry.id)
-      )
-      if (matches.length) groups.set("Note contents", matches)
-    }
   } else {
     const byId = new Map([...commands, ...targets].map((entry) => [entry.id, entry]))
     const recent = history.flatMap((id) => byId.get(id) ?? [])
@@ -215,7 +209,7 @@ export const CommandPalette = ({
       }}
       title="Command palette"
       description="Search and run commands. Use the arrow keys to select a result and Enter to run it."
-      className="top-[min(12dvh,7rem)] flex max-h-[85dvh] flex-col gap-0 border bg-popover shadow-2xl sm:max-w-2xl"
+      className="dark top-[min(12dvh,7rem)] flex max-h-[85dvh] flex-col gap-0 border bg-popover shadow-2xl sm:max-w-2xl"
       initialFocus={inputRef}
       finalFocus={false}
       showCloseButton
@@ -244,7 +238,9 @@ export const CommandPalette = ({
         <CommandList label="Command results" className="min-h-0 max-h-[min(55dvh,26rem)] p-1.5">
           <CommandEmpty role="status" className="px-4 py-10 text-muted-foreground">
             <HugeiconsIcon icon={SearchIcon} aria-hidden="true" className="mx-auto mb-2 size-5" />
-            {contentWorkspace && !matchingContent ? (
+            {contentWorkspace && search.length >= 2 && response?.failed ? (
+              <p>Note contents unavailable. Try reopening search.</p>
+            ) : contentWorkspace && search.length >= 2 && !response?.hits ? (
               <p className="font-medium text-foreground">Searching note contents...</p>
             ) : (
               <>
@@ -270,13 +266,24 @@ export const CommandPalette = ({
                         className="size-4"
                       />
                     </span>
-                    <span className="min-w-0 flex-1 truncate font-medium">{entry.title}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{entry.title}</span>
+                      {entry.excerpt && (
+                        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                          {entry.excerpt.before}
+                          <mark className="rounded-sm bg-amber-300/20 text-amber-100">
+                            {entry.excerpt.match}
+                          </mark>
+                          {entry.excerpt.after}
+                        </span>
+                      )}
+                    </span>
                     {entry.detail ? (
-                      <span className="max-w-[42%] truncate text-xs text-muted-foreground">
+                      <span className="hidden max-w-[30%] truncate sm:block text-xs text-muted-foreground">
                         {entry.detail}
                       </span>
                     ) : entry.action.shortcut?.[0] ? (
-                      <CommandShortcut className="tracking-normal">
+                      <CommandShortcut>
                         <Key>{shortcutLabel(entry.action.shortcut[0])}</Key>
                       </CommandShortcut>
                     ) : null}

@@ -1,6 +1,9 @@
+import { existsSync } from "node:fs"
 import { spawn } from "node:child_process"
 
 import { DEFAULT_COLLAB_DEV_PORT } from "../lib/collab/config"
+
+if (existsSync(".env")) process.loadEnvFile(".env")
 
 const collabPort = process.env.COLLAB_PORT || String(DEFAULT_COLLAB_DEV_PORT)
 
