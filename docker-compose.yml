@@ -1,4 +1,4 @@
-# Build from this checkout unless a published release is selected.
+# Use the published release by default. Set BACKTICK_PULL_POLICY=build to build locally.
 # The first start writes a database password and session secret into the secrets volume.
 
 services:
@@ -27,8 +27,8 @@ services:
   app:
     stop_grace_period: 45s
     build: .
-    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-local}
-    pull_policy: ${BACKTICK_PULL_POLICY:-build}
+    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.9}
+    pull_policy: ${BACKTICK_PULL_POLICY:-missing}
     expose:
       - "3000"
     env_file:

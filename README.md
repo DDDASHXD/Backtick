@@ -26,9 +26,9 @@ cd Backtick
 docker compose up -d
 ```
 
-This builds the app from the checkout and starts MongoDB and Meilisearch alongside it. The first start stores a database password and a session secret in the `secrets` volume. Open [http://localhost:3000](http://localhost:3000). The first visit creates the admin account. Further accounts are created by an admin or by invite. An admin can allow public registration under **Admin → Settings**.
+This pulls the published app image and starts MongoDB and Meilisearch alongside it. The first start stores a database password and a session secret in the `secrets` volume. Open [http://localhost:3000](http://localhost:3000). The first visit creates the admin account. Further accounts are created by an admin or by invite. An admin can allow public registration under **Admin → Settings**.
 
-Set `APP_URL` in `.env` when people open Backtick on a public domain, for example `https://notes.example.com`. Set `SESSION_SECRET` only when you want to choose that secret yourself. On this machine, `docker compose up` publishes port 3000. `BACKTICK_PORT` changes that host port. The Compose file itself only exposes container port 3000, so a reverse proxy can reach the app without binding a host port. For a published release that includes Meilisearch, set `BACKTICK_VERSION` to its tag and `BACKTICK_PULL_POLICY=always`.
+Set `APP_URL` in `.env` when people open Backtick on a public domain, for example `https://notes.example.com`. Set `SESSION_SECRET` only when you want to choose that secret yourself. On this machine, `docker compose up` publishes port 3000. `BACKTICK_PORT` changes that host port. The Compose file itself only exposes container port 3000, so a reverse proxy can reach the app without binding a host port. For a local build, set `BACKTICK_VERSION=local` and `BACKTICK_PULL_POLICY=build`.
 
 ## Configuration
 
@@ -36,8 +36,8 @@ Set `APP_URL` in `.env` when people open Backtick on a public domain, for exampl
 | --- | --- |
 | `APP_URL` | Public origin, such as `https://notes.example.com`. Defaults to `http://localhost:3000`. |
 | `SESSION_SECRET` | Signs session cookies. Generated on first start when unset. |
-| `BACKTICK_VERSION` | Image tag. Default `local`. |
-| `BACKTICK_PULL_POLICY` | Compose image policy. Default `build`. |
+| `BACKTICK_VERSION` | Image tag. Default `0.0.9`. |
+| `BACKTICK_PULL_POLICY` | Compose image policy. Default `missing`. |
 | `MEILI_MASTER_KEY` | Optional server-side key override, at least 16 bytes. Both Compose setups generate a persistent key by default. |
 | `BACKTICK_PORT` | Host port. Default `3000`. |
 | `TZ` | Container timezone. Default `UTC`. |
@@ -92,7 +92,7 @@ docker compose exec mongodb mongodump \
 
 ```bash
 git pull
-docker compose pull --ignore-buildable
+docker compose pull
 docker compose up -d
 ```
 

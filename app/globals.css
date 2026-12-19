@@ -1029,11 +1029,8 @@
 
 .comment-input .cm-editor .cm-tooltip.cm-tooltip-autocomplete {
   width: min(100cqw, 90vw);
-  background: var(--sidebar);
-  color: var(--sidebar-foreground);
   border: 1px solid var(--sidebar-border);
   border-radius: 0.75rem;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 25%);
   overflow: hidden;
 }
 .comment-input .cm-editor .cm-tooltip.cm-tooltip-autocomplete > ul {
@@ -1120,3 +1117,69 @@
 .note-comment-mark, ::highlight(note-comments) { background-color: rgb(255 191 48 / 28%); }
 .note-comment-mark { cursor: pointer; border-bottom: 1px solid #d59a28; }
 .note-comment-mark-active { background-color: rgb(151 96 255 / 35%); }
+
+/* Floating panels keep the same contrast over both paper and navigation. */
+:root {
+  --popup-tint: rgb(24 24 24 / 72%);
+  --popup-filter: blur(48px) saturate(135%);
+  --popup-shadow: 0 8px 24px rgb(0 0 0 / 14%), 0 2px 6px rgb(0 0 0 / 8%);
+}
+
+.popup-surface,
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete {
+  color-scheme: dark;
+  --popover: var(--popup-tint);
+  --popover-foreground: #fafafa;
+  --foreground: var(--popover-foreground);
+  --background: rgb(0 0 0 / 16%);
+  --muted: rgb(255 255 255 / 10%);
+  --muted-foreground: rgb(255 255 255 / 82%);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--foreground);
+  --accent: rgb(255 255 255 / 15%);
+  --accent-foreground: white;
+  --workspace-chip: rgb(196 173 255 / 24%);
+  --brand-accent: var(--instance-brand-on-dark, #e1d5ff);
+  --border: rgb(255 255 255 / 14%);
+  --input: rgb(255 255 255 / 25%);
+  --ring: var(--brand-accent);
+  color: var(--foreground);
+  background-color: var(--popup-tint);
+  -webkit-backdrop-filter: var(--popup-filter);
+  backdrop-filter: var(--popup-filter);
+  box-shadow: var(--popup-shadow);
+}
+
+.cm-editor .cm-tooltip.cm-tooltip-autocomplete li[aria-selected] {
+  background: var(--accent);
+  color: var(--foreground);
+}
+
+/* Leave the closed field in its surrounding theme. */
+@supports (appearance: base-select) {
+  select:not([multiple], [size]),
+  select:not([multiple], [size])::picker(select) {
+    appearance: base-select;
+  }
+
+  select:not([multiple], [size])::picker(select) {
+    color-scheme: dark;
+    color: #fafafa;
+    background: var(--popup-tint);
+    -webkit-backdrop-filter: var(--popup-filter);
+    backdrop-filter: var(--popup-filter);
+    box-shadow: var(--popup-shadow);
+    border: 1px solid rgb(255 255 255 / 14%);
+    border-radius: 0.875rem;
+    padding: 0.25rem;
+  }
+
+  select:not([multiple], [size]) option {
+    padding: 0.375rem 0.5rem;
+    border-radius: 0.5rem;
+  }
+
+  select:not([multiple], [size]) option:is(:hover, :focus-visible) {
+    background: rgb(255 255 255 / 15%);
+  }
+}

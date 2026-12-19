@@ -93,7 +93,7 @@ export const WorkspacePicker = ({
       <DropdownMenuContent
         surface="theme"
         side={compact ? "inline-end" : "bottom"}
-        className="w-72 max-w-[calc(100vw-1.5rem)] rounded-xl bg-popover shadow-lg ring-border"
+        className="w-72 max-w-[calc(100vw-1.5rem)] rounded-xl shadow-lg ring-border"
       >
         <DropdownMenuGroup>
           <DropdownMenuLabel className="px-2.5 py-2 text-sm">

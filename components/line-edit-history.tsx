@@ -104,7 +104,7 @@ export const LineEditHistory = ({
       ref={panel}
       role="dialog"
       aria-label={`Edit history for line ${line}`}
-      className="fixed z-50 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-lg"
+      className="fixed z-50 w-[min(22rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border popup-surface text-popover-foreground shadow-lg"
       style={{
         left: Math.min(rect.right + 8, window.innerWidth - 24 - 352),
         top: Math.min(Math.max(8, rect.top - 8), window.innerHeight - 240),
@@ -137,7 +137,7 @@ export const LineEditHistory = ({
                   <span className="whitespace-pre-wrap break-all">{edit.previousText || " "}</span>
                   <span className="text-muted-foreground">↵</span>
                 </p>
-                <p className="rounded-md bg-emerald-500/15 px-2 py-1 text-emerald-700 dark:text-emerald-300">
+                <p className="rounded-md bg-emerald-500/15 px-2 py-1 text-emerald-300">
                   <span className="whitespace-pre-wrap break-all">{edit.text || " "}</span>
                   <span className="text-muted-foreground">↵</span>
                 </p>
