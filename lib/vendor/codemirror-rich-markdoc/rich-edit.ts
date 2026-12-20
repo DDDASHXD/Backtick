@@ -1,3 +1,4 @@
+import { decorateLinks } from "../../rich-links"
 import { syntaxTree } from "@codemirror/language"
 import type { EditorState, Range } from "@codemirror/state"
 import {
@@ -70,6 +71,7 @@ export default class RichEditPlugin implements PluginValue {
     const { state } = view
 
     for (const { from, to } of view.visibleRanges) {
+      decorateLinks(state,from,to,widgets)
       syntaxTree(state).iterate({
         from,
         to,
@@ -97,6 +99,7 @@ export default class RichEditPlugin implements PluginValue {
           )
             return false
 
+          if(node.name==="Autolink"||node.name==="Link"&&node.node.getChild("URL"))return false
           // The parser also calls a bare "[word]" a Link.
           if (node.name === "Link" && !node.node.getChild("URL")) {
             const text = state.sliceDoc(node.from, node.to)

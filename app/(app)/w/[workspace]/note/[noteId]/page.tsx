@@ -80,7 +80,7 @@ const NotePage = async ({
             leaf={loaded.note.title || "Untitled"}
           />
           <h1 className="workspace-title mt-3 wrap-anywhere">{loaded.note.title}</h1>
-          <MarkdownView
+          <MarkdownView internalSource={noteId}
             people={people}
             content={markdownBody(renderRecipe(loaded.note.content))}
             hideFrontmatter={false}

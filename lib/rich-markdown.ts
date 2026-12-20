@@ -1,3 +1,4 @@
+import {linkAddress} from "./note-links"
 import { parseRecipe } from "@/lib/markdown-recipe"
 import { isolateHistory } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
@@ -162,13 +163,14 @@ export const renderRichBlock = (
       parent.append(node.attributes.alt)
     return
   }
-  // Links inside a block enter editing when clicked, just like the rest of the block.
-  const tag = node.name === "a" ? "span" : node.name
+  const href=node.name==="a" && typeof node.attributes.href==="string"?linkAddress(node.attributes.href):null
+  const tag = node.name === "a" && !href ? "span" : node.name
   const element =
-    safeBlockTags.has(tag) || tag === "span"
+    safeBlockTags.has(tag) || tag === "span" || !!href
       ? document.createElement(tag)
       : parent
   if (node.name === "a") element.className = "cm-markdoc-link"
+  if(href)Object.assign(element,{href,target:"_blank",rel:"noreferrer noopener"})
   if (element !== parent) parent.append(element)
   for (const child of node.children) renderRichBlock(child, element, options)
 }

@@ -1,3 +1,4 @@
+import {isGrant} from "@/lib/server/grants"
 import { NextResponse } from "next/server"
 
 import { getCurrentUser } from "@/lib/server/session"
@@ -48,7 +49,7 @@ export const PATCH = async (
   context: { params: Promise<{ noteId: string }> }
 ) => {
   const user = await getCurrentUser()
-  if (!user) {
+  if (!user && !isGrant(request.headers.get("x-backtick-share"))) {
     return NextResponse.json({ error: "Sign in first." }, { status: 401 })
   }
   const { noteId } = await context.params

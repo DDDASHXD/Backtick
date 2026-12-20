@@ -1,5 +1,7 @@
 "use client"
 
+import {remarkWiki} from "@/lib/markdown-wiki"
+import {useInternalLinks} from "./internal-links"
 import * as React from "react"
 import ReactMarkdown, {
   defaultUrlTransform,
@@ -265,6 +267,7 @@ const markdownComponents: Options["components"] = {
 const footnoteOptions = { clobberPrefix: "" }
 
 export const MarkdownView = ({
+  internalSource, shareContext,
   content,
   className,
   hideFrontmatter = true,
@@ -277,6 +280,8 @@ export const MarkdownView = ({
   onTodoChange,
   onTaskToggle,
 }: {
+  internalSource?:string
+  shareContext?:string
   content: string
   className?: string
   hideFrontmatter?: boolean
@@ -319,14 +324,22 @@ export const MarkdownView = ({
             insert
           )
       : onTodoChange
+  const {open,dialog}=useInternalLinks(internalSource,shareContext)
   return (
     <TodoContext.Provider
       value={useExperimentals().todos ? { source, people, change } : null}
     >
       <TaskToggleContext.Provider value={toggle}>
-        <div className={cn(NOTE_MD_SURFACE, className)}>
+        {dialog}
+        <div className={cn(NOTE_MD_SURFACE, className)} onClick={event=>{
+          const hash=event.target instanceof Element?event.target.closest("a")?.getAttribute("href"):null
+          if(internalSource&&hash?.startsWith("#backtick-note-")){
+            event.preventDefault()
+            try{void open(decodeURIComponent(hash.slice(15)))}catch{}
+          }
+        }}>
           <ReactMarkdown
-            remarkPlugins={remarkPlugins}
+            remarkPlugins={internalSource?[...remarkPlugins,remarkWiki]:remarkPlugins}
             remarkRehypeOptions={footnoteOptions}
             rehypePlugins={plugins}
             components={markdownComponents}

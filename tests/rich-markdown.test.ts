@@ -340,3 +340,20 @@ test("a parked preview cursor does not hide the first reminder card", () => {
   focus(false)
   assert.ok(hasCard())
 })
+
+test("links are clickable at their boundaries and editable inside, with code and images excluded", () => {
+  const doc = "[Site](https://example.org) [[Research]] `[[Code]]` ![image](https://img.example.org) [bad](javascript:alert)"
+  function links(anchor: number) {
+    const state = EditorState.create({ doc, selection: { anchor }, extensions: richMarkdown({}) })
+    const plugin = new RichEditPlugin({state, visibleRanges: [{from: 0, to: doc.length}]})
+    const labels: string[] = []
+    plugin.decorations.between(0,doc.length,(from,to,deco)=>{
+      if(deco.spec.tagName==="a")labels.push(state.sliceDoc(from,to))
+    })
+    return labels
+  }
+  assert.deepEqual(links(0), ["Site", "Research"])
+  assert.deepEqual(links(doc.indexOf(" [[")), ["Site", "Research"])
+  assert.deepEqual(links(2), ["Research"])
+  assert.deepEqual(links(doc.indexOf("Research")), ["Site"])
+})

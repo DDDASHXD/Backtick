@@ -27,6 +27,8 @@ export const slashMenuOpenImage = Facet.define<
   combine: (handlers) => handlers[0],
 })
 
+export const slashMenuPickDocument = Facet.define<(view:EditorView)=>void,((view:EditorView)=>void)|undefined>({combine:handlers=>handlers[0]})
+
 export const slashCommandPlaceholderText = 'type "/" to see commands'
 
 class SlashCommandPlaceholder extends WidgetType {
@@ -158,6 +160,13 @@ const slashCompletions: readonly Completion[] = [
   item("alphabetical-list", "a. item", applySnippet("a. ${}")),
   item("task-list", "- [ ] task", applySnippet("- [ ] ${}"), 6),
   item("code-block", "```lang", applySnippet("```${lang}\n${}\n```"), 4),
+  item("internal-link","[[Note title]]",applyText("[[]]",2),3),
+  item("link-document","Choose a note or plugin document",(view,completion,from,to)=>{
+    const pick=view.state.facet(slashMenuPickDocument)
+    if(!pick)return
+    applyText("")(view,completion,from,to)
+    queueMicrotask(()=>pick(view))
+  },3),
   item("link", "[text](url)", applySnippet("[${text}](${url})"), 3),
   item("image", "upload image", (view, completion, from, to) => {
     const open = view.state.facet(slashMenuOpenImage)

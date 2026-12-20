@@ -52,6 +52,13 @@ import { identityImagePath } from "../lib/identity-image-path"
 import { bytesPerMb } from "../lib/image-upload-limit"
 import { defaultPersonalAppearance } from "../lib/personal-appearance"
 import { removeStoredImage, selectImageWriteConfig } from "../lib/server/image-storage"
+import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider"
+import WebSocket from "ws"
+import { createCollabServer } from "../lib/collab/server"
+import { setCollabRuntime } from "../lib/collab/runtime"
+import { signCollabToken } from "../lib/collab/token"
+import { sharing, internalLinks } from "../lib/server/sharing"
+import { grantNote } from "../lib/server/grants"
 import { newNoteDocument } from "../lib/server/new-note"
 import {
   canReadUpload,
@@ -234,6 +241,99 @@ test(
 
     const publicPageAsGuest = (props: Parameters<typeof PublicPage>[0]) =>
       requestScope(request("/p"), () => PublicPage(props))
+
+    await t.test("shared folders follow moves, isolate links, and resolve documents within the reader's access", async () => {
+      const root = folder("shared-root")
+      const child = folder("shared-child", { parentId: root._id })
+      const sibling = folder("outside")
+      await folders.insertMany([root, child, sibling])
+      const source = page("Research", child._id)
+      const target = page("Destination", child._id, { documentType: "test.canvas" })
+      const other = page("Destination", root._id)
+      const privateNote = page("Private", sibling._id, { readPermission: "owner", writePermission: "owner" })
+      await notes.insertMany([source, target, other, privateNote])
+      const rootId = String(root._id)
+      const id = String(source._id)
+      const as = <T>(person: UserDoc | undefined, fn: () => T) => requestScope(request("/shared", person), fn)
+      const manage = (change: NonNullable<Parameters<typeof sharing>[2]>) =>
+        as(manager, () => sharing("folder", rootId, change))
+      const recipient = String(outsider._id)
+      assert.equal(await as(member, () => sharing("folder", rootId, { recipient, access: "write" })), null)
+      await manage({ recipient, access: "read" })
+      assert.equal((await grantNote(id, outsider._id, "grant:direct"))?.write, false)
+      assert.equal(await grantNote(String(privateNote._id), outsider._id, "grant:direct"), null)
+      const resolve = (title: string, key = "grant:direct", targetId?: string) =>
+        as(outsider, () => internalLinks(id, key, { title, id: targetId }))
+      assert.deepEqual(await resolve("Destination"), { href: "/shared/note/" + target._id })
+      assert.ok("error" in await resolve("Missing"))
+      assert.equal(await notes.countDocuments({ title: "Missing" }), 0)
+      const link = await manage({ recipient: null, access: "write" })
+      const context = "grant:" + link?.link?.path.split("/")[3]
+      assert.equal((await grantNote(id, null, context))?.write, true)
+      assert.equal(await grantNote(id, null, "grant:direct"), null)
+      assert.ok("error" in await resolve("Private", context, String(privateNote._id)))
+      const choices = await as(undefined, () => internalLinks(id, context))
+      assert.ok("items" in choices && choices.items.some(item => item.type === "test.canvas"))
+      assert.ok(!choices.items.some(item => item.title === "Private"))
+      const created = await as(undefined, () => internalLinks(id, context, { title: "Missing" }))
+      assert.deepEqual(await resolve("Missing", context), created)
+      const missing = await notes.findOne({ title: "Missing" })
+      assert.equal(missing?.content, "# Missing\n")
+      assert.ok(missing?.folderId?.equals(child._id))
+      assert.equal(await notes.countDocuments({ title: "Missing" }), 1)
+      await notes.updateOne({ _id: target._id }, { $set: { title: "Renamed" } })
+      assert.deepEqual(await resolve("Destination", "grant:direct", String(target._id)), { href: "/shared/note/" + target._id })
+      await manage({ recipient: null, access: "write", rotate: true })
+      assert.equal(await grantNote(id, null, context), null)
+      assert.equal((await grantNote(id, outsider._id, context))?.write, false)
+      await manage({ recipient, access: "write" })
+      assert.equal((await grantNote(id, outsider._id, "grant:direct"))?.write, true)
+      await folders.updateOne({ _id: child._id }, { $set: { parentId: sibling._id } })
+      assert.equal(await grantNote(id, outsider._id, "grant:direct"), null)
+      await manage({ recipient, access: "remove" })
+      await manage({ recipient: null, access: "remove" })
+    })
+
+    await t.test("rotating a link disconnects its live room and rejects the old session on reconnect", async () => {
+      const note = page("live-guest", null)
+      await notes.insertOne(note)
+      const id = String(note._id)
+      const manage = (rotate: boolean) => requestScope(request("/shared", manager), () =>
+        sharing("note", id, { recipient: null, access: "write", rotate }))
+      const access = "grant:" + (await manage(false))?.link?.path.split("/")[3]
+      const token = await signCollabToken({ noteId: id, userId: "guest-test", name: "Guest", color: "red", canWrite: true, access })
+      const server = await createCollabServer()
+      const listener = await server.listen(0, "127.0.0.1")
+      const address = listener.address()
+      assert.ok(address && typeof address !== "string")
+      const url = "ws://127.0.0.1:" + address.port + "/_collab"
+      const name = "note:" + id
+      const clients: HocuspocusProvider[] = []
+      const connect = () => new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => reject(Error("Timed out connecting test client")), 5000)
+        const finish = (status: string) => {clearTimeout(timer); resolve(status)}
+        const socket = new HocuspocusProviderWebsocket({ url, WebSocketPolyfill: WebSocket })
+        const client = new HocuspocusProvider({ websocketProvider: socket, name, token,
+          onSynced: () => finish("synced"), onAuthenticationFailed: () => finish("denied") })
+        clients.push(client)
+        client.attach()
+      })
+      try {
+        assert.equal(await connect(), "synced")
+        const room = server.hocuspocus.documents.get(name)
+        assert.equal(room?.getConnectionsCount(), 1)
+        await manage(true)
+        assert.equal(room?.getConnectionsCount(), 0)
+        assert.equal(await connect(), "denied")
+      } finally {
+        for (const client of clients) {
+          client.destroy()
+          client.configuration.websocketProvider.destroy()
+        }
+        await server.destroy()
+        setCollabRuntime(null)
+      }
+    })
 
     await t.test("workspace annotations keep reactions, replies and permissions separate from public discussion", async () => {
       const note = page("annotated", null, { readPermission: "link", content: "hello" })

@@ -349,6 +349,9 @@ export const getDb = async () => {
 
 const ensureIndexes = async (database: Db) => {
   await Promise.all([
+    database.collection("item-grants").createIndex({ recipient: 1, workspaceId: 1 }),
+    database.collection("item-grants").createIndex({ token: 1 }, { sparse: true, unique: true }),
+    database.collection("item-grants").createIndex({ target: 1 }),
     database.collection("users").createIndex({ email: 1 }, { unique: true }),
     database.collection("sessions").createIndex({ "push.endpoint": 1 }, { sparse: true, unique: true }),
     database.collection("sessions").createIndex({ expiresAt: 1 }),

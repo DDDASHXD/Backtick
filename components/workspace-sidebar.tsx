@@ -7,6 +7,7 @@ import { noteView, pluginIcon, viewPath, viewTitle } from "./plugin-ui"
 import { PinList, SortablePin, usePins } from "@/components/workspace-pins"
 import { useExperimentals } from "@/components/experimentals"
 import {
+  Share01Icon,
   ArrowDown01Icon,
   Bookmark01Icon,
   Clock01Icon,
@@ -113,6 +114,7 @@ export const WorkspaceSidebar = ({
   const rootHref = `/w/${activeSlug}`
   const libraryLinks = [
     { href: rootHref, icon: Home01Icon, label: "Home" },
+    { href: "/shared", icon: Share01Icon, label: "Shared with you" },
     { href: quickNotesPath(activeSlug), icon: File01Icon, label: "Quick notes", count: quickNoteCount },
     { href: `${rootHref}?view=untagged`, icon: Tag01Icon, label: "Untagged", count: untagged },
     { href: `${rootHref}?view=bookmarks`, icon: Bookmark01Icon, label: "Bookmarks" },
@@ -208,7 +210,7 @@ export const WorkspaceSidebar = ({
       >
         <SectionLabel>Library</SectionLabel>
         {libraryLinks.map((link) => (
-          <SidebarLink key={link.href} {...link} current={here} onNavigate={onNavigate} />
+          <SidebarLink key={link.href} {...link} current={pathname.startsWith("/shared/")?"/shared":here} onNavigate={onNavigate} />
         ))}
         <ExtensionSlot name="sidebar-section" onNavigate={onNavigate} />
         {sidebarIds.length ? (

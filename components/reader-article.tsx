@@ -2,6 +2,7 @@ import { MarkdownView } from "@/components/markdown-view"
 import { cn } from "@/lib/utils"
 
 export const ReaderArticle = ({
+  internalSource,shareContext,
   title,
   author,
   description,
@@ -13,6 +14,8 @@ export const ReaderArticle = ({
   book = false,
   hasSiteNavigation = false,
 }: {
+  internalSource?:string
+  shareContext?:string
   title: string
   author?: string
   description?: string
@@ -73,7 +76,7 @@ export const ReaderArticle = ({
         className="mb-9 max-h-96 w-full rounded-xl border bg-muted object-cover"
       />
     ) : null}
-    <MarkdownView
+    <MarkdownView internalSource={internalSource} shareContext={shareContext}
       content={content}
       assetQuery={assetQuery}
       uploadOrigin={uploadOrigin}

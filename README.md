@@ -9,12 +9,21 @@ Backtick is a self-hosted Markdown workspace. Notes live in nested folders, the 
 - Workspaces with nested folders
 - Split Markdown editor and synchronized preview
 - Live collaborative editing and version history
-- Share links and published folder sites
+- Account-wide **Shared with you**, read or edit access, and rotatable guest links
+- Clickable Markdown links, internal note links and published folder sites
 - Invites, roles, and an admin account
 - Images on disk, or in S3-compatible storage
 - API tokens, webhooks, and an MCP endpoint
 - Web Push notifications
 - Optional plugins
+
+## Share and link documents
+
+Open **Share** in a note or folder. Choose a person and their access level, or create a link. Direct shares appear in **Shared with you** across workspaces. Anyone with a new link can read or edit without signing in, depending on the selected permission. Rotate a link to retire the old URL. Existing custom addresses still require sign-in for editing.
+
+Workspace owners and admins can share folders. Access follows every nested note and folder, including private notes and future additions. Folder editors can create notes and folders and edit or rename documents. They need separate permissions to move, delete or share items. Removing one grant leaves any other access in place.
+
+Click a link in the visual editor to open it. Press Backspace immediately after a link to expose its source. Use `/internal-link` to insert `[[]]`, or `/link-document` to pick a note or plugin document by ID. Typed titles prefer the current folder. If no match exists, opening the link creates a note with that heading when you can create notes there. Linking to a document never grants access.
 
 ## Install
 
@@ -36,7 +45,7 @@ Set `APP_URL` in `.env` when people open Backtick on a public domain, for exampl
 | --- | --- |
 | `APP_URL` | Public origin, such as `https://notes.example.com`. Defaults to `http://localhost:3000`. |
 | `SESSION_SECRET` | Signs session cookies. Generated on first start when unset. |
-| `BACKTICK_VERSION` | Image tag. Default `0.0.9`. |
+| `BACKTICK_VERSION` | Image tag. Default `0.0.10`. |
 | `BACKTICK_PULL_POLICY` | Compose image policy. Default `missing`. |
 | `MEILI_MASTER_KEY` | Optional server-side key override, at least 16 bytes. Both Compose setups generate a persistent key by default. |
 | `BACKTICK_PORT` | Host port. Default `3000`. |

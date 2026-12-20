@@ -8,17 +8,19 @@ import { ExtensionSlot } from "./extension-slots"
 
 export function DocumentSurface({
   note,
+  shareContext,
   writable,
   manageable,
 }: {
   note: NoteDocument
+  shareContext?: string
   writable: boolean
   manageable: boolean
 }) {
   useEffect(() => {
     let closed = false
     let close: (() => void) | undefined
-    void connectCollabSession(note.id)
+    void connectCollabSession(note.id, shareContext)
       .then(async (session) => {
         if (!session) return
         if (closed) return session.destroy()
@@ -38,7 +40,7 @@ export function DocumentSurface({
       closed = true
       close?.()
     }
-  }, [note.id])
+  }, [note.id, shareContext])
   return (
     <ExtensionSlot
       name="editor"

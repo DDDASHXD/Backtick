@@ -23,6 +23,7 @@ import { copyText } from "@/lib/clipboard"
 import { writeFitsRead } from "@/lib/permissions"
 import { readerCoverSource } from "@/lib/reader-assets"
 import type { NotePatch } from "@/lib/server/store"
+import { ItemSharing } from "./item-sharing"
 import { isShareSlug } from "@/lib/slug"
 import type { Access, PublicationCommentAudience, ShareView } from "@/lib/types"
 import { cn } from "@/lib/utils"
@@ -179,8 +180,8 @@ const ConfirmRemoval = ({
 
 const selectClass = "w-full rounded-lg border border-input bg-background px-2.5 text-sm disabled:cursor-not-allowed"
 
-const shareDraft = (settings: NoteSettings, title: string) => ({
-  slug: settings.shareSlug ?? suggestedNoteSlug(title),
+const shareDraft = (settings: NoteSettings) => ({
+  slug: settings.shareSlug ?? "",
   view: settings.shareView,
   read: settings.readPermission,
   write: writeFitsRead(settings.writePermission, settings.readPermission)
@@ -190,7 +191,7 @@ const shareDraft = (settings: NoteSettings, title: string) => ({
 })
 
 const SharePanel = ({ title, settings, save, noteId, active, busy, setBusy }: PanelProps) => {
-  const [draft, setDraft] = React.useState(() => shareDraft(settings, title))
+  const [draft, setDraft] = React.useState(() => shareDraft(settings))
   const [error, setError] = React.useState<string | null>(null)
   const [confirm, setConfirm] = React.useState(false)
   const disableLinkButton = React.useRef<HTMLButtonElement>(null)
@@ -224,7 +225,7 @@ const SharePanel = ({ title, settings, save, noteId, active, busy, setBusy }: Pa
             }
           : { ...draft, slug: slug || null },
       })
-      setDraft({ ...shareDraft(saved, title), slug: saved.shareSlug ?? "" })
+      setDraft({ ...shareDraft(saved), slug: saved.shareSlug ?? "" })
       setConfirm(false)
       toast(disable ? "Share link disabled." : "Sharing saved.")
     } catch (cause) {
@@ -237,9 +238,15 @@ const SharePanel = ({ title, settings, save, noteId, active, busy, setBusy }: Pa
   return (
     <>
       <div className="min-h-0 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
+        <ItemSharing kind="note" id={noteId} replaceLegacy={activePath?async()=>{
+          const saved=await save({share:{slug:null,view:settings.shareView,read:settings.readPermission==="link"?"workspace":settings.readPermission,write:settings.writePermission==="link"?"workspace":settings.writePermission,commentsEnabled:settings.commentsEnabled}})
+          setDraft(shareDraft(saved))
+        }:undefined}/>
+        <details className="mt-5 border-t pt-4">
+        <summary className="mb-4 cursor-pointer text-sm font-medium">Workspace permissions and custom address</summary>
         <fieldset className="grid min-w-0 gap-5" disabled={pending || confirm}>
           <section aria-label="Sharing link" className="grid gap-3">
-            <SectionHeading title="Sharing link" description="Share a direct link without publishing the note." />
+            <SectionHeading title="Custom address" description="Custom addresses require sign-in for editing." />
             <NoteAddressField id={`${id}-address`} title={title} value={draft.slug} prefix="/s/" status={addressStatus} onChange={(slug) => setDraft({ ...draft, slug })} />
             <div className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
             <select
@@ -288,8 +295,8 @@ const SharePanel = ({ title, settings, save, noteId, active, busy, setBusy }: Pa
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {draft.read === "owner" ? "Private to the author and workspace owners and admins." :
-                draft.read === "workspace" ? "Only workspace members can read this note." : "Anyone with the saved link can read this note."}
-              {" "}Editing from the link requires sign-in and Edit mode.
+                draft.read === "workspace" ? "Workspace members can read this note." : "Anyone with the saved link can read this note."}
+              {" "}Direct shares and folder access still apply. The custom address requires sign-in and Edit mode for editing.
             </p>
           </section>
           <AdvancedSettings title="Engagement" description={draft.commentsEnabled ? "Comments are on for the share link" : "Comments are off for the share link"}>
@@ -308,7 +315,6 @@ const SharePanel = ({ title, settings, save, noteId, active, busy, setBusy }: Pa
           </ConfirmRemoval></div>
         ) : null}
         {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
-      </div>
       <PanelFooter>
         {activePath ? <Button ref={disableLinkButton} variant="ghost" disabled={pending} onClick={() => setConfirm(true)}>Disable link</Button> : <span />}
         {activePath && unchanged ? (
@@ -321,6 +327,7 @@ const SharePanel = ({ title, settings, save, noteId, active, busy, setBusy }: Pa
           </Button>
         )}
       </PanelFooter>
+      </details></div>
     </>
   )
 }

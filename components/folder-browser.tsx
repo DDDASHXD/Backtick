@@ -1,9 +1,11 @@
 "use client"
 
+import { FolderSharing } from "./item-sharing"
 import { ExtensionSlot } from "./extension-slots"
 import { PinList, SortablePin, usePins } from "@/components/workspace-pins"
 import { useExperimentals } from "@/components/experimentals"
 import {
+  Share01Icon,
   Bookmark01Icon,
   File01Icon,
   Folder01Icon,
@@ -86,6 +88,7 @@ const FolderBrowserContent = ({
   const [selectedTags, setSelectedTags] = React.useState<TagKey[]>([])
   const [tagMatch, setTagMatch] = React.useState<TagMatch>("or")
   const [preferences, updatePreferences] = useWorkspaceNotePreferences(userId)
+  const [shareTarget,setShareTarget]=React.useState<FolderRecord|null>(null)
   const canManageSites = workspace.role === "owner" || workspace.role === "admin"
   const siteTarget = canManageSites
     ? folders.find((folder) => folder.id === siteTargetId && !folder.deletedAt)
@@ -191,11 +194,12 @@ const FolderBrowserContent = ({
       href: folder.deletedAt ? undefined : hrefFor(folder.id),
       gitSync: folder.gitSync,
       publishing: canManageSites && !folder.deletedAt
-        ? [{ label: "Manage site", icon: Globe02Icon, onSelect: () => setSiteTargetId(folder.id) }]
+        ? [{label:"Share",icon:Share01Icon,onSelect:()=>setShareTarget(folder)}, { label: "Manage site", icon: Globe02Icon, onSelect: () => setSiteTargetId(folder.id) }]
         : [],
     })
   return (
     <div className="workspace-page @container">
+      <FolderSharing folder={shareTarget} close={()=>setShareTarget(null)}/>
       <ActionContextMenu
         trigger={<div className="workspace-page-inner min-h-full" />}
         actions={inFiles ? createFileActions(folderId) : []}
@@ -225,6 +229,8 @@ const FolderBrowserContent = ({
             </div>
           )}
           {inFiles && currentFolder && canManageSites ? (
+            <div className="flex gap-2">
+            <Button type="button" variant="outline" onClick={()=>setShareTarget(currentFolder)}><HugeiconsIcon icon={Share01Icon}/>Share</Button>
             <Button
               type="button"
               variant="outline"
@@ -232,7 +238,7 @@ const FolderBrowserContent = ({
             >
               <HugeiconsIcon icon={Globe02Icon} aria-hidden="true" />
               Manage site
-            </Button>
+            </Button></div>
           ) : null}
           {inQuickNotes ? <QuickNoteButton className="rounded-full px-3" /> : null}
         </header>

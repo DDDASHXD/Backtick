@@ -1,5 +1,7 @@
 "use client";
 
+import {useInternalLinks} from "./internal-links";
+import {richLinks} from "@/lib/rich-links";
 import { CommentsToggle, useComments } from "./note-comments";
 import { commentExtensions, connectComments } from "./comment-editor";
 import { ActionMenuItems } from "@/components/action-context-menu";
@@ -62,6 +64,7 @@ import { NOTE_MD_SURFACE } from "@/lib/markdown-html";
 import { orderedListIndentKeymap } from "@/lib/markdown-ordered-lists";
 import { markdownEmojiCompletion } from "@/lib/markdown-emoji-menu";
 import {
+  slashMenuPickDocument,
   slashMenuLanguageData,
   slashCommandPlaceholder,
   slashMenuOpenImage
@@ -701,6 +704,7 @@ export const NoteEditor = ({
   const { github, todos } = useExperimentals();
   const { refresh, replace } = useRouter();
   const workspaceSlug = workspace?.slug;
+  const {open:openInternal,dialog:internalDialog}=useInternalLinks(noteId,shareContext);
   const initialManualTitle = initialAutoTitle ? undefined : initialTitle;
   const [manualTitle, setManualTitle] = React.useState(initialManualTitle);
   const [content, setContent] = React.useState(initialContent);
@@ -777,7 +781,7 @@ export const NoteEditor = ({
   const assetContext =
     shareContext && (savedSettings ? savedSettings.shareSlug : shareContext);
   const assetQuery = assetContext
-    ? `share=${encodeURIComponent(assetContext)}`
+    ? `share=${encodeURIComponent(assetContext.startsWith("grant:") ? assetContext+"/"+noteId : assetContext)}`
     : persisted
       ? `note=${encodeURIComponent(noteId)}`
       : undefined;
@@ -1163,6 +1167,7 @@ export const NoteEditor = ({
       bracketMatching(),
       autocompletion(),
       slashMenuOpenImage.of((view) => openImageDialogRef.current(view)),
+      slashMenuPickDocument.of(view=>{void openInternal(undefined,view)}),
       slashMenuLanguageData(todoCommands),
       EditorState.languageData.of(() => [{ autocomplete: markdownEmojiCompletion }]),
       slashCommandPlaceholder,
@@ -1236,6 +1241,7 @@ export const NoteEditor = ({
       doc: source.doc,
       extensions: [
         common,
+        richLinks(openInternal),
         richSettingsCompartment.of(currentRichSettings()),
         todoEnter,
         richLanguageCompartment.of(currentRichLanguage()),
@@ -1443,6 +1449,7 @@ export const NoteEditor = ({
     activePane,
     comments,
     isEditorMounted,
+    openInternal,
     noteId,
     persisted,
     schedule,
@@ -1677,6 +1684,7 @@ export const NoteEditor = ({
         inWorkspaceHeader ? "bg-sidebar" : "bg-workspace-paper"
       )}
     >
+      {internalDialog}
       {mentions.menu}
       <NoteSurfaceStyles css={customCss} />
       <header
@@ -2046,6 +2054,7 @@ export const NoteEditor = ({
                   <div>
                     {content.trim() ? (
                       <MarkdownView
+                        internalSource={noteId} shareContext={shareContext}
                         content={bookContent}
                         assetQuery={assetQuery}
                         uploadOrigin={uploadOrigin}

@@ -1,3 +1,4 @@
+import {grantNote,isGrant} from "@/lib/server/grants"
 import {resolveDocument,exportDocument} from "@/lib/plugins/documents"
 import { NextResponse } from "next/server"
 
@@ -11,6 +12,18 @@ export const GET = async (
 ) => {
   const headers = { "Cache-Control": "private, no-store" }
   const user = await getCurrentUser()
+  const access=_request.headers.get("x-backtick-share")
+  if(isGrant(access)){
+    const grant=await grantNote((await context.params).noteId,user?._id??null,access)
+    if(!grant)return NextResponse.json({error:"Unavailable"},{status:404,headers})
+    const query=new URL(_request.url).searchParams
+    if(user&&access==="grant:direct"&&grant.note.documentType&&query.has("document")){
+      const resolved=await resolveDocument(toNote(grant.note,true),{id:String(user._id)})
+      return NextResponse.json({...resolved,shareSlug:null,gitSync:undefined},{headers})
+    }
+    const {revision,title,updatedAt,autoTitle}=grant.note
+    return NextResponse.json({revision,title,updatedAt,autoTitle,write:grant.write},{headers})
+  }
   if (!user) {
     return NextResponse.json({ error: "Sign in first." }, { status: 401, headers })
   }

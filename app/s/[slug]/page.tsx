@@ -184,7 +184,7 @@ const SharePage = async ({
             />
           </div>
         ) : (
-          <ReaderArticle
+          <ReaderArticle internalSource={note.id} shareContext={slug}
             title={note.title}
             author={shared.authorName}
             content={markdownBody(renderRecipe(note.content))}

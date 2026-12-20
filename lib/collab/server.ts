@@ -1,3 +1,4 @@
+import {liveAccess,isGrant} from "@/lib/server/grants"
 import {pendingMentions} from "@/lib/server/mentions"
 import type { IncomingMessage, Server as HttpServer, ServerResponse } from "node:http"
 import * as Y from "yjs"
@@ -23,7 +24,8 @@ import { setCollabRuntime } from "@/lib/collab/runtime"
 import { verifyCollabToken, type CollabTokenPayload } from "@/lib/collab/token"
 import { ensureVersionIndexes, insertNoteVersion } from "@/lib/collab/versions"
 import { sessionSecret } from "@/lib/cookie"
-import { notes, oid, workspaces, type NoteDoc } from "@/lib/db"
+import { memberships, notes, oid, toNote, workspaces, type NoteDoc } from "@/lib/db"
+import { canReadNote,canWriteNote } from "@/lib/permissions"
 import { noteTitleFromMarkdown } from "@/lib/note-title"
 import { emitNoteWebhook } from "@/lib/server/webhooks"
 
@@ -136,6 +138,7 @@ const stopDefault = () => {
 
 export type CollabServerHandles = {
   flushLiveNote?: (id:string)=>Promise<void>
+  recheckAccess: () => Promise<void>
   hocuspocus: Hocuspocus
   listen: (port: number, hostname?: string) => Promise<HttpServer>
   syncMcpEdit: (noteId: string) => Promise<void>
@@ -151,6 +154,25 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
     throw new Error("Collaboration server is not ready.")
   }
 
+  async function allowed(payload:CollabTokenPayload){
+    if(!payload.access)return true
+    if(isGrant(payload.access)){
+      const grant=await liveAccess(payload.noteId,oid(payload.userId),payload.access)
+      return !!grant && (!payload.canWrite||grant.write)
+    }
+    const note=await (await notes()).findOne({_id:oid(payload.noteId)!,deletedAt:null,shareSlug:payload.access})
+    const userId=oid(payload.userId)
+    if(!note||!userId)return false
+    const membership=await (await memberships()).findOne({workspaceId:note.workspaceId,userId})
+    const record=toNote(note,false)
+    const viewer={id:payload.userId}
+    return canReadNote(viewer,record,membership)&&(!payload.canWrite||note.shareView==="edit"&&canWriteNote(viewer,record,membership))
+  }
+  async function recheckAccess(){
+    await Promise.all([...hocuspocus.documents.values()].flatMap(doc=>doc.getConnections().map(async connection=>{
+      if(connection.context?.access && !await allowed(connection.context).catch(()=>false))connection.close()
+    })))
+  }
   const server = new Server({
     quiet: true,
     stopOnSignals: false,
@@ -166,8 +188,12 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
       if (!id) throw new Error("Invalid note.")
       const note = await (await notes()).findOne({ _id: id, deletedAt: null })
       if (!note) throw new Error("Note not found.")
+      if (!await allowed(payload))throw new Error("Access expired.")
       if (!payload.canWrite) connectionConfig.readOnly = true
       return payload satisfies CollabTokenPayload
+    },
+    async beforeHandleMessage({context}) {
+      if(context?.access && !await allowed(context)) throw new Error("Access expired.")
     },
     async onLoadDocument({ document, documentName }) {
       const noteId = noteIdFromRoom(documentName)
@@ -227,6 +253,12 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
     async onRequest({ request, response }: { request: IncomingMessage; response: ServerResponse }) {
       const url = new URL(request.url ?? "/", "http://localhost")
       if (url.pathname === "/health") {
+        response.writeHead(200)
+        response.end("ok")
+        stopDefault()
+      }
+      if(request.method==="POST" && url.pathname==="/internal/recheck-access" && request.headers["x-backtick-collab-secret"]===sessionSecret()){
+        await recheckAccess()
         response.writeHead(200)
         response.end("ok")
         stopDefault()
@@ -309,7 +341,10 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
     }
   }
 
+  const checkTimer=setInterval(()=>void recheckAccess(),5000)
+  checkTimer.unref()
   const handles: CollabServerHandles = {
+    recheckAccess,
     hocuspocus,
     async flushLiveNote(id) {
       const room = noteRoomName(id)
@@ -325,6 +360,7 @@ export const createCollabServer = async (): Promise<CollabServerHandles> => {
     syncMcpEdit,
     replaceLiveContent,
     destroy: async () => {
+      clearInterval(checkTimer)
       hocuspocus.closeConnections()
       await Promise.all([...hocuspocus.documents].map(([room,doc])=>flushNote(room,doc)))
       for (const meta of rooms.values()) {

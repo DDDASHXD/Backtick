@@ -1,3 +1,4 @@
+import {grantNote,isGrant} from "@/lib/server/grants"
 import { NextResponse } from "next/server"
 
 import { collabWsUrl, noteRoomName } from "@/lib/collab/config"
@@ -14,6 +15,18 @@ export const POST = async (
 ) => {
   const headers = { "Cache-Control": "private, no-store" }
   const user = await getCurrentUser()
+  const access = request.headers.get("x-backtick-share")
+  if(isGrant(access)){
+    const {noteId}=await context.params
+    const grant=await grantNote(noteId,user?._id??null,access)
+    if(!grant)return NextResponse.json({error:"Unavailable"},{status:404,headers})
+    const userId=user?._id.toString()??"guest-"+crypto.randomUUID()
+    const name=user?.name??"Guest"
+    const color=collaboratorColor(userId)
+    const canWrite=grant.write
+    const token=await signCollabToken({noteId,userId,name,color,canWrite,access})
+    return NextResponse.json({token,room:noteRoomName(noteId),wsUrl:collabWsUrl(),canWrite,user:{id:userId,name,color}},{headers})
+  }
   if (!user) {
     return NextResponse.json({ error: "Sign in first." }, { status: 401, headers })
   }
@@ -53,6 +66,7 @@ export const POST = async (
 
   const token = await signCollabToken({
     noteId,
+    access:shareSlug??undefined,
     userId: user._id.toString(),
     name: user.name,
     canWrite,

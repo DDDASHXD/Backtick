@@ -1,3 +1,4 @@
+import {grantNote,isGrant} from "@/lib/server/grants"
 import { searchNotes } from "./meili"
 import {pendingMentions} from "@/lib/server/mentions"
 import { filterDocument, documentContext, encodeDocument, summarizeDocument } from "../plugins/documents"
@@ -1551,7 +1552,7 @@ export const createQuickNoteFor = async (user: UserDoc, noteId: string, input: u
 }
 
 export const patchNoteFor = async (
-  user: UserDoc,
+  user: UserDoc | null,
   noteId: string,
   patch: NotePatch,
   shareSlug?: string | null,
@@ -1564,7 +1565,7 @@ export const patchNoteFor = async (
 }
 
 const patchNoteWithAddress = async (
-  user: UserDoc,
+  user: UserDoc | null,
   noteId: string,
   patch: NotePatch,
   shareSlug?: string | null,
@@ -1577,11 +1578,11 @@ const patchNoteWithAddress = async (
   if (!note || !canAccessWorkspace(note.workspaceId.toString())) {
     return { ok: false as const, status: 404, error: "Note not found." }
   }
-  const membership = await (
+  const membership = user ? await (
     await memberships()
-  ).findOne({ workspaceId: note.workspaceId, userId: user._id })
+  ).findOne({ workspaceId: note.workspaceId, userId: user._id }) : null
   const record = toNote(note, false)
-  const viewer = { id: user._id.toString() }
+  const viewer = user ? { id: user._id.toString() } : null
   const writing =
     patch.documentData !== undefined ||
     patch.content !== undefined ||
@@ -1589,7 +1590,9 @@ const patchNoteWithAddress = async (
     patch.tags !== undefined ||
     patch.customCss !== undefined
   const managing = patch.share !== undefined || patch.publication !== undefined
-  if (writing && !canWriteFromContext(user, note, membership, shareSlug)) {
+  const scoped=isGrant(shareSlug)
+  if (scoped && (managing || patch.customCss !== undefined)) return {ok:false as const,status:403,error:"You cannot change settings."}
+  if (writing && !(scoped ? (await grantNote(noteId,user?._id??null,shareSlug))?.write : user && canWriteFromContext(user,note,membership,shareSlug))) {
     return { ok: false as const, status: 403, error: "You cannot edit this note." }
   }
   if (managing && !canManageNote(viewer, record, membership)) {
@@ -1653,7 +1656,7 @@ const patchNoteWithAddress = async (
     if (!Array.isArray(patch.tags) || patch.tags.some((tag) => typeof tag !== "string")) {
       return { ok: false as const, status: 400, error: "Invalid tags." }
     }
-    $set.tags = await prepareNoteTags(note, patch.tags, user._id, membership?.role)
+    $set.tags = await prepareNoteTags(note, patch.tags, user?._id??note.createdBy, membership?.role)
   }
   if (patch.share !== undefined) {
     if (!patch.share || (patch.share.slug !== null && typeof patch.share.slug !== "string") ||
@@ -1775,8 +1778,8 @@ const patchNoteWithAddress = async (
   const settings = managing ? await noteSettingsResult(updated, Boolean(membership)) : undefined
   if (writing) {
     const workspace = await (await workspaces()).findOne({ _id: updated.workspaceId })
-    if (workspace && patch.title !== undefined) pushActivity(workspace, user, "renamed", updated, note.title)
-    if (workspace) emitNoteWebhook("note.updated", workspace, updated,user._id.toString())
+    if (workspace && user && patch.title !== undefined) pushActivity(workspace, user, "renamed", updated, note.title)
+    if (workspace && user) emitNoteWebhook("note.updated", workspace, updated,user._id.toString())
   }
   refresh()
   return {
@@ -2037,7 +2040,7 @@ export const saveUpload = async (input: {
     const membership = await (
       await memberships()
     ).findOne({ workspaceId: note.workspaceId, userId: input.user._id })
-    if (!canWriteFromContext(input.user, note, membership, input.shareSlug)) {
+    if (!(isGrant(input.shareSlug) ? (await grantNote(String(note._id),input.user._id,input.shareSlug))?.write : canWriteFromContext(input.user, note, membership, input.shareSlug))) {
       return fail("You cannot edit this note.")
     }
   }

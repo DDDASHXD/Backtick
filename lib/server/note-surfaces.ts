@@ -1,3 +1,4 @@
+import {grantNote,isGrant} from "@/lib/server/grants"
 import { uploadOrigin } from "@/lib/cookie"
 import { memberships, notes, oid, toNote, type NoteDoc, type UploadDoc, type UserDoc } from "@/lib/db"
 import { markdownAttachmentIds, uploadIdFromPath } from "@/lib/markdown-attachments"
@@ -105,6 +106,11 @@ export const canReadUpload = async (upload: UploadDoc, query: URLSearchParams, u
   const id = upload._id.toHexString()
   const origin = uploadOrigin()
   if (share !== null || publication !== null) {
+    const [context,noteId]=share?.split("/")??[]
+    if(isGrant(context)&&noteId){
+      const grant=await grantNote(noteId,user?._id??null,context)
+      return !!grant && uploadBelongsToNote(upload,grant.note) && (markdownAttachmentIds(grant.note.content,origin).has(id)||!!(grant.write&&user&&upload.userId.equals(user._id)&&upload.noteId?.equals(grant.note._id)))
+    }
     const note = share !== null ? await loadShare(share, user) : await loadPublication(publication!)
     if (!note || !uploadBelongsToNote(upload, note)) return false
     if (publication !== null && uploadIdFromPath(note.publication?.coverPath, origin) === id) return true
