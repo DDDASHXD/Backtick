@@ -189,17 +189,17 @@ test("editor settings survive the cache round trip and reset independently of in
   })
 })
 
-test("desktop defaults to Split and mobile defaults to Preview", () => {
+test("desktop and mobile default to the visual editor", () => {
   const {
     defaultDesktopEditorView,
     defaultMobileEditorView,
     ...legacyPreferences
   } = defaultPersonalAppearance
-  assert.equal(defaultDesktopEditorView, "split")
+  assert.equal(defaultDesktopEditorView, "preview")
   assert.equal(defaultMobileEditorView, "preview")
   assert.equal(
     resolvePersonalAppearance({}).preferences.defaultDesktopEditorView,
-    "split",
+    "preview",
   )
   assert.equal(
     resolvePersonalAppearance({}).preferences.defaultMobileEditorView,
@@ -208,7 +208,7 @@ test("desktop defaults to Split and mobile defaults to Preview", () => {
   assert.equal(
     readCachedAppearance(JSON.stringify({ revision: 3, preferences: legacyPreferences }))
       ?.preferences.defaultDesktopEditorView,
-    "split",
+    "preview",
   )
   assert.equal(
     readCachedAppearance(JSON.stringify({ revision: 3, preferences: legacyPreferences }))
@@ -218,15 +218,15 @@ test("desktop defaults to Split and mobile defaults to Preview", () => {
   assert.equal(
     resolvePersonalAppearance({ appearance: { defaultEditorView: "view" } })
       .preferences.defaultDesktopEditorView,
-    "split",
+    "preview",
   )
   assert.deepEqual(
-    resolvePersonalAppearance({ appearance: { defaultEditorView: "preview" } })
+    resolvePersonalAppearance({ appearance: { defaultEditorView: "split" } })
       .preferences,
     {
       ...defaultPersonalAppearance,
-      defaultDesktopEditorView: "preview",
-      defaultMobileEditorView: "preview",
+      defaultDesktopEditorView: "split",
+      defaultMobileEditorView: "split",
     },
   )
 })
@@ -256,14 +256,14 @@ test("default editor views accept only Split, Edit, and Preview", () => {
     getAppearanceChanges(
       {
         ...defaultPersonalAppearance,
-        defaultDesktopEditorView: "preview",
+        defaultDesktopEditorView: "split",
         defaultMobileEditorView: "editor",
         editorLineNumbers: false,
       },
       interfaceDefaults,
     ),
     {
-      defaultDesktopEditorView: "split",
+      defaultDesktopEditorView: "preview",
       defaultMobileEditorView: "preview",
     },
   )

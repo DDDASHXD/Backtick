@@ -189,7 +189,7 @@ Share and publication discussions have separate switches and threads. Anyone who
 
 The signed-in shell is `app/(app)/layout.tsx`: workspace switcher, the Search launcher, new note, nested folders, untagged, bookmarks, activity, trash, tags, and the user menu. The launcher searches commands and workspace metadata already loaded in the shell. From two characters, `paletteNotes` queries Meilisearch for the active workspace. MongoDB verifies access and the indexed revision before the server returns ranked IDs and short excerpts.
 
-Creating a note or folder happens in the folder that is open. Creating a note navigates to it. Editable notes open in the account's default editor view. Split is the default on every screen size and stacks the Markdown source and visual editor on narrow screens. Switching views in an open note does not change the account default. Slides split on `---` lines outside fenced code, after removing leading YAML frontmatter.
+Creating a note or folder happens in the folder that is open. Creating a note navigates to it. Editable notes open in the account's default editor view. Preview opens the visual editor by default on desktop and mobile. Split stacks the Markdown source and visual editor on narrow screens. Switching views in an open note does not change the account default. Slides split on `---` lines outside fenced code, after removing leading YAML frontmatter.
 
 ## GET and PATCH `/api/account/appearance`
 
@@ -197,7 +197,7 @@ Returns `{ userId, snapshot: { revision, preferences } }` for the signed-in acco
 
 Editor options apply to the Markdown source, not the rendered preview. `editorTheme` accepts `app`, `light`, `dark`, or `sepia`; `editorFontSize` accepts `app`, `small`, `default`, `large`, or `extra-large`. `app` follows the app's theme or text scale. `editorLineNumbers`, `editorLineWrap`, `editorHighlightActiveLine`, and `editorSpellcheck` are booleans. Existing accounts keep their line-number choice and inherit the defaults for new settings.
 
-`defaultEditorView` accepts `split`, `editor`, `preview`, `book`, or `slide`. Accounts without a saved choice use `split`.
+`defaultDesktopEditorView` and `defaultMobileEditorView` each accept `preview`, `split`, or `editor`. Both default to `preview`. A saved legacy `defaultEditorView` applies to devices without a separate choice.
 
 ## POST `/api/notes/[noteId]`
 

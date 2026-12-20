@@ -57,7 +57,7 @@ export const interfaceDefaults: InterfacePreferences = {
   mobileNavigation: "right",
   mobileActions: ["home", "newQuickNote", "search"],
   autoCollapseSidebar: true,
-  defaultDesktopEditorView: "split",
+  defaultDesktopEditorView: "preview",
   defaultMobileEditorView: "preview",
 }
 

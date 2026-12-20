@@ -128,11 +128,17 @@ test("notes render their account's opening view before hydration", () => {
     new RegExp(
       `<button(?=[^>]*aria-label="${label}")(?=[^>]*aria-pressed="true")`,
     )
-  assert.match(renderNote(), pressed("Split"))
+  assert.match(renderNote(), pressed("Preview"))
   assert.match(renderNote("editor"), pressed("Edit"))
   assert.match(renderNote("preview"), pressed("Preview"))
   assert.match(renderNote(undefined, "preview"), pressed("Preview"))
-  assert.match(renderNote(), pressed("Split"))
+  assert.match(renderNote("split"), pressed("Split"))
+  const guest = renderToStaticMarkup(
+    <AppRouterContext.Provider value={router}>
+      <NoteEditor {...note} />
+    </AppRouterContext.Provider>,
+  )
+  assert.match(guest, pressed("Preview"))
 })
 
 test("the workspace header renders mobile back, breadcrumb title, and note actions", () => {

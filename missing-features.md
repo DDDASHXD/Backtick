@@ -35,7 +35,7 @@ See the [folder browser](components/folder-browser.tsx), [sidebar](components/wo
 
 ### 4. Write, preview, and present
 
-- On a wide viewport, a new editor session defaults to **Split**; on a narrow one it starts in **Edit**. The split divider supports pointer and keyboard resizing, and scrolling follows source lines in both directions. **Preview**, **Book**, and **Slides** are also available.
+- New editor sessions default to **Preview**, the visual editor, on desktop and mobile. Users can choose **Edit** or **Split** separately for each device type. The split divider supports pointer and keyboard resizing, and scrolling follows source lines in both directions. **Book** and **Slides** are also available.
 - CodeMirror provides syntax highlighting, completion, search, undo/redo, and indentation. The [toolbar and shortcuts](actions.md) insert common Markdown formatting, including headings, task lists, links, tables, and HTML comments. The image picker uploads PNG, JPEG, GIF, or WebP up to 5 MB.
 - The preview renders CommonMark and GFM, including highlighted code, tables, strikethrough, task lists, and footnote jump/back links. In a writable note, preview task checkboxes update Markdown. The editor highlights leading YAML frontmatter and hides it in rendered views while preserving the original source. Fields inside it do not configure the note. An opening heading after the block can supply an automatic title until you explicitly set one.
 - **Book** is a narrower reading layout for one note, without chapters. **Slides** splits one note at `---` lines outside fenced code, after removing leading frontmatter, and offers Previous/Next, arrow keys, and a slide count. There is no presenter view.
