@@ -122,6 +122,7 @@ import { todoEnterKeymap } from "@/lib/todo-enter";
 import { todoWidget } from "./todo-widget";
 import type { Person } from "@/lib/todos";
 import { useMentions, mentionWidgets } from "./mentions";
+import { smartTableWidget } from "@/components/smart-table-widget";
 import { richMarkdown } from "@/lib/rich-markdown";
 import { safeNextPath } from "@/lib/slug";
 import { connectSplitScroll } from "@/lib/split-scroll";
@@ -544,6 +545,7 @@ export const NoteEditor = ({
     editorHighlightActiveLine,
     editorSpellcheck,
     editorSmartPaste,
+    editorSmartTables = true,
     editorShowToolbar,
     editorRelativeLineNumbers,
     editorIndentStyle,
@@ -792,6 +794,7 @@ export const NoteEditor = ({
   const todoCommands = React.useEffectEvent(() => todos && Boolean(people));
   const currentRichLanguage = React.useEffectEvent(() =>
     [mentionWidgets(people), richMarkdown({ assetQuery, uploadOrigin,
+      tableWidget: editorSmartTables ? smartTableWidget : undefined,
       listItemWidget: todos && people ? (source, from) => todoWidget(source, from, people) : undefined
     })]
   );
@@ -1484,7 +1487,7 @@ export const NoteEditor = ({
     richView.current?.dispatch({
       effects: richLanguageCompartment.reconfigure(currentRichLanguage())
     });
-  }, [assetQuery, uploadOrigin, todos, people]);
+  }, [assetQuery, uploadOrigin, todos, people, editorSmartTables]);
 
   React.useEffect(() => {
     sourceView.current?.requestMeasure();
@@ -2087,6 +2090,7 @@ export const NoteEditor = ({
                   editorLineWrap,
                   editorShowToolbar,
                   editorSmartPaste,
+                  editorSmartTables,
                   editorRelativeLineNumbers,
                   editorKeymap
                 }}
@@ -2103,6 +2107,7 @@ export const NoteEditor = ({
               editorLineWrap,
               editorShowToolbar,
               editorSmartPaste,
+              editorSmartTables,
               editorRelativeLineNumbers,
               editorKeymap
             }}

@@ -36,6 +36,7 @@ export type EditorPreferences = {
   editorHighlightActiveLine: boolean
   editorSpellcheck: boolean
   editorSmartPaste: boolean
+  editorSmartTables: boolean
   editorShowToolbar: boolean
   editorRelativeLineNumbers: boolean
   editorIndentStyle: (typeof editorIndentStyles)[number]
@@ -68,6 +69,7 @@ export const editorDefaults: EditorPreferences = {
   editorHighlightActiveLine: true,
   editorSpellcheck: false,
   editorSmartPaste: true,
+  editorSmartTables: true,
   editorShowToolbar: false,
   editorRelativeLineNumbers: false,
   editorIndentStyle: "spaces",
@@ -115,6 +117,7 @@ const validators: {
   editorHighlightActiveLine: isBoolean,
   editorSpellcheck: isBoolean,
   editorSmartPaste: isBoolean,
+  editorSmartTables: isBoolean,
   editorShowToolbar: isBoolean,
   editorRelativeLineNumbers: isBoolean,
   editorIndentStyle: (value): value is EditorPreferences["editorIndentStyle"] =>

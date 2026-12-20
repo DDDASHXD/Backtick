@@ -1196,3 +1196,232 @@
     background: rgb(255 255 255 / 15%);
   }
 }
+
+.editor-rich .cm-smart-table {
+  /* Use the same scrollable gutters as ordinary rich Markdown tables. */
+  margin-inline: calc(-1 * var(--rich-gutter));
+  padding-inline: var(--rich-gutter);
+  padding-block: 1.75rem 1.25rem;
+  overflow-x: auto;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
+  color: var(--rich-ink);
+}
+
+.cm-table-frame {
+  position: relative;
+  width: max-content;
+}
+
+.cm-smart-table table {
+  width: max-content;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.cm-smart-table :is(th, td) {
+  padding: 0;
+  border: 0 solid var(--rich-rule);
+  vertical-align: middle;
+}
+
+.cm-smart-table tr > * + * { border-left-width: 1px; }
+.cm-smart-table tbody :is(th, td) { border-top-width: 1px; }
+.cm-smart-table th {
+  min-width: 2rem;
+  background: var(--rich-tint);
+  color: var(--rich-muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.cm-smart-table th button {
+  width: 100%;
+  padding: 0 0.5rem;
+  font: inherit;
+  color: inherit;
+}
+
+.cm-smart-table tbody tr:first-child td {
+  background: var(--rich-tint);
+  font-weight: 600;
+}
+
+.cm-smart-table th[data-selected="true"] { color: var(--rich-accent); }
+.cm-smart-table td { cursor: text; }
+.cm-smart-table td[data-selected="true"] {
+  outline: 2px solid var(--rich-accent);
+  outline-offset: -2px;
+}
+
+/* The in-flow copy sizes the column and grows the row as the textarea wraps. */
+.cm-table-cell {
+  position: relative;
+  min-width: 5em;
+  max-width: 28em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cm-table-cell :is(textarea, .cm-table-measure, .cm-table-preview) {
+  padding: 0.25em 0.65em;
+  font: inherit;
+  font-variant-numeric: inherit;
+  text-align: inherit;
+  white-space: inherit;
+  overflow-wrap: inherit;
+}
+
+.cm-table-cell textarea {
+  display: block;
+  field-sizing: fixed;
+  overflow: hidden;
+  color: inherit;
+}
+
+.cm-table-measure { visibility: hidden; }
+.cm-table-cell:has(.cm-table-preview) textarea { color: transparent; }
+.cm-table-preview { position: relative; pointer-events: none; }
+.cm-table-preview p { display: inline; }
+.cm-table-preview a { pointer-events: auto; }
+.cm-table-preview img { max-height: 2rem; }
+
+.cm-table-frame .cm-table-edge {
+  position: absolute;
+  padding: 0;
+  background: transparent;
+  color: var(--rich-muted);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.cm-table-edge[data-axis="row"] {
+  inset: calc(100% - 2px) 0 auto;
+  height: 1.25rem;
+}
+
+.cm-table-edge[data-axis="col"] {
+  inset: 0 auto 0 calc(100% - 2px);
+  width: 1.25rem;
+  height: auto;
+}
+
+.cm-table-edge span {
+  display: grid;
+  place-content: center;
+  width: 1.25rem;
+  height: 0.65rem;
+  border-radius: 0.25rem;
+  border: 1px solid currentColor;
+  background: var(--rich-tint);
+}
+
+.cm-table-edge span { position: absolute; }
+.cm-table-edge[data-axis="row"] span {
+  left: clamp(0.75rem, var(--edge-offset, 50%), 100% - 0.75rem);
+  transform: translateX(-50%);
+}
+.cm-table-edge[data-axis="col"] span {
+  top: clamp(0.75rem, var(--edge-offset, 50%), 100% - 0.75rem);
+  transform: translateY(-50%) rotate(90deg);
+}
+.cm-table-frame .cm-table-edge:is(:hover, :focus-visible) {
+  opacity: 1;
+  color: var(--rich-accent);
+}
+
+.cm-smart-table td[data-reference="true"] {
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.cm-smart-table td[data-reference="true"]:hover {
+  background: color-mix(in oklch, var(--rich-accent) 10%, transparent);
+}
+.cm-smart-table td[data-reference="true"] :is(textarea, a) { pointer-events: none; }
+
+.cm-smart-table [data-move-header] button:hover,
+.cm-smart-table [data-move-header] button[aria-label^="Drag "] {
+  background: var(--rich-accent);
+  color: var(--primary-foreground);
+}
+.cm-smart-table td[data-move="source"] {
+  background: color-mix(in oklch, var(--rich-accent) 15%, transparent);
+}
+.cm-table-ghost {
+  display: flex;
+  width: max-content;
+  background: var(--editor-paper, var(--workspace-paper));
+  color: var(--rich-ink);
+  outline: 2px solid var(--rich-accent);
+  border-radius: 0.375rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+  overflow: hidden;
+  opacity: 0.94;
+  cursor: grabbing;
+}
+.cm-table-ghost[data-axis="col"] { flex-direction: column; }
+.cm-table-ghost > div {
+  padding: 0.25em 0.65em;
+  align-content: center;
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  border: 0.5px solid var(--rich-rule);
+}
+.cm-table-ghost > [data-heading="true"] { background: var(--rich-tint); font-weight: 600; }
+.cm-table-ghost > div:first-child {
+  text-align: center;
+  color: var(--rich-accent);
+  font-size: 0.75rem;
+  padding: 0;
+}
+
+.cm-smart-table td[data-editing="false"]:not([data-reference="true"]) {
+  cursor: cell;
+  user-select: none;
+  touch-action: manipulation;
+}
+.cm-smart-table td[data-editing="false"] textarea {
+  pointer-events: none;
+  user-select: none;
+}
+.cm-smart-table td[aria-selected="true"][data-editing="false"] {
+  background: color-mix(in oklch, var(--rich-accent) 12%, transparent);
+}
+.cm-smart-table td[data-selected="true"][data-editing="false"] {
+  touch-action: none;
+}
+
+.cm-table-title {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  height: 1.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--rich-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.cm-table-frame:hover .cm-table-title,
+.cm-table-title:focus-within { opacity: 1; }
+.cm-table-title button {
+  max-width: min(24rem, 75vw);
+  overflow: hidden;
+  justify-content: flex-start;
+  color: inherit;
+}
+.cm-table-title input {
+  width: min(15rem, 65vw);
+  height: 1.5rem;
+  font-size: inherit;
+  color: var(--rich-ink);
+  border-color: var(--rich-accent);
+  padding-inline: 0.375rem;
+}
+.cm-table-title [role="alert"] { color: var(--destructive); }

@@ -1,0 +1,285 @@
+import { wikiPattern } from "./note-links";
+import {
+  columnName,
+  reference,
+  sheetName,
+  sheetPrefix,
+} from "./table-formulas";
+
+const maxCells = 20000;
+export type TableData = { rows: string[][]; separators: string[] };
+
+function splitRow(line: string) {
+  const cells = line
+    .trim()
+    .replace(wikiPattern, (link) => link.replace(/(?<!\\)\|/g, "\\|"))
+    .replace(/^\|/, "")
+    .replace(/(?<!\\)\|$/, "")
+    .split(/(?<!\\)\|/);
+  return cells.map((value) => value.trim().replaceAll("\\|", "|"));
+}
+
+export function parseTable(source: string): TableData | null {
+  const [header, divider, ...body] = source.split("\n");
+  if (!divider) return null;
+  const separators = splitRow(divider);
+  if (!separators.every((s) => /^:?-+:?$/.test(s))) return null;
+  const rows = [header, ...body].map(splitRow);
+  const width = rows.reduce(
+    (n, row) => Math.max(n, row.length),
+    separators.length,
+  );
+  if (width * rows.length > maxCells) return null;
+  while (separators.length < width) separators.push("---");
+  for (const row of rows) while (row.length < width) row.push("");
+  return { rows, separators };
+}
+
+// Keep untouched lines byte-for-byte, including Markdown padding and wiki links.
+export function serializeTable(
+  { rows, separators }: TableData,
+  source?: string,
+) {
+  const original = source?.split("\n");
+  return [rows[0], separators, ...rows.slice(1)]
+    .map((row, index) => {
+      const line = original?.[index];
+      if (line !== undefined) {
+        const previous = splitRow(line);
+        if (
+          previous.length === row.length &&
+          previous.every((v, c) => v === row[c].trim())
+        )
+          return line;
+      }
+      const cells = row.map((value) => value.trim().replaceAll("|", "\\|"));
+      return "| " + cells.join(" | ") + " |";
+    })
+    .join("\n");
+}
+
+export type Axis = "row" | "col";
+type Span = [number, number];
+const formulaTokens =
+  /"(?:[^"]|"")*"|((?:'(?:[^']|'')+'|[a-z_][a-z0-9_.]*)!)?(\$?[a-z]+\$?[1-9]\d*(?:\s*:\s*\$?[a-z]+\$?[1-9]\d*)?)/gi;
+
+export function mapTableNames(value: string, rename: (name: string) => string) {
+  if (!value.startsWith("=")) return value;
+  return value.replace(formulaTokens, (token, prefix, range) => {
+    if (!prefix) return token;
+    const name = sheetName(prefix);
+    const next = rename(name);
+    return name === next ? token : sheetPrefix(next) + range;
+  });
+}
+
+export type TableEdit = { axis: Axis } & (
+  { from: number; to: number } | { index: number; delta: 1 | -1 }
+);
+type Scope = { name: string; local: boolean };
+// Rewrite only addresses, preserving quoted strings and absolute markers.
+function rewriteFormula(
+  value: string,
+  axis: Axis,
+  map: (start: number, end: number) => Span[],
+  scope?: Scope,
+) {
+  if (!value.startsWith("=")) return value;
+  return value.replace(
+    formulaTokens,
+    (token, prefix: string | undefined, range: string) => {
+      if (token.startsWith('"')) return token;
+      if (
+        prefix
+          ? sheetName(prefix).toUpperCase() !== scope?.name.toUpperCase()
+          : scope && !scope.local
+      )
+        return token;
+      const parts = range.split(/\s*:\s*/);
+      try {
+        const refs = parts.map(reference);
+        const first = refs[0][axis],
+          last = refs[1]?.[axis] ?? first;
+        const spans = map(Math.min(first, last), Math.max(first, last));
+        if (!spans.length) return "#REF!";
+        const ranges = spans.map(
+          ([start, end]) =>
+            (prefix ?? "") +
+            refs
+              .map((ref, i) => {
+                const pos = (first > last ? i === 1 : i === 0) ? start : end;
+                if (ref[axis] === pos) return parts[i];
+                const row = axis === "row" ? pos : ref.row;
+                const col = axis === "col" ? pos : ref.col;
+                return (
+                  (parts[i].startsWith("$") ? "$" : "") +
+                  columnName(col) +
+                  (/\$\d/.test(parts[i]) ? "$" : "") +
+                  row
+                );
+              })
+              .join(":"),
+        );
+        if (ranges.length === 1) return ranges[0];
+        return (
+          (axis === "row" ? "VSTACK" : "HSTACK") + "(" + ranges.join(",") + ")"
+        );
+      } catch {
+        return token;
+      }
+    },
+  );
+}
+
+export function editReferences(value: string, edit: TableEdit, scope?: Scope) {
+  const { axis } = edit;
+  if ("delta" in edit) {
+    const { index, delta } = edit;
+    return rewriteFormula(
+      value,
+      axis,
+      (start, end) => {
+        if (delta < 0 && start === index && end === index) return [];
+        return [
+          [
+            start > index || (start === index && delta > 0)
+              ? start + delta
+              : start,
+            end >= index ? end + delta : end,
+          ],
+        ];
+      },
+      scope,
+    );
+  }
+  const { from, to } = edit;
+
+  function position(n: number) {
+    if (n === from) return to;
+    if (from < to && n > from && n <= to) return n - 1;
+    if (from > to && n >= to && n < from) return n + 1;
+    return n;
+  }
+  // Map whole ranges without enumerating their cells. A move across a
+  // boundary can leave the originally referenced cells in separate blocks.
+  function remap(start: number, end: number): Span[] {
+    if (start === end) return [[position(start), position(start)]];
+    const cuts = [from, from + 1, to, to + 1]
+      .filter((n) => n > start && n <= end)
+      .sort((a, b) => a - b);
+    const blocks: Span[] = [];
+    let cursor = start;
+    for (const cut of [...cuts, end + 1]) {
+      if (cursor < cut) blocks.push([position(cursor), position(cut - 1)]);
+      cursor = cut;
+    }
+    const result: Span[] = [];
+    for (const block of blocks.sort((a, b) => a[0] - b[0])) {
+      const last = result.at(-1);
+      if (last && last[1] + 1 === block[0]) last[1] = block[1];
+      else result.push(block);
+    }
+    return result;
+  }
+  return rewriteFormula(value, axis, remap, scope);
+}
+export function moveTable(
+  table: TableData,
+  axis: Axis,
+  from: number,
+  to: number,
+  scope?: Scope,
+): TableData {
+  const size = axis === "row" ? table.rows.length : table.separators.length;
+  if (
+    from === to ||
+    ![from, to].every(
+      (n) => Number.isInteger(n) && n >= (axis === "row" ? 1 : 0) && n < size,
+    )
+  )
+    return table;
+  function move<T>(items: T[]) {
+    const next = items.slice();
+    next.splice(to, 0, ...next.splice(from, 1));
+    return next;
+  }
+  const rows = axis === "row" ? move(table.rows) : table.rows.map(move);
+  return {
+    separators: axis === "col" ? move(table.separators) : table.separators,
+    rows: rows.map((row) =>
+      row.map((value) => editReferences(value, { axis, from, to }, scope)),
+    ),
+  };
+}
+
+export function resizeTable(
+  table: TableData,
+  axis: Axis,
+  index: number,
+  delta: 1 | -1,
+  scope?: Scope,
+): TableData {
+  const separators = table.separators.slice();
+  const rows = table.rows.map((row) => row.slice());
+  const size = axis === "row" ? rows.length : separators.length;
+  if (
+    (delta === 1 &&
+      (size + 1) * (axis === "row" ? separators.length : rows.length) >
+        maxCells) ||
+    index < (axis === "row" ? 1 : 0) ||
+    index >= size + (delta === 1 ? 1 : 0) ||
+    (axis === "col" && size === 1 && delta < 0)
+  )
+    return table;
+  if (axis === "row") {
+    if (delta === 1)
+      rows.splice(
+        index,
+        0,
+        separators.map(() => ""),
+      );
+    else rows.splice(index, 1);
+  } else {
+    if (delta === 1) separators.splice(index, 0, "---");
+    else separators.splice(index, 1);
+    for (const row of rows) {
+      if (delta === 1) row.splice(index, 0, "");
+      else row.splice(index, 1);
+    }
+  }
+  return {
+    separators,
+    rows: rows.map((row) =>
+      row.map((v) => editReferences(v, { axis, index, delta }, scope)),
+    ),
+  };
+}
+
+export function pasteCells(
+  table: TableData,
+  row: number,
+  col: number,
+  text: string,
+) {
+  const pasted = text
+    .replace(/\r\n?/g, "\n")
+    .replace(/\n$/, "")
+    .split("\n")
+    .map((line) => line.split("\t"));
+  const width = pasted.reduce(
+    (n, line) => Math.max(n, col + line.length),
+    table.separators.length,
+  );
+  const height = Math.max(row + pasted.length, table.rows.length);
+  if (width * height > maxCells) return table;
+  const separators = Array.from(
+    { length: width },
+    (_, c) => table.separators[c] ?? "---",
+  );
+  const rows = Array.from({ length: height }, (_, r) =>
+    separators.map(
+      (_, c) => pasted[r - row]?.[c - col] ?? table.rows[r]?.[c] ?? "",
+    ),
+  );
+  return { rows, separators };
+}

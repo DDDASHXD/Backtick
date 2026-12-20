@@ -48,6 +48,11 @@ const statusToggles = [
     title: "Show editor toolbar",
   },
   {
+    key: "editorSmartTables",
+    title: "Smart table editor",
+    description: "Edit cells and calculate formulas in the visual editor.",
+  },
+  {
     key: "editorSmartPaste",
     title: "Enable smart paste",
     description: "Automatically converts pasted HTML or rich text into Markdown",
@@ -81,6 +86,7 @@ export const EditorStatusBar = ({
     | "editorLineWrap"
     | "editorShowToolbar"
     | "editorSmartPaste"
+    | "editorSmartTables"
     | "editorRelativeLineNumbers"
     | "editorKeymap"
   >
@@ -146,7 +152,7 @@ export const EditorStatusBar = ({
             align="end"
             side="top"
             sideOffset={8}
-            className="w-80 gap-0 border-border/70 bg-[#2e2e32] p-0 text-white ring-white/10"
+            className="max-h-[min(85dvh,var(--available-height))] w-80 max-w-[95vw] gap-0 overflow-y-auto border-border/70 bg-[#2e2e32] p-0 text-white ring-white/10"
           >
             <PopoverHeader className="border-b border-white/10 px-3 py-2.5">
               <PopoverTitle className="text-sm text-white">Settings</PopoverTitle>

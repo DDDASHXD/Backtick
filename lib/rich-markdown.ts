@@ -58,7 +58,16 @@ const language = yamlFrontmatter({
   content: markdown({ codeLanguages: languages, extensions: GFM }),
 })
 
-type AssetOptions = { listItemWidget?: (source: string, from: number) => WidgetType | null; assetQuery?: string; uploadOrigin?: string }
+type AssetOptions = {
+  tableWidget?: (
+    state: EditorState,
+    from: number,
+    renderCell: (raw: string, parent: HTMLElement) => void,
+  ) => WidgetType | null
+  listItemWidget?: (source: string, from: number) => WidgetType | null
+  assetQuery?: string
+  uploadOrigin?: string
+}
 type ImageAttributes = { src: string; alt: string; title: string }
 
 export const richImageAttributes = (
@@ -909,11 +918,23 @@ const hackmdBlocks = (options: AssetOptions) =>
     },
   })
 
-export const richMarkdown = (options: AssetOptions) => [
-  richMarkdoc(language, {
-    listItemWidget: options.listItemWidget,
-    render: (node, parent) => renderRichBlock(node, parent, options),
-  }),
-  hackmdBlocks(options),
-  inlineWidgets(options),
-]
+export const richMarkdown = (options: AssetOptions) => {
+  const { tableWidget } = options
+  const renderCell = (raw: string, parent: HTMLElement) => {
+    try {
+      renderRichBlock(Markdoc.transform(Markdoc.parse(raw)), parent, options)
+      if (!parent.textContent && !parent.querySelector("img")) parent.textContent = raw
+    } catch {
+      parent.textContent = raw
+    }
+  }
+  return [
+    richMarkdoc(language, {
+      tableWidget: tableWidget ? (state, from) => tableWidget(state, from, renderCell) : undefined,
+      listItemWidget: options.listItemWidget,
+      render: (node, parent) => renderRichBlock(node, parent, options),
+    }),
+    hackmdBlocks(options),
+    inlineWidgets(options),
+  ]
+}

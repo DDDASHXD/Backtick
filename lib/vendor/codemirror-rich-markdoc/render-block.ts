@@ -19,6 +19,7 @@ import { parseTimeBlockquote } from "@/lib/markdown-time"
 import { wikiPattern } from "@/lib/note-links"
 
 export type BlockOptions = {
+  tableWidget?: (state: EditorState, from: number) => (WidgetType & {blockFrom?:number}) | null
   listItemWidget?: (source: string, from: number) => WidgetType | null
   render: (node: RenderableTreeNode, parent: HTMLElement) => void
 }
@@ -108,6 +109,13 @@ function replaceBlocks(state: EditorState, options: BlockOptions) {
         isSpecialBlockquote(state.sliceDoc(from, to))
       )
         return
+      if (node.name === "Table" && options.tableWidget && !state.readOnly) {
+        const widget = options.tableWidget(state, from)
+        if (widget) {
+          decorations.push(Decoration.replace({ widget, block: true }).range(widget.blockFrom ?? from, to))
+          return false
+        }
+      }
       if (touchesSelection(state, from, to)) return false
       // Markdoc splits table cells before parsing inline content.
       let source = state.sliceDoc(from, to)
@@ -135,6 +143,7 @@ export default function renderBlock(options: BlockOptions) {
     update(decorations, tr) {
       if (
         tr.docChanged ||
+        tr.startState.readOnly !== tr.state.readOnly ||
         tr.effects.some((effect) => effect.is(focusChanged)) ||
         !tr.startState.selection.eq(tr.newSelection) ||
         syntaxTree(tr.startState) !== syntaxTree(tr.state)

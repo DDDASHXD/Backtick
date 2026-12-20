@@ -72,6 +72,11 @@ const editorToggles = [
     description: "Use your browser’s spellchecker while writing Markdown.",
   },
   {
+    key: "editorSmartTables",
+    title: "Smart table editor",
+    description: "Edit cells and calculate formulas in the visual editor.",
+  },
+  {
     key: "editorSmartPaste",
     title: "Smart paste",
     description:

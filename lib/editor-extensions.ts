@@ -102,7 +102,7 @@ export const editorWritingTheme = Prec.high(
 
 export type SourceEditorOptions = Omit<
   EditorPreferences,
-  "editorFontSize" | "editorKeymap" | "editorShowToolbar"
+  "editorFontSize" | "editorKeymap" | "editorShowToolbar" | "editorSmartTables"
 >
 
 export type LineNumberClick = {
