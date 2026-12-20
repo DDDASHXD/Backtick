@@ -357,3 +357,64 @@ test("links are clickable at their boundaries and editable inside, with code and
   assert.deepEqual(links(2), ["Research"])
   assert.deepEqual(links(doc.indexOf("Research")), ["Site"])
 })
+
+test("rich tables keep internal links, trailing text and adjacent cells", () => {
+  const target = "Spotify wrapped|0123456789abcdef01234567"
+  const doc = [
+    "",
+    "| Tid | Opgave | Status |",
+    "| --- | --- | --- |",
+    `| 19.10 | [[${target}]] eller [[Gæt en fordom]]. | Klar |`,
+    "| 20.00 | `[[Code]]` | Slut |",
+  ].join("\n")
+  const state = EditorState.create({ doc, extensions: richMarkdown({}) })
+  const elements: TestElement[] = []
+  const ownerDocument = {
+    createElement(tag: string) {
+      const element = new TestElement(tag)
+      elements.push(element)
+      return element
+    },
+  }
+  class TestElement {
+    ownerDocument = ownerDocument
+    dataset: Record<string, string> = {}
+    children: (string | TestElement)[] = []
+    constructor(readonly tag: string) {}
+    append(child: string | TestElement) {
+      this.children.push(child)
+    }
+    closest(selector: string) {
+      return selector.split(", ").includes(this.tag) ? this : null
+    }
+    get textContent(): string {
+      return this.children
+        .map((c) => (typeof c === "string" ? c : c.textContent))
+        .join("")
+    }
+    set textContent(value: string) {
+      this.children = [value]
+    }
+  }
+  for (const set of state.facet(EditorView.decorations)) {
+    if (typeof set === "function") continue
+    const widget = set.iter().value?.spec.widget
+    if (widget) widget.toDOM({ dom: { ownerDocument } })
+  }
+  assert.deepEqual(
+    elements.filter((e) => e.tag === "td").map((e) => e.textContent),
+    [
+      "19.10",
+      "Spotify wrapped eller Gæt en fordom.",
+      "Klar",
+      "20.00",
+      "[[Code]]",
+      "Slut",
+    ],
+  )
+  assert.deepEqual(
+    elements.filter((e) => e.tag === "a").map((e) => e.dataset.wiki),
+    [target, "Gæt en fordom"],
+  )
+  assert.equal(state.doc.toString(), doc)
+})

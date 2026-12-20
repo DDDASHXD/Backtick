@@ -16,6 +16,7 @@ import markdoc, { type RenderableTreeNode } from "@markdoc/markdoc"
 
 import { parseAlertBlockquote } from "@/lib/markdown-alerts"
 import { parseTimeBlockquote } from "@/lib/markdown-time"
+import { wikiPattern } from "@/lib/note-links"
 
 export type BlockOptions = {
   listItemWidget?: (source: string, from: number) => WidgetType | null
@@ -108,9 +109,15 @@ function replaceBlocks(state: EditorState, options: BlockOptions) {
       )
         return
       if (touchesSelection(state, from, to)) return false
+      // Markdoc splits table cells before parsing inline content.
+      let source = state.sliceDoc(from, to)
+      if (node.name === "Table")
+        source = source.replace(wikiPattern, (link) =>
+          link.replace(/(?<!\\)\|/g, "\\|"),
+        )
       decorations.push(
         Decoration.replace({
-          widget: new RenderBlockWidget(state.sliceDoc(from, to), options),
+          widget: new RenderBlockWidget(source, options),
           block: true,
         }).range(from, to),
       )

@@ -1,4 +1,4 @@
-import {linkAddress} from "./note-links"
+import { linkAddress, wikiPattern, wikiTarget } from "./note-links"
 import { parseRecipe } from "@/lib/markdown-recipe"
 import { isolateHistory } from "@codemirror/commands"
 import { markdown } from "@codemirror/lang-markdown"
@@ -143,6 +143,25 @@ const safeBlockTags = new Set([
   "section",
 ])
 
+function appendBlockText(parent: HTMLElement, text: string) {
+  let start = 0
+  if (text.includes("[[") && parent.closest("td, th") && !parent.closest("code, pre, a")) {
+    for (const match of text.matchAll(wikiPattern)) {
+      const { title } = wikiTarget(match[1])
+      if (!title) continue
+      parent.append(expandEmojiShortcodes(text.slice(start, match.index)))
+      const link = parent.ownerDocument.createElement("a")
+      link.className = "cm-markdoc-link cursor-pointer"
+      link.href = "#"
+      link.dataset.wiki = match[1]
+      link.textContent = title
+      parent.append(link)
+      start = match.index + match[0].length
+    }
+  }
+  parent.append(expandEmojiShortcodes(text.slice(start)))
+}
+
 // Render only the Markdown elements we support; never insert generated HTML
 // or forward arbitrary attributes from a note.
 export const renderRichBlock = (
@@ -152,7 +171,7 @@ export const renderRichBlock = (
 ) => {
   if (!Markdoc.Tag.isTag(node)) {
     if (typeof node === "string" || typeof node === "number")
-      parent.append(expandEmojiShortcodes(String(node)))
+      appendBlockText(parent, String(node))
     return
   }
   const document = parent.ownerDocument

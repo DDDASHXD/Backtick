@@ -200,11 +200,12 @@
 }
 
 .editor-rich .cm-editor .cm-content {
+  --rich-gutter: clamp(1.25rem, 3cqw, 2rem);
   width: 100%;
   min-width: 0;
   max-width: 48rem;
   margin-inline: auto;
-  padding: 1.5rem clamp(1.25rem, 3cqw, 2rem) 2rem;
+  padding: 1.5rem var(--rich-gutter) 2rem;
 }
 
 .editor-rich .cm-markdoc-hidden {
@@ -274,11 +275,23 @@
   cursor: text;
 }
 
+/* Let the gutters scroll away with the table. */
+.editor-source.editor-rich .cm-markdoc-renderBlock:has(> table) {
+  margin-inline: calc(-1 * var(--rich-gutter));
+  padding-inline: var(--rich-gutter);
+}
+
 .editor-rich .cm-markdoc-renderBlock table {
+  /* Let the block scroll instead of inheriting CodeMirror's mid-word wrapping. */
+  width: max-content;
+  white-space: normal;
+  word-break: normal;
+  overflow-wrap: normal;
   border-collapse: collapse;
 }
 
 .editor-rich .cm-markdoc-renderBlock :is(th, td) {
+  max-width: 28em;
   padding: 0.25em 0.65em;
   border: 1px solid var(--rich-rule);
 }
