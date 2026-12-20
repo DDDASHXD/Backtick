@@ -5,24 +5,47 @@ import {
   notes,
   users,
   workspaces,
-  toNote,
   type NoteDoc,
 } from "@/lib/db"
 import { emailsIn } from "@/lib/mentions"
 import { canReadNote } from "@/lib/permissions"
+import { sharedItemPath } from "@/lib/paths"
+import { grants, noteAccessTree } from "./grants"
 import { deliverNotification } from "./notifications"
 
-export async function mentionReaders(note: import("@/lib/types").NoteRecord) {
-  const members = await (
-    await memberships()
-  )
-    .find({ workspaceId: oid(note.workspaceId)! })
-    .toArray()
-  const ids = members
-    .filter((member) =>
-      canReadNote({ id: String(member.userId) }, note, member),
-    )
-    .map((member) => member.userId)
+// A link alone never makes someone a mention recipient. Prefer the workspace
+// route when the person can open it, even if they also have a personal grant.
+async function mentionAccess(noteId: ObjectId, recipients?: ObjectId[]) {
+  const access = new Map<string, "workspace" | "shared">()
+  const tree = await noteAccessTree(noteId)
+  if (!tree) return access
+  const { note, parents } = tree
+  const { workspaceId } = note
+  const [members, shared] = await Promise.all([
+    (await memberships())
+      .find({ workspaceId, ...(recipients && { userId: { $in: recipients } }) })
+      .toArray(),
+    (await grants()).distinct("recipient", {
+      workspaceId,
+      recipient: recipients ? { $in: recipients } : { $ne: null },
+      $or: [
+        { kind: "note", target: noteId },
+        { kind: "folder", target: { $in: parents.map((f) => f._id) } },
+      ],
+    }),
+  ])
+  for (const id of shared) if (id) access.set(String(id), "shared")
+  const record = { ...note, createdBy: String(note.createdBy), deletedAt: null }
+  for (const member of members) {
+    const id = String(member.userId)
+    if (canReadNote({ id }, record, member)) access.set(id, "workspace")
+  }
+  return access
+}
+
+export async function mentionReaders(note: { id: string }) {
+  const access = await mentionAccess(oid(note.id)!)
+  const ids = [...access.keys()].map((id) => new ObjectId(id))
   const readers = await (
     await users()
   )
@@ -72,18 +95,11 @@ export async function notifyMentions(
       { projection: { email: 1 } },
     )
     .toArray()
-  const members = await (
-    await memberships()
-  )
-    .find({ workspaceId, userId: { $in: readers.map((r) => r._id) } })
-    .toArray()
+  if (!readers.length) return
+  const access = await mentionAccess(note._id, readers.map((r) => r._id))
   for (const { email, _id: recipientId } of readers) {
-    const member = members.find((m) => m.userId.equals(recipientId))
-    if (
-      !member ||
-      !canReadNote({ id: String(recipientId) }, toNote(note, false), member)
-    )
-      continue
+    const route = access.get(String(recipientId))
+    if (!route) continue
     await deliverNotification(
       {
         recipientId,
@@ -93,7 +109,9 @@ export async function notifyMentions(
         body: note.title || "Untitled",
         event: {
           type: "mention",
-          href: `/w/${encodeURIComponent(space.slug)}/note/${note._id}`,
+          href: route === "workspace"
+            ? `/w/${encodeURIComponent(space.slug)}/note/${note._id}`
+            : sharedItemPath("note", String(note._id)),
         },
       },
       `mention:${targets.get(email)}:${recipientId}`,

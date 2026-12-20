@@ -1,5 +1,6 @@
 "use client"
 
+import { useRouter } from "next/navigation"
 import * as React from "react"
 import { toast } from "sonner"
 
@@ -76,6 +77,7 @@ export const ItemSharing = ({
   kind: "note" | "folder"
   replaceLegacy?: () => Promise<void>
 }) => {
+  const router = useRouter()
   const [state, setState] =
     React.useState<Awaited<ReturnType<typeof sharing>>>()
   const [recipient, setRecipient] = React.useState(emptyInviteRecipient)
@@ -104,7 +106,10 @@ export const ItemSharing = ({
       const result = await sharing(kind, id, input)
       if (!result) throw Error()
       setState(result)
-      if (input.recipient) setRecipient(emptyInviteRecipient)
+      if (input.recipient) {
+        setRecipient(emptyInviteRecipient)
+        router.refresh()
+      }
       toast.success(
         input.rotate
           ? "Old link revoked. Copy the new link to share it."

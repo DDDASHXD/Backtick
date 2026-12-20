@@ -105,14 +105,8 @@ export async function scopeFor(
   return { folder, note, chain, tree, member, items }
 }
 
-// Revalidate live sessions without loading Markdown, Yjs state or unrelated folders.
-export async function liveAccess(
-  id: string,
-  userId: ObjectId | null,
-  context: string,
-) {
-  const _id = oid(id)
-  if (!_id || !isGrant(context)) return null
+// Resolve current inheritance without loading Markdown, Yjs state or unrelated folders.
+export async function noteAccessTree(_id: ObjectId) {
   const [note] = await (
     await notes()
   )
@@ -143,6 +137,20 @@ export async function liveAccess(
   const parents = note.parents.filter((parent) =>
     parent.workspaceId.equals(note.workspaceId),
   )
+  return { note, parents }
+}
+
+// Revalidate live sessions without loading Markdown, Yjs state or unrelated folders.
+export async function liveAccess(
+  id: string,
+  userId: ObjectId | null,
+  context: string,
+) {
+  const _id = oid(id)
+  if (!_id || !isGrant(context)) return null
+  const tree = await noteAccessTree(_id)
+  if (!tree) return null
+  const { note, parents } = tree
   const scope = await scopeFor(note.workspaceId, userId, context, parents)
   const access = scope.note(note)
   return access.read ? access : null

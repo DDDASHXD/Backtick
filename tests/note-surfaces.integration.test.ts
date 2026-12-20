@@ -58,6 +58,7 @@ import { createCollabServer } from "../lib/collab/server"
 import { setCollabRuntime } from "../lib/collab/runtime"
 import { signCollabToken } from "../lib/collab/token"
 import { sharing, internalLinks } from "../lib/server/sharing"
+import { mentionReaders, pendingMentions, runMentions } from "../lib/server/mentions"
 import { grantNote } from "../lib/server/grants"
 import { newNoteDocument } from "../lib/server/new-note"
 import {
@@ -332,6 +333,52 @@ test(
         }
         await server.destroy()
         setCollabRuntime(null)
+      }
+    })
+
+    await t.test("mentions follow named shares and recheck access at delivery", async () => {
+      const root = folder("mentions-root")
+      const child = folder("mentions-child", { parentId: root._id })
+      await folders.insertMany([root, child])
+      const content = `hello @(${outsider.email}) @(${member.email})`
+      const note = page("mentions", child._id, {
+        content, pendingMentions: pendingMentions({ content: "" }, content, 0),
+      })
+      await notes.insertOne(note)
+      const id = String(note._id)
+      const recipient = String(outsider._id)
+      const manage = (kind: "note" | "folder", access: "read" | "write" | "remove", person: string | null = recipient) =>
+        requestScope(request("/shared", manager), () =>
+          sharing(kind, kind === "note" ? id : String(root._id), { recipient: person, access }))
+      const readers = async () => (await mentionReaders({ id })).map(p => p.name)
+      const inbox = db.collection("notifications")
+      const mentions = { "event.type": "mention", body: note.title }
+      try {
+        await manage("note", "read", null)
+        assert.deepEqual(await readers(), ["manager", "member"])
+        await manage("folder", "read")
+        assert.deepEqual(await readers(), ["manager", "member", "outsider"])
+        await requestScope(request("/notes", manager), () =>
+          annotations(id, { type: "create", anchor: { quote: "hello", from: 0 }, body: `@(${outsider.email})` }))
+        const external = { ...mentions, recipientId: outsider._id }
+        assert.equal((await inbox.findOne(external))?.event.href, `/shared/note/${id}`)
+
+        await manage("note", "write")
+        assert.deepEqual(await readers(), ["manager", "member", "outsider"])
+        await notes.updateOne({ _id: note._id }, { $set: { folderId: null } })
+        await runMentions(new Date(60000))
+        assert.equal(await inbox.countDocuments(external), 2)
+        assert.equal((await inbox.findOne({ ...mentions, recipientId: member._id }))?.event.href, `/w/${workspace}/note/${id}`)
+
+        await notes.updateOne({ _id: note._id }, { $set: {
+          pendingMentions: pendingMentions({ content: "" }, content, 0),
+        } })
+        await manage("note", "remove")
+        assert.deepEqual(await readers(), ["manager", "member"])
+        await runMentions(new Date(60000))
+        assert.equal(await inbox.countDocuments(external), 2)
+      } finally {
+        await inbox.deleteMany(mentions)
       }
     })
 
