@@ -6,6 +6,8 @@ import { markdown } from "@codemirror/lang-markdown";
 import { GFM } from "@lezer/markdown";
 import { calculateTable, columnName } from "../lib/table-formulas";
 import {
+  setChecked,
+  toggleCheckboxColumn,
   moveTable,
   parseTable,
   serializeTable,
@@ -194,4 +196,49 @@ test("moved ranges retain the same cells even when a move separates them", () =>
       .map((row) => row[3]),
     ["36", "30", "12"],
   );
+});
+
+test("checkbox columns keep plain x and blank Markdown cells and recalculate COUNTIF", () => {
+  const initial = parseTable(
+    '| Name | Notes | Selected | Total |\n| --- | --- | --- | --- |\n| One | a |  | =COUNTIF(C1:C99,"x") |\n| Two | b |  |  |',
+  )!;
+  assert.equal(toggleCheckboxColumn(initial, 0), initial);
+  const boxes = toggleCheckboxColumn(initial, 2);
+  const reload = parseTable(serializeTable(boxes))!;
+  assert.deepEqual(reload, boxes);
+  assert.equal(reload.rows[0][2], "Selected");
+  const count = (table: typeof boxes) => calculateTable(table.rows)[1][3];
+  assert.equal(count(reload), "0");
+  const one = setChecked(reload, 1, 2, true);
+  assert.equal(count(one), "1");
+  assert.equal(
+    serializeTable(one).split("\n")[2],
+    '| One | a | x | =COUNTIF(C1:C99,"x") |',
+  );
+  const two = setChecked(one, 2, 2, true);
+  assert.equal(count(two), "2");
+  assert.deepEqual(setChecked(one, 1, 2, false), boxes);
+  const plain = toggleCheckboxColumn(two, 2);
+  assert.equal(plain.rows[1][2], "x");
+  assert.ok(!serializeTable(plain).includes("backtick-checkbox"));
+  assert.deepEqual(toggleCheckboxColumn(plain, 2), two);
+});
+test("checkbox type follows column moves, insertion, deletion and pastes", () => {
+  const initial = parseTable("| Task | Done |\n| --- | :---: |\n| One | x |")!;
+  const boxes = toggleCheckboxColumn(initial, 1);
+  const moved = moveTable(boxes, "col", 1, 0);
+  assert.deepEqual(moved.checkboxes, [true, false]);
+  const shifted = resizeTable(moved, "col", 0, 1);
+  assert.deepEqual(shifted.checkboxes, [false, true, false]);
+  const added = resizeTable(shifted, "row", 2, 1);
+  assert.equal(added.rows[2][1], "");
+  assert.equal(setChecked(added, 2, 1, true).rows[2][1], "x");
+  const pasted = pasteCells(added, 2, 1, "x\tTwo\tmore");
+  assert.deepEqual(pasted.checkboxes, [false, true, false, false]);
+  assert.deepEqual(parseTable(serializeTable(pasted)), pasted);
+  assert.deepEqual(resizeTable(pasted, "col", 1, -1).checkboxes, [
+    false,
+    false,
+    false,
+  ]);
 });

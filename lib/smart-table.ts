@@ -7,7 +7,47 @@ import {
 } from "./table-formulas";
 
 const maxCells = 20000;
-export type TableData = { rows: string[][]; separators: string[] };
+// Keep the type in the heading, even when every checkbox is unchecked.
+const checkboxMarker = "<!-- backtick-checkbox -->";
+export type TableData = {
+  rows: string[][];
+  separators: string[];
+  checkboxes: boolean[];
+};
+
+export function canCheckColumn(table: TableData, col: number) {
+  return table.rows.every(
+    (row, r) => r === 0 || row[col] === "" || row[col] === "x",
+  );
+}
+
+export function toggleCheckboxColumn(table: TableData, col: number): TableData {
+  if (!table.checkboxes[col] && !canCheckColumn(table, col)) return table;
+  return {
+    ...table,
+    checkboxes: table.checkboxes.map((checked, c) =>
+      c === col ? !checked : checked,
+    ),
+  };
+}
+
+export function setChecked(
+  table: TableData,
+  row: number,
+  col: number,
+  checked: boolean,
+): TableData {
+  if (
+    !table.checkboxes[col] ||
+    row === 0 ||
+    !["", "x"].includes(table.rows[row]?.[col])
+  )
+    return table;
+  const rows = table.rows.slice();
+  rows[row] = rows[row].slice();
+  rows[row][col] = checked ? "x" : "";
+  return { ...table, rows };
+}
 
 function splitRow(line: string) {
   const cells = line
@@ -32,16 +72,26 @@ export function parseTable(source: string): TableData | null {
   if (width * rows.length > maxCells) return null;
   while (separators.length < width) separators.push("---");
   for (const row of rows) while (row.length < width) row.push("");
-  return { rows, separators };
+  const checkboxes = rows[0].map((title, col) => {
+    if (!title.endsWith(checkboxMarker)) return false;
+    rows[0][col] = title.slice(0, -checkboxMarker.length).trimEnd();
+    return true;
+  });
+  return { rows, separators, checkboxes };
 }
 
 // Keep untouched lines byte-for-byte, including Markdown padding and wiki links.
 export function serializeTable(
-  { rows, separators }: TableData,
+  { rows, separators, checkboxes }: TableData,
   source?: string,
 ) {
   const original = source?.split("\n");
-  return [rows[0], separators, ...rows.slice(1)]
+  const header = rows[0].map((title, col) =>
+    checkboxes[col]
+      ? [title.trim(), checkboxMarker].filter(Boolean).join(" ")
+      : title,
+  );
+  return [header, separators, ...rows.slice(1)]
     .map((row, index) => {
       const line = original?.[index];
       if (line !== undefined) {
@@ -205,6 +255,7 @@ export function moveTable(
   }
   const rows = axis === "row" ? move(table.rows) : table.rows.map(move);
   return {
+    checkboxes: axis === "col" ? move(table.checkboxes) : table.checkboxes,
     separators: axis === "col" ? move(table.separators) : table.separators,
     rows: rows.map((row) =>
       row.map((value) => editReferences(value, { axis, from, to }, scope)),
@@ -220,6 +271,7 @@ export function resizeTable(
   scope?: Scope,
 ): TableData {
   const separators = table.separators.slice();
+  const checkboxes = table.checkboxes.slice();
   const rows = table.rows.map((row) => row.slice());
   const size = axis === "row" ? rows.length : separators.length;
   if (
@@ -240,6 +292,8 @@ export function resizeTable(
       );
     else rows.splice(index, 1);
   } else {
+    if (delta === 1) checkboxes.splice(index, 0, false);
+    else checkboxes.splice(index, 1);
     if (delta === 1) separators.splice(index, 0, "---");
     else separators.splice(index, 1);
     for (const row of rows) {
@@ -249,6 +303,7 @@ export function resizeTable(
   }
   return {
     separators,
+    checkboxes,
     rows: rows.map((row) =>
       row.map((v) => editReferences(v, { axis, index, delta }, scope)),
     ),
@@ -281,5 +336,9 @@ export function pasteCells(
       (_, c) => pasted[r - row]?.[c - col] ?? table.rows[r]?.[c] ?? "",
     ),
   );
-  return { rows, separators };
+  return {
+    rows,
+    separators,
+    checkboxes: separators.map((_, c) => table.checkboxes[c] ?? false),
+  };
 }

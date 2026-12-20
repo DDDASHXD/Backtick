@@ -195,6 +195,7 @@
 }
 
 .editor-rich .cm-editor .cm-scroller {
+  container-type: inline-size;
   font-family: var(--font-sans, system-ui), sans-serif;
   line-height: 1.75;
 }
@@ -275,10 +276,12 @@
   cursor: text;
 }
 
-/* Let the gutters scroll away with the table. */
-.editor-source.editor-rich .cm-markdoc-renderBlock:has(> table) {
-  margin-inline: calc(-1 * var(--rich-gutter));
-  padding-inline: var(--rich-gutter);
+/* Let tables scroll across the full pane, including the space outside
+   the centered writing column. The starting edge still lines up with text. */
+.editor-source.editor-rich :is(.cm-smart-table, .cm-markdoc-renderBlock:has(> table)) {
+  --table-inset: max(var(--rich-gutter), 50cqw - 50%);
+  margin-inline: calc(-1 * var(--table-inset));
+  padding-inline: var(--table-inset) var(--rich-gutter);
 }
 
 .editor-rich .cm-markdoc-renderBlock table {
@@ -1198,9 +1201,6 @@
 }
 
 .editor-rich .cm-smart-table {
-  /* Use the same scrollable gutters as ordinary rich Markdown tables. */
-  margin-inline: calc(-1 * var(--rich-gutter));
-  padding-inline: var(--rich-gutter);
   padding-block: 1.75rem 1.25rem;
   overflow-x: auto;
   white-space: normal;
@@ -1340,7 +1340,13 @@
 .cm-smart-table td[data-reference="true"]:hover {
   background: color-mix(in oklch, var(--rich-accent) 10%, transparent);
 }
-.cm-smart-table td[data-reference="true"] :is(textarea, a) { pointer-events: none; }
+.cm-smart-table td[data-reference="true"] :is(textarea, a, .cm-table-check) { pointer-events: none; }
+.cm-table-check {
+  display: grid;
+  place-items: center;
+  min-height: 2.25em;
+}
+.cm-table-check [data-slot="checkbox"] { cursor: pointer; }
 
 .cm-smart-table [data-move-header] button:hover,
 .cm-smart-table [data-move-header] button[aria-label^="Drag "] {

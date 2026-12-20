@@ -25,6 +25,7 @@ import {
   Add01Icon,
   ArrowDown01Icon,
   Delete02Icon,
+  CheckmarkSquare01Icon,
   MoreHorizontalIcon,
   Move01Icon,
 } from "@hugeicons/core-free-icons";
@@ -33,6 +34,7 @@ import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionContextMenu } from "@/components/action-context-menu";
 import type { EditorState } from "@codemirror/state";
@@ -46,6 +48,9 @@ import {
 } from "@/lib/note-tables";
 import { sheetPrefix, columnName } from "@/lib/table-formulas";
 import {
+  canCheckColumn,
+  setChecked,
+  toggleCheckboxColumn,
   moveTable,
   type Axis,
   type TableEdit,
@@ -449,11 +454,16 @@ function SmartTable({
       return;
     }
     if (event.altKey) return;
-    if (key === "Enter" || key === "F2") editor?.focus();
+    if (
+      !editor &&
+      (key === " " || key === "Enter" || key.toLowerCase() === "x")
+    ) {
+      save(setChecked(table, r, c, rows[r][c] !== "x"));
+    } else if (key === "Enter" || key === "F2") editor?.focus();
     else if (key === "Escape") event.currentTarget.blur();
     else if (key === "Backspace" || key === "Delete") {
       save({
-        separators,
+        ...table,
         rows: rows.map((line, y) =>
           y < top || y > bottom
             ? line
@@ -478,7 +488,7 @@ function SmartTable({
       );
       if (event.shiftKey) setExtent({ row: y, col: x });
       else focus(y, x);
-    } else if (key.length === 1 && !event.nativeEvent.isComposing) {
+    } else if (editor && key.length === 1 && !event.nativeEvent.isComposing) {
       editor?.focus();
       changeCell(r, c, key);
     } else return;
@@ -489,7 +499,7 @@ function SmartTable({
     const next = rows.slice();
     next[r] = rows[r].slice();
     next[r][c] = text;
-    save({ rows: next, separators }, true);
+    save({ ...table, rows: next }, true);
   }
   function insertReference(id: string) {
     const input =
@@ -574,6 +584,19 @@ function SmartTable({
             icon: Add01Icon,
             onSelect: () => resize(axis, index + 1, 1),
           },
+          ...(!isRow
+            ? [
+                {
+                  label: table.checkboxes[index]
+                    ? "Convert to text"
+                    : "Convert to checkboxes",
+                  icon: CheckmarkSquare01Icon,
+                  disabled:
+                    !table.checkboxes[index] && !canCheckColumn(table, index),
+                  onSelect: () => save(toggleCheckboxColumn(table, index)),
+                },
+              ]
+            : []),
           {
             label: "Move",
             icon: Move01Icon,
@@ -707,6 +730,10 @@ function SmartTable({
                         !editing &&
                         (!!external || !!draft?.text.startsWith("="));
                       const value = values[r][c];
+                      const checkbox =
+                        r > 0 &&
+                        table.checkboxes[c] &&
+                        (raw === "x" || (!raw && !value));
                       const align = separators[c];
                       const preview =
                         !editing &&
@@ -746,7 +773,9 @@ function SmartTable({
                               return;
                             if (
                               !picking &&
-                              (event.target as Element).closest("a")
+                              (event.target as Element).closest(
+                                'a, [data-slot="checkbox"]',
+                              )
                             )
                               return;
                             dragId.current = event.pointerId;
@@ -767,7 +796,9 @@ function SmartTable({
                             if (
                               !editing &&
                               event.button === 0 &&
-                              !(event.target as Element).closest("a")
+                              !(event.target as Element).closest(
+                                'a, [data-slot="checkbox"]',
+                              )
                             )
                               event.preventDefault();
                           }}
@@ -852,139 +883,156 @@ function SmartTable({
                             if (event.detail === 0) event.currentTarget.focus();
                           }}
                         >
-                          <div className="cm-table-cell">
-                            <Textarea
-                              tabIndex={-1}
-                              aria-label={id}
-                              title={raw.startsWith("=") ? raw : undefined}
-                              rows={1}
-                              autoComplete="off"
-                              autoCapitalize="off"
-                              spellCheck={false}
-                              className="absolute inset-0 size-full min-h-0 resize-none rounded-none border-none bg-transparent p-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
-                              value={text}
-                              onFocus={() => {
-                                select({ row: r, col: c });
-                                setDraft({ id, text: raw });
-                              }}
-                              onBlur={() => setDraft(null)}
-                              onChange={(event) => {
-                                const text = event.target.value.replace(
-                                  /[\r\n]+/g,
-                                  " ",
-                                );
-                                changeCell(r, c, text);
-                              }}
-                              onPaste={(event) => {
-                                const text =
-                                  event.clipboardData.getData("text/plain");
-                                if (!/[\t\n\r]/.test(text)) return;
-                                event.preventDefault();
-                                const next = pasteCells(table, r, c, text);
-                                setDraft({ id, text: next.rows[r][c] });
-                                save(next);
-                              }}
-                              onKeyDown={(event) => {
-                                if (event.nativeEvent.isComposing) return;
-                                const input = event.currentTarget;
-                                const key = event.key;
-                                if (
-                                  (event.ctrlKey || event.metaKey) &&
-                                  ["z", "y"].includes(key.toLowerCase())
-                                ) {
-                                  if (
-                                    runScopeHandlers(
-                                      view,
-                                      event.nativeEvent,
-                                      "editor",
-                                    )
-                                  )
-                                    event.preventDefault();
-                                  return;
-                                }
-                                if (
-                                  key === "Enter" &&
-                                  (event.ctrlKey || event.metaKey)
-                                ) {
-                                  event.preventDefault();
-                                  exitTable();
-                                  return;
-                                }
-                                if (key === "Escape") {
-                                  focus(r, c);
-                                  return;
-                                }
-                                if (
-                                  event.ctrlKey ||
-                                  event.metaKey ||
-                                  event.altKey
-                                )
-                                  return;
-                                let nr = r,
-                                  nc = c;
-                                if (key === "Enter")
-                                  nr += event.shiftKey ? -1 : 1;
-                                else if (
-                                  key === "ArrowDown" &&
-                                  input.selectionStart === input.value.length
-                                )
-                                  nr++;
-                                else if (
-                                  key === "ArrowUp" &&
-                                  input.selectionEnd === 0
-                                )
-                                  nr--;
-                                else if (
-                                  key === "ArrowLeft" &&
-                                  input.selectionEnd === 0
-                                )
-                                  nc--;
-                                else if (
-                                  key === "ArrowRight" &&
-                                  input.selectionStart === input.value.length
-                                )
-                                  nc++;
-                                else if (key === "Tab") {
-                                  // Skip header menus when moving between rows.
-                                  if (event.shiftKey && c === 0 && r > 0) {
-                                    nr--;
-                                    nc = line.length - 1;
-                                  } else if (
-                                    !event.shiftKey &&
-                                    c === line.length - 1
-                                  ) {
-                                    nr++;
-                                    nc = 0;
-                                  } else return;
-                                } else return;
-                                event.preventDefault();
-                                if (
-                                  nr === rows.length &&
-                                  (key === "Tab" || key === "Enter")
-                                ) {
-                                  save(
-                                    resizeTable(table, "row", nr, 1, {
-                                      name: sheet.name,
-                                      local: true,
-                                    }),
-                                    false,
-                                    { axis: "row", index: nr, delta: 1 },
+                          {checkbox ? (
+                            <div className="cm-table-cell cm-table-check">
+                              <Checkbox
+                                aria-label={id}
+                                checked={raw === "x"}
+                                onFocus={() => select({ row: r, col: c })}
+                                onCheckedChange={(checked) => {
+                                  if (!picking)
+                                    save(setChecked(table, r, c, checked));
+                                }}
+                              />
+                            </div>
+                          ) : (
+                            <div className="cm-table-cell">
+                              <Textarea
+                                tabIndex={-1}
+                                aria-label={id}
+                                title={raw.startsWith("=") ? raw : undefined}
+                                rows={1}
+                                autoComplete="off"
+                                autoCapitalize="off"
+                                spellCheck={false}
+                                className="absolute inset-0 size-full min-h-0 resize-none rounded-none border-none bg-transparent p-0 shadow-none focus-visible:ring-0 dark:bg-transparent"
+                                value={text}
+                                onFocus={() => {
+                                  select({ row: r, col: c });
+                                  setDraft({ id, text: raw });
+                                }}
+                                onBlur={() => setDraft(null)}
+                                onChange={(event) => {
+                                  const text = event.target.value.replace(
+                                    /[\r\n]+/g,
+                                    " ",
                                   );
-                                  requestAnimationFrame(() => focus(nr, nc));
-                                } else if (nr >= 0) focus(nr, nc);
-                              }}
-                            />
-                            {preview ? (
-                              <CellPreview raw={raw} renderCell={renderCell} />
-                            ) : (
-                              <div
-                                className="cm-table-measure"
-                                aria-hidden="true"
-                              >
-                                {text || " "}
-                              </div>
-                            )}
-                          </div>
+                                  changeCell(r, c, text);
+                                }}
+                                onPaste={(event) => {
+                                  const text =
+                                    event.clipboardData.getData("text/plain");
+                                  if (!/[\t\n\r]/.test(text)) return;
+                                  event.preventDefault();
+                                  const next = pasteCells(table, r, c, text);
+                                  setDraft({ id, text: next.rows[r][c] });
+                                  save(next);
+                                }}
+                                onKeyDown={(event) => {
+                                  if (event.nativeEvent.isComposing) return;
+                                  const input = event.currentTarget;
+                                  const key = event.key;
+                                  if (
+                                    (event.ctrlKey || event.metaKey) &&
+                                    ["z", "y"].includes(key.toLowerCase())
+                                  ) {
+                                    if (
+                                      runScopeHandlers(
+                                        view,
+                                        event.nativeEvent,
+                                        "editor",
+                                      )
+                                    )
+                                      event.preventDefault();
+                                    return;
+                                  }
+                                  if (
+                                    key === "Enter" &&
+                                    (event.ctrlKey || event.metaKey)
+                                  ) {
+                                    event.preventDefault();
+                                    exitTable();
+                                    return;
+                                  }
+                                  if (key === "Escape") {
+                                    focus(r, c);
+                                    return;
+                                  }
+                                  if (
+                                    event.ctrlKey ||
+                                    event.metaKey ||
+                                    event.altKey
+                                  )
+                                    return;
+                                  let nr = r,
+                                    nc = c;
+                                  if (key === "Enter")
+                                    nr += event.shiftKey ? -1 : 1;
+                                  else if (
+                                    key === "ArrowDown" &&
+                                    input.selectionStart === input.value.length
+                                  )
+                                    nr++;
+                                  else if (
+                                    key === "ArrowUp" &&
+                                    input.selectionEnd === 0
+                                  )
+                                    nr--;
+                                  else if (
+                                    key === "ArrowLeft" &&
+                                    input.selectionEnd === 0
+                                  )
+                                    nc--;
+                                  else if (
+                                    key === "ArrowRight" &&
+                                    input.selectionStart === input.value.length
+                                  )
+                                    nc++;
+                                  else if (key === "Tab") {
+                                    // Skip header menus when moving between rows.
+                                    if (event.shiftKey && c === 0 && r > 0) {
+                                      nr--;
+                                      nc = line.length - 1;
+                                    } else if (
+                                      !event.shiftKey &&
+                                      c === line.length - 1
+                                    ) {
+                                      nr++;
+                                      nc = 0;
+                                    } else return;
+                                  } else return;
+                                  event.preventDefault();
+                                  if (
+                                    nr === rows.length &&
+                                    (key === "Tab" || key === "Enter")
+                                  ) {
+                                    save(
+                                      resizeTable(table, "row", nr, 1, {
+                                        name: sheet.name,
+                                        local: true,
+                                      }),
+                                      false,
+                                      { axis: "row", index: nr, delta: 1 },
+                                    );
+                                    requestAnimationFrame(() => focus(nr, nc));
+                                  } else if (nr >= 0) focus(nr, nc);
+                                }}
+                              />
+                              {preview ? (
+                                <CellPreview
+                                  raw={raw}
+                                  renderCell={renderCell}
+                                />
+                              ) : (
+                                <div
+                                  className="cm-table-measure"
+                                  aria-hidden="true"
+                                >
+                                  {text || " "}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </td>
                       );
                     })}
