@@ -15,6 +15,7 @@ test("settings tabs share a collapse scope until the user leaves that settings a
 test("each note collapses independently while other workspace routes keep the preferred width", () => {
   assert.equal(getSidebarAutoCollapseScope("/w/team/note/first"), "/w/team/note/first")
   assert.equal(getSidebarAutoCollapseScope("/w/team/note/second"), "/w/team/note/second")
+  assert.equal(getSidebarAutoCollapseScope("/shared/note/first"), "/shared/note/first")
 
   for (const path of ["/", "/notifications", "/w/settings", "/w/team/folder/notes", "/settings-old", "/s/shared"])
     assert.equal(getSidebarAutoCollapseScope(path), null, path)

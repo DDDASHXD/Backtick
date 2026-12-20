@@ -21,7 +21,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { folderChain, quickNotesPath } from "@/lib/paths"
+import { folderChain, quickNotesPath, sharedItemPath, sharedRootPath } from "@/lib/paths"
 import type { FolderRecord } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
@@ -104,6 +104,7 @@ export const FolderTrail = ({
   titlePlaceholder = "Untitled",
   onTitleChange,
   variant = "default",
+  sharedAccessKey,
 }: {
   workspace: { slug: string; name: string }
   folders: FolderRecord[]
@@ -114,6 +115,7 @@ export const FolderTrail = ({
   titlePlaceholder?: string
   onTitleChange?: (value: string) => void
   variant?: "default" | "editor"
+  sharedAccessKey?: string
 }) => {
   const isEditor = variant === "editor"
   const editableTitle = isEditor && onTitleChange !== undefined
@@ -123,17 +125,26 @@ export const FolderTrail = ({
   )
   if (chain.length === 0 && !quickNote && !leaf && !isEditor) return null
 
-  const root = `/w/${workspace.slug}`
+  const sharedRoot = sharedAccessKey === "direct"
+    ? { href: sharedRootPath, label: "Shared with you" }
+    : null
+  const root = sharedRoot?.href ?? `/w/${workspace.slug}`
   const ancestors = [
-    { href: root, label: workspace.name },
-    ...(quickNote
+    ...(sharedAccessKey
+      ? sharedRoot
+        ? [sharedRoot]
+        : []
+      : [{ href: root, label: workspace.name }]),
+    ...(!sharedAccessKey && quickNote
       ? [{ href: quickNotesPath(workspace.slug), label: "Quick notes" }]
       : []),
     ...chain.map((folder, index) => ({
-      href: `${root}/folder/${chain
-        .slice(0, index + 1)
-        .map(({ id }) => id)
-        .join("/")}`,
+      href: sharedAccessKey
+        ? sharedItemPath("folder", folder.id, sharedAccessKey)
+        : `${root}/folder/${chain
+            .slice(0, index + 1)
+            .map(({ id }) => id)
+            .join("/")}`,
       label: folder.name,
     })),
   ]
@@ -141,7 +152,7 @@ export const FolderTrail = ({
     ? undefined
     : isEditor
       ? undefined
-      : leaf || ancestors.pop()?.label || workspace.name
+      : leaf || ancestors.pop()?.label || sharedRoot?.label || workspace.name
   const parent = ancestors.at(-1)
   const hidden = ancestors.length > 3 ? ancestors.slice(1, -1) : []
   const visible = hidden.length

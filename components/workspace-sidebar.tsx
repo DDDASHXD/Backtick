@@ -7,13 +7,13 @@ import { noteView, pluginIcon, viewPath, viewTitle } from "./plugin-ui"
 import { PinList, SortablePin, usePins } from "@/components/workspace-pins"
 import { useExperimentals } from "@/components/experimentals"
 import {
-  Share01Icon,
   ArrowDown01Icon,
   Bookmark01Icon,
   Clock01Icon,
   Delete02Icon,
   File01Icon,
   Folder01Icon,
+  FolderShared01Icon,
   Home01Icon,
   Setting07Icon,
   Tag01Icon,
@@ -34,6 +34,7 @@ import { actions } from "@/lib/actions"
 import { folderChain, quickNotesPath } from "@/lib/paths"
 import type { FolderRecord, NoteRecord, PublicUser, WorkspaceSummary } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { sidebarTagPageSize, sortSidebarTags } from "@/lib/workspace-notes"
 import { createFileActions, folderActions } from "@/lib/workspace-menu-actions"
 import { NotificationsLink } from "@/components/notifications-link"
 import { QuickNoteButton } from "@/components/quick-note-button"
@@ -101,8 +102,30 @@ export const WorkspaceSidebar = ({
   for (const note of liveNotes) {
     if (note.quick) quickNoteCount += 1
     if (note.tags.length === 0) untagged += 1
-    for (const tag of note.tags) tags.set(tag, (tags.get(tag) ?? 0) + 1)
+    for (const tag of new Set(note.tags)) tags.set(tag, (tags.get(tag) ?? 0) + 1)
   }
+  const sortedTags = sortSidebarTags(tags)
+  const currentTag =
+    searchParams.get("view") === "tag" ? searchParams.get("tag") : null
+  const currentTagIndex = currentTag
+    ? sortedTags.findIndex(([tag]) => tag === currentTag)
+    : -1
+  const [tagVisibility, setTagVisibility] = React.useState({
+    slug: activeSlug,
+    count: sidebarTagPageSize,
+  })
+  if (tagVisibility.slug !== activeSlug) {
+    setTagVisibility({ slug: activeSlug, count: sidebarTagPageSize })
+  }
+  const visibleTagCount =
+    tagVisibility.slug === activeSlug ? tagVisibility.count : sidebarTagPageSize
+  const shownTagCount = Math.min(
+    sortedTags.length,
+    Math.max(
+      visibleTagCount,
+      currentTagIndex >= 0 ? currentTagIndex + 1 : sidebarTagPageSize,
+    ),
+  )
 
   const hrefFor = (folderId: string) => {
     const chain = folderChain(liveFolders, folderId)
@@ -114,7 +137,7 @@ export const WorkspaceSidebar = ({
   const rootHref = `/w/${activeSlug}`
   const libraryLinks = [
     { href: rootHref, icon: Home01Icon, label: "Home" },
-    { href: "/shared", icon: Share01Icon, label: "Shared with you" },
+    { href: "/shared", icon: FolderShared01Icon, label: "Shared with you" },
     { href: quickNotesPath(activeSlug), icon: File01Icon, label: "Quick notes", count: quickNoteCount },
     { href: `${rootHref}?view=untagged`, icon: Tag01Icon, label: "Untagged", count: untagged },
     { href: `${rootHref}?view=bookmarks`, icon: Bookmark01Icon, label: "Bookmarks" },
@@ -242,20 +265,36 @@ export const WorkspaceSidebar = ({
             onNavigate={onNavigate}
           />
         </ul>
-        {tags.size > 0 ? <SectionLabel>Tags</SectionLabel> : null}
-        {[...tags.entries()]
-          .sort((a, b) => a[0].localeCompare(b[0]))
-          .map(([tag, count]) => (
-            <SidebarLink
-              key={tag}
-              href={`/w/${activeSlug}?view=tag&tag=${encodeURIComponent(tag)}`}
-              current={here}
-              icon={Tag01Icon}
-              label={tag}
-              count={count}
-              onNavigate={onNavigate}
-            />
-          ))}
+        {sortedTags.length > 0 ? <SectionLabel>Tags</SectionLabel> : null}
+        {sortedTags.slice(0, shownTagCount).map(([tag, count]) => (
+          <SidebarLink
+            key={tag}
+            href={`/w/${activeSlug}?view=tag&tag=${encodeURIComponent(tag)}`}
+            current={here}
+            icon={Tag01Icon}
+            label={tag}
+            count={count}
+            onNavigate={onNavigate}
+          />
+        ))}
+        {shownTagCount < sortedTags.length ? (
+          <Button
+            type="button"
+            variant="ghost"
+            className={cn(
+              navigationRow,
+              "h-auto w-full justify-start px-3 font-normal md:ps-(--sidebar-icon-inset)",
+            )}
+            onClick={() =>
+              setTagVisibility({
+                slug: activeSlug,
+                count: Math.max(visibleTagCount, shownTagCount) + sidebarTagPageSize,
+              })
+            }
+          >
+            Show more...
+          </Button>
+        ) : null}
       </ActionContextMenu>
       <div className="grid shrink-0 gap-0.5 border-t border-sidebar-border/70 pt-2 pb-1 max-md:px-2">
         <NotificationsLink

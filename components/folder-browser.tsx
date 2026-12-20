@@ -23,11 +23,13 @@ import { WorkspaceBanner } from "@/components/workspace-banner"
 import {
   ActionContextMenu,
   ActionMenuItems,
+  linkActions,
   type MenuAction,
 } from "@/components/action-context-menu"
 import { FolderSiteDialog } from "@/components/folder-site-dialog"
 import { FolderTrail } from "@/components/folder-trail"
-import { folderChain, quickNotesView } from "@/lib/paths"
+import { folderChain, quickNotesView, sharedItemPath } from "@/lib/paths"
+import { SharedCreate } from "@/components/shared-controls"
 import { canManageNote, canWriteNote } from "@/lib/permissions"
 import type { FolderRecord, NoteRecord, WorkspaceSummary } from "@/lib/types"
 import { useWorkspaceNotePreferences } from "@/lib/use-workspace-note-preferences"
@@ -63,6 +65,13 @@ type FolderBrowserProps = {
   folderId: string | null
   view: string
   tag?: string
+  shared?: {
+    accessKey: string
+    rootListing?: boolean
+    listedNoteIds?: string[]
+    canCreate?: boolean
+    emptyLabel?: string
+  }
 }
 
 export const FolderBrowser = (props: FolderBrowserProps) => (
@@ -81,6 +90,7 @@ const FolderBrowserContent = ({
   folderId,
   view,
   tag,
+  shared,
 }: FolderBrowserProps) => {
   const { github, workspaceBanner } = useExperimentals()
   const [siteTargetId, setSiteTargetId] = React.useState<string | null>(null)
@@ -99,7 +109,7 @@ const FolderBrowserContent = ({
   )
   const currentFolder = chain.at(-1)
   React.useEffect(() => {
-    if (!github || !currentFolder?.gitSync?.autoSync) return
+    if (!github || shared || !currentFolder?.gitSync?.autoSync) return
     let cancelled = false
     void import("@/lib/server/git-sync-actions").then(({ runFolderGitPull }) =>
       runFolderGitPull(workspace.slug, currentFolder.id).then((result) => {
@@ -110,7 +120,7 @@ const FolderBrowserContent = ({
     return () => {
       cancelled = true
     }
-  }, [github, currentFolder?.id, currentFolder?.gitSync?.autoSync, workspace.slug])
+  }, [github, shared, currentFolder?.id, currentFolder?.gitSync?.autoSync, workspace.slug])
   const inQuickNotes = view === quickNotesView
   const inTrash = view === "trash"
   const title = inTrash
@@ -145,6 +155,13 @@ const FolderBrowserContent = ({
     shownNotes = notes.filter((note) => !note.deletedAt && note.tags.includes(tag ?? ""))
   } else if (inQuickNotes) {
     shownNotes = notes.filter((note) => !note.deletedAt && note.quick)
+  } else if (shared?.rootListing) {
+    shownFolders = folders.filter((folder) => !folder.deletedAt)
+    shownNotes = notes.filter(
+      (note) =>
+        !note.deletedAt &&
+        (!shared.listedNoteIds || shared.listedNoteIds.includes(note.id)),
+    )
   } else {
     shownFolders = folders.filter((folder) => !folder.deletedAt && folder.parentId === folderId)
     shownNotes = notes.filter(
@@ -155,9 +172,10 @@ const FolderBrowserContent = ({
   const groupPreferences = inTrash ? { ...preferences, grouping: "none" as const } : preferences
   const { pins, notePins, folderPins } = usePins()
   const inFiles = view === "files" || view === ""
+  const inWorkspaceFiles = inFiles && !shared
   const scope = folderId ?? "home"
   const byId = new Map(notes.map((note) => [note.id, note]))
-  const pinned = (inFiles ? pins[scope] ?? [] : []).flatMap((id) => {
+  const pinned = (inWorkspaceFiles ? pins[scope] ?? [] : []).flatMap((id) => {
     const note = byId.get(id)
     return note && !note.deletedAt && (!folderId || note.folderId === folderId) ? [note] : []
   })
@@ -173,12 +191,15 @@ const FolderBrowserContent = ({
   const activeNotes = notes.filter((note) => !note.deletedAt)
 
   const hrefFor = (id: string) => {
+    if (shared) return sharedItemPath("folder", id, shared.accessKey)
     const path = folderChain(
       folders.filter((folder) => !folder.deletedAt),
       id
     )
     return `/w/${workspace.slug}/folder/${path.map((folder) => folder.id).join("/")}`
   }
+  const noteHref = (id: string) =>
+    shared ? sharedItemPath("note", id, shared.accessKey) : `/w/${workspace.slug}/note/${id}`
   const countsByFolder = new Map<string, number>()
   for (const note of activeNotes) {
     if (note.folderId)
@@ -186,26 +207,28 @@ const FolderBrowserContent = ({
   }
 
   const menuForFolder = (folder: FolderRecord) =>
-    folderActions({
-      pins: folderPins(folder.id),
-      github,
-      id: folder.id,
-      name: folder.name,
-      href: folder.deletedAt ? undefined : hrefFor(folder.id),
-      gitSync: folder.gitSync,
-      publishing: canManageSites && !folder.deletedAt
-        ? [{label:"Share",icon:Share01Icon,onSelect:()=>setShareTarget(folder)}, { label: "Manage site", icon: Globe02Icon, onSelect: () => setSiteTargetId(folder.id) }]
-        : [],
-    })
+    shared
+      ? linkActions(hrefFor(folder.id))
+      : folderActions({
+          pins: folderPins(folder.id),
+          github,
+          id: folder.id,
+          name: folder.name,
+          href: folder.deletedAt ? undefined : hrefFor(folder.id),
+          gitSync: folder.gitSync,
+          publishing: canManageSites && !folder.deletedAt
+            ? [{label:"Share",icon:Share01Icon,onSelect:()=>setShareTarget(folder)}, { label: "Manage site", icon: Globe02Icon, onSelect: () => setSiteTargetId(folder.id) }]
+            : [],
+        })
   return (
     <div className="workspace-page @container">
       <FolderSharing folder={shareTarget} close={()=>setShareTarget(null)}/>
       <ActionContextMenu
         trigger={<div className="workspace-page-inner min-h-full" />}
-        actions={inFiles ? createFileActions(folderId) : []}
+        actions={inWorkspaceFiles ? createFileActions(folderId) : []}
       >
         <header className="mb-7 flex flex-wrap items-end justify-between gap-3 @xl:mb-9">
-          {workspaceBanner && inFiles && !folderId && workspace.bannerUrl ? (
+          {workspaceBanner && inWorkspaceFiles && !folderId && workspace.bannerUrl ? (
             <WorkspaceBanner key={workspace.bannerUrl} src={workspace.bannerUrl} name={workspace.name} />
           ) : (
             <div className="grid min-w-0 gap-2">
@@ -214,6 +237,7 @@ const FolderBrowserContent = ({
                 folders={folders}
                 folderId={inFiles ? folderId : null}
                 leaf={inFiles ? undefined : title}
+                sharedAccessKey={shared?.accessKey}
               />
               <ActionContextMenu
                 trigger={
@@ -228,7 +252,7 @@ const FolderBrowserContent = ({
               </ActionContextMenu>
             </div>
           )}
-          {inFiles && currentFolder && canManageSites ? (
+          {inWorkspaceFiles && currentFolder && canManageSites ? (
             <div className="flex gap-2">
             <Button type="button" variant="outline" onClick={()=>setShareTarget(currentFolder)}><HugeiconsIcon icon={Share01Icon}/>Share</Button>
             <Button
@@ -253,7 +277,10 @@ const FolderBrowserContent = ({
             />
             <div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-1.5 sm:gap-2">
               <WorkspaceViewOptions preferences={preferences} onChange={updatePreferences} />
-              {inFiles ? <NewMenu size="default" className="px-3" /> : null}
+              {inWorkspaceFiles ? <NewMenu size="default" className="px-3" /> : null}
+              {shared?.canCreate && folderId ? (
+                <SharedCreate id={folderId} context={"grant:" + shared.accessKey} />
+              ) : null}
             </div>
           </div>
         ) : null}
@@ -307,7 +334,7 @@ const FolderBrowserContent = ({
                 )}
               >
                 {group.notes.map((note) => {
-                  const href = note.deletedAt ? undefined : `/w/${workspace.slug}/note/${note.id}`
+                  const href = note.deletedAt ? undefined : noteHref(note.id)
                   const bookmarked = savedBookmarks.has(note.id)
                   const card = (
                     <ExtensionSlot key={note.id} name="note-card" note={note} isList={isList} href={href}>
@@ -317,18 +344,24 @@ const FolderBrowserContent = ({
                       bookmarked={bookmarked}
                       isList={isList}
                       showCreated={preferences.sortBy === "created"}
-                      menuActions={noteActions({
-                        pins: notePins(note.id, note.folderId),
-                        github,
-                        id: note.id,
-                        href,
-                        bookmarked,
-                        gitSync: note.gitSync,
-                        canTrash: canManageNote({ id: userId }, note, workspace),
-                        onEditTags: canWriteNote({ id: userId }, note, workspace)
-                          ? () => setTagTarget(note)
-                          : undefined,
-                      })}
+                      menuActions={
+                        shared
+                          ? href
+                            ? linkActions(href)
+                            : []
+                          : noteActions({
+                              pins: notePins(note.id, note.folderId),
+                              github,
+                              id: note.id,
+                              href,
+                              bookmarked,
+                              gitSync: note.gitSync,
+                              canTrash: canManageNote({ id: userId }, note, workspace),
+                              onEditTags: canWriteNote({ id: userId }, note, workspace)
+                                ? () => setTagTarget(note)
+                                : undefined,
+                            })
+                      }
                     />
                     </ExtensionSlot>
                   )
@@ -352,7 +385,7 @@ const FolderBrowserContent = ({
                     label={inTrash ? "Deleted notes" : tagLabel(group.tag)}
                     count={group.notes.length}
                     createLabel={group.tag === null ? "Create new untagged note" : "Create new note with this tag"}
-                    onCreate={inTrash ? undefined : () => actions.file.newNote(folderId, group.tag)}
+                    onCreate={inTrash || shared ? undefined : () => actions.file.newNote(folderId, group.tag)}
                   />
                 ) : null}
                 {group.key === "pins" ? (
@@ -366,9 +399,9 @@ const FolderBrowserContent = ({
               <p>
                 {selectedTags.length
                   ? "No notes match your tag filters."
-                  : inQuickNotes
+                    : inQuickNotes
                     ? "No quick notes yet."
-                    : "Nothing in here yet."}
+                    : (shared?.emptyLabel ?? "Nothing in here yet.")}
               </p>
               {selectedTags.length ? (
                 <Button

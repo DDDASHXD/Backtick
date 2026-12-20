@@ -1,11 +1,14 @@
 "use client"
-import { useEffect, useState } from "react"
+
+import * as React from "react"
 import { toast } from "sonner"
-import { Button } from "./ui/button"
-import { Dialog, DialogContent, DialogTitle } from "./ui/dialog"
+
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { createSharedItem } from "@/lib/server/sharing"
 
-export function AccessCheck({
+export const AccessCheck = ({
   context,
   id,
   kind,
@@ -15,10 +18,10 @@ export function AccessCheck({
   id: string
   kind: string
   write: boolean
-}) {
-  useEffect(() => {
+}) => {
+  React.useEffect(() => {
     let active = true
-    async function check() {
+    const check = async () => {
       try {
         const response = await fetch(
           "/api/shared-access?kind=" + kind + "&id=" + id,
@@ -41,9 +44,15 @@ export function AccessCheck({
   return null
 }
 
-export function SharedCreate({ context, id }: { context: string; id: string }) {
-  const [kind, setKind] = useState<"folder" | "note" | null>(null)
-  const [pending, setPending] = useState(false)
+export const SharedCreate = ({
+  context,
+  id,
+}: {
+  context: string
+  id: string
+}) => {
+  const [kind, setKind] = React.useState<"folder" | "note" | null>(null)
+  const [pending, setPending] = React.useState(false)
   return (
     <div className="flex gap-2">
       <Button variant="outline" onClick={() => setKind("folder")}>
@@ -80,8 +89,7 @@ export function SharedCreate({ context, id }: { context: string; id: string }) {
               setPending(false)
             }}
           >
-            <input
-              className="rounded-lg border p-2 text-sm"
+            <Input
               required
               name="name"
               aria-label="Name"

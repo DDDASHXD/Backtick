@@ -8,6 +8,7 @@ import {
   type FolderDoc,
   type NoteDoc,
 } from "@/lib/db"
+import { sharedItemPath } from "@/lib/paths"
 import { canReadNote, canWriteNote } from "@/lib/permissions"
 
 export type Kind = "folder" | "note"
@@ -26,9 +27,7 @@ export const grantContext = (key = "direct") => "grant:" + key
 export const isGrant = (context?: string | null): context is string =>
   typeof context === "string" && /^grant:(direct|[a-f0-9]{48})$/.test(context)
 export const itemPath = (context: string, kind: Kind, id: string) =>
-  context === "grant:direct"
-    ? `/shared/${kind}/${id}`
-    : `/s/access/${context.slice(6)}/${kind}/${id}`
+  sharedItemPath(kind, id, context === "grant:direct" ? "direct" : context.slice(6))
 
 // Compute inheritance from the live tree. Never materialize descendant grants:
 // moving a note out must remove its inherited permissions immediately.

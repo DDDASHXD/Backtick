@@ -6,6 +6,7 @@ import {
   defaultNotePreferences,
   filterWorkspaceNotes,
   groupWorkspaceNotes,
+  sortSidebarTags,
   tagsForNotes,
 } from "../lib/workspace-notes"
 
@@ -24,6 +25,25 @@ const notes = [
   note("c", "Plain", [], 3, 7),
   note("d", "Named tag", ["Untagged"], 4, 6),
 ]
+
+test("sidebar tags sort by note count, then name", () => {
+  assert.deepEqual(
+    sortSidebarTags([
+      ["pasta", 2],
+      ["fisk", 3],
+      ["brød", 1],
+      ["nemt", 3],
+      ["burger", 2],
+    ]),
+    [
+      ["fisk", 3],
+      ["nemt", 3],
+      ["burger", 2],
+      ["pasta", 2],
+      ["brød", 1],
+    ],
+  )
+})
 
 test("tag counts use the current view, count each note once, and retain active zero-count filters", () => {
   assert.deepEqual(tagsForNotes(notes, ["missing"]), [

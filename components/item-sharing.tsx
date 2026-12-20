@@ -1,44 +1,73 @@
 "use client"
+
 import * as React from "react"
 import { toast } from "sonner"
+
 import { sharing } from "@/lib/server/sharing"
 import {
   WorkspaceInviteRecipient,
   emptyInviteRecipient,
-} from "./workspace-invite-recipient"
-import { Button } from "./ui/button"
+} from "@/components/workspace-invite-recipient"
+import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
   DialogTitle,
   DialogDescription,
-} from "./ui/dialog"
+} from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 
 type Change = NonNullable<Parameters<typeof sharing>[2]>
-const select = "rounded-lg border bg-background px-2 py-1.5 text-sm"
-function Permission({
+type PermissionValue = "read" | "write"
+
+const permissionItems: { value: PermissionValue; label: string }[] = [
+  { value: "read", label: "Can read" },
+  { value: "write", label: "Can edit" },
+]
+
+const Permission = ({
   label,
   write,
+  disabled,
+  className,
   onChange,
 }: {
   label: string
   write: boolean
+  disabled?: boolean
+  className?: string
   onChange: (write: boolean) => void
-}) {
-  return (
-    <select
-      className={select}
-      aria-label={label}
-      value={write ? "write" : "read"}
-      onChange={(event) => onChange(event.target.value === "write")}
-    >
-      <option value="read">Can read</option>
-      <option value="write">Can edit</option>
-    </select>
-  )
-}
+}) => (
+  <Select<PermissionValue>
+    items={permissionItems}
+    value={write ? "write" : "read"}
+    disabled={disabled}
+    onValueChange={(value) => {
+      if (value) onChange(value === "write")
+    }}
+  >
+    <SelectTrigger aria-label={label} className={className}>
+      <SelectValue />
+    </SelectTrigger>
+    <SelectContent alignItemWithTrigger={false}>
+      {permissionItems.map(({ value, label: itemLabel }) => (
+        <SelectItem key={value} value={value}>
+          {itemLabel}
+        </SelectItem>
+      ))}
+    </SelectContent>
+  </Select>
+)
 
-export function ItemSharing({
+export const ItemSharing = ({
   id,
   kind,
   replaceLegacy,
@@ -46,7 +75,7 @@ export function ItemSharing({
   id: string
   kind: "note" | "folder"
   replaceLegacy?: () => Promise<void>
-}) {
+}) => {
   const [state, setState] =
     React.useState<Awaited<ReturnType<typeof sharing>>>()
   const [recipient, setRecipient] = React.useState(emptyInviteRecipient)
@@ -67,7 +96,7 @@ export function ItemSharing({
       active = false
     }
   }, [id, kind])
-  async function change(input: Change) {
+  const change = async (input: Change) => {
     setPending(true)
     try {
       if (!input.recipient && replaceLegacy && input.access !== "remove")
@@ -96,9 +125,7 @@ export function ItemSharing({
     )
   return (
     <fieldset disabled={pending} className="grid min-w-0 gap-4">
-      <label className="text-sm font-medium" htmlFor={searchId}>
-        Share with people
-      </label>
+      <Label htmlFor={searchId}>Share with people</Label>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
         <div className="col-span-2">
           <WorkspaceInviteRecipient
@@ -109,7 +136,13 @@ export function ItemSharing({
             disabled={pending}
           />
         </div>
-        <Permission label="Person access" write={write} onChange={setWrite} />
+        <Permission
+          label="Person access"
+          write={write}
+          disabled={pending}
+          className="w-full"
+          onChange={setWrite}
+        />
         <Button
           type="button"
           disabled={!recipient.person}
@@ -135,6 +168,7 @@ export function ItemSharing({
           <Permission
             label={"Access for " + p.name}
             write={p.write}
+            disabled={pending}
             onChange={(w) =>
               void change({ recipient: p.id, access: w ? "write" : "read" })
             }
@@ -163,6 +197,7 @@ export function ItemSharing({
           <Permission
             label="Link access"
             write={link?.write ?? linkWrite}
+            disabled={pending}
             onChange={(w) =>
               link
                 ? void change({ recipient: null, access: w ? "write" : "read" })
@@ -201,9 +236,8 @@ export function ItemSharing({
         </div>
         {link && (
           <>
-            <input
+            <Input
               aria-label="Share URL"
-              className={select + " min-w-0 w-full"}
               readOnly
               value={location.origin + link.path}
               onFocus={(event) => event.target.select()}
@@ -245,28 +279,26 @@ export function ItemSharing({
   )
 }
 
-export function FolderSharing({
+export const FolderSharing = ({
   folder,
   close,
 }: {
   folder: { id: string; name: string } | null
   close: () => void
-}) {
-  return (
-    <Dialog
-      open={!!folder}
-      onOpenChange={(open) => {
-        if (!open) close()
-      }}
-    >
-      <DialogContent className="max-h-[85svh] overflow-y-auto">
-        <DialogTitle>Share {folder?.name}</DialogTitle>
-        <DialogDescription>
-          Access includes all notes and subfolders, including private notes and
-          future additions. Editors can also create notes and folders.
-        </DialogDescription>
-        {folder && <ItemSharing id={folder.id} kind="folder" />}
-      </DialogContent>
-    </Dialog>
-  )
-}
+}) => (
+  <Dialog
+    open={!!folder}
+    onOpenChange={(open) => {
+      if (!open) close()
+    }}
+  >
+    <DialogContent className="max-h-[85svh] overflow-y-auto">
+      <DialogTitle>Share {folder?.name}</DialogTitle>
+      <DialogDescription>
+        Access includes all notes and subfolders, including private notes and
+        future additions. Editors can also create notes and folders.
+      </DialogDescription>
+      {folder && <ItemSharing id={folder.id} kind="folder" />}
+    </DialogContent>
+  </Dialog>
+)

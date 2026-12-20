@@ -464,6 +464,7 @@ export const NoteEditor = ({
   initialAuthorTab,
   canManage: canManageSavedNote,
   workspace,
+  sharedAccessKey,
   availableTags = [],
   gitSync: initialGitSync
 }: {
@@ -504,6 +505,7 @@ export const NoteEditor = ({
   canManage: boolean;
   people?: Person[];
   workspace?: { slug: string; name: string };
+  sharedAccessKey?: string;
   gitSync?: NoteGitSync;
 }) => {
   const sourceHost = React.useRef<HTMLDivElement>(null);
@@ -1710,6 +1712,7 @@ export const NoteEditor = ({
                 folderId={folderId}
                 quickNote={quickNote}
                 variant="editor"
+                sharedAccessKey={sharedAccessKey}
                 title={
                   !persisted &&
                   manualTitle === undefined &&

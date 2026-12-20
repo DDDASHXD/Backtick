@@ -48,6 +48,14 @@ const tagCollator = new Intl.Collator("en", { sensitivity: "base", numeric: true
 const compareTagNames = (a: string, b: string) =>
   tagCollator.compare(a, b) || a.localeCompare(b, "en")
 
+export const sidebarTagPageSize = 5
+
+export const sortSidebarTags = (tags: Iterable<readonly [string, number]>) =>
+  [...tags].sort(
+    ([aTag, aCount], [bTag, bCount]) =>
+      bCount - aCount || compareTagNames(aTag, bTag),
+  )
+
 export const tagsForNotes = (notes: BrowserNote[], include: TagKey[] = []): TagOption[] => {
   const counts = new Map<TagKey, number>(include.map((tag) => [tag, 0]))
   for (const note of notes) {

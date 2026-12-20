@@ -5,6 +5,17 @@ export const quickNotesView = "quick-notes"
 export const quickNotesPath = (workspaceSlug: string) =>
   `/w/${workspaceSlug}?view=${quickNotesView}`
 
+export const sharedRootPath = "/shared"
+
+export const sharedItemPath = (
+  kind: "folder" | "note",
+  id: string,
+  accessKey = "direct",
+) =>
+  accessKey === "direct"
+    ? `${sharedRootPath}/${kind}/${id}`
+    : `/s/access/${accessKey}/${kind}/${id}`
+
 export const folderChain = (folders: FolderRecord[], folderId: string | null) => {
   const byId = new Map(folders.map((folder) => [folder.id, folder]))
   const chain: FolderRecord[] = []

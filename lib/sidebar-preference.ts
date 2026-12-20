@@ -5,6 +5,8 @@ export const getSidebarAutoCollapseScope = (pathname: string) => {
 
   // The Settings link goes to /admin for admins; both routes share settings navigation.
   if (area === "settings" || area === "admin") return "/settings"
+  if (area === "shared" && workspace === "note" && section)
+    return `/shared/note/${section}`
   if (area !== "w" || !workspace) return null
   if (section === "settings") return `/w/${workspace}/settings`
   if (section === "note" && noteId) return `/w/${workspace}/note/${noteId}`

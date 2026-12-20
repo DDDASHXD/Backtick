@@ -16,6 +16,13 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
@@ -178,7 +185,13 @@ const ConfirmRemoval = ({
   )
 }
 
-const selectClass = "w-full rounded-lg border border-input bg-background px-2.5 text-sm disabled:cursor-not-allowed"
+const viewItems = (Object.entries(viewLabels) as [ShareView, string][]).map(
+  ([value, label]) => ({ value, label: `Open in ${label}` }),
+)
+const readItems = accessOptions.map((value) => ({
+  value,
+  label: readLabels[value],
+}))
 
 const shareDraft = (settings: NoteSettings) => ({
   slug: settings.shareSlug ?? "",
@@ -249,16 +262,25 @@ const SharePanel = ({ title, settings, save, noteId, active, busy, setBusy }: Pa
             <SectionHeading title="Custom address" description="Custom addresses require sign-in for editing." />
             <NoteAddressField id={`${id}-address`} title={title} value={draft.slug} prefix="/s/" status={addressStatus} onChange={(slug) => setDraft({ ...draft, slug })} />
             <div className="grid items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
-            <select
-              id={`${id}-view`}
-              aria-label="Link opens in"
-              data-slot="native-select"
-              className={selectClass}
+            <Select<ShareView>
+              items={viewItems}
               value={draft.view}
-              onChange={(event) => setDraft({ ...draft, view: event.target.value as ShareView })}
+              disabled={pending || confirm}
+              onValueChange={(value) => {
+                if (value) setDraft({ ...draft, view: value })
+              }}
             >
-              {Object.entries(viewLabels).map(([value, label]) => <option key={value} value={value}>Open in {label}</option>)}
-            </select>
+              <SelectTrigger id={`${id}-view`} aria-label="Link opens in" className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                {viewItems.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {activePath ? <SavedLink path={activePath} disabled={pending || confirm} /> : null}
             </div>
             {!activePath && !slug ? <p className="text-xs text-muted-foreground">Leave the address blank to save access settings without turning on a link.</p> : null}
@@ -268,30 +290,54 @@ const SharePanel = ({ title, settings, save, noteId, active, busy, setBusy }: Pa
             <SectionHeading title="Note permissions" />
             <div className="grid grid-cols-[minmax(4rem,1fr)_minmax(0,2fr)] items-center gap-3">
               <Label htmlFor={`${id}-read`}>Read</Label>
-              <select
-                id={`${id}-read`}
-                data-slot="native-select"
-                className={selectClass}
+              <Select<Access>
+                items={readItems}
                 value={draft.read}
-                onChange={(event) => {
-                  const read = event.target.value as Access
-                  setDraft({ ...draft, read, write: writeFitsRead(draft.write, read) ? draft.write : read })
+                disabled={pending || confirm}
+                onValueChange={(value) => {
+                  if (!value) return
+                  setDraft({
+                    ...draft,
+                    read: value,
+                    write: writeFitsRead(draft.write, value) ? draft.write : value,
+                  })
                 }}
               >
-                {accessOptions.map((scope) => <option key={scope} value={scope}>{readLabels[scope]}</option>)}
-              </select>
+                <SelectTrigger id={`${id}-read`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  {readItems.map(({ value, label }) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <Label htmlFor={`${id}-write`}>Write</Label>
-              <select
-                id={`${id}-write`}
-                data-slot="native-select"
-                className={selectClass}
+              <Select<Access>
+                items={accessOptions
+                  .filter((scope) => writeFitsRead(scope, draft.read))
+                  .map((value) => ({ value, label: writeLabels[value] }))}
                 value={draft.write}
-                onChange={(event) => setDraft({ ...draft, write: event.target.value as Access })}
+                disabled={pending || confirm}
+                onValueChange={(value) => {
+                  if (value) setDraft({ ...draft, write: value })
+                }}
               >
-                {accessOptions.filter((scope) => writeFitsRead(scope, draft.read)).map((scope) => (
-                  <option key={scope} value={scope}>{writeLabels[scope]}</option>
-                ))}
-              </select>
+                <SelectTrigger id={`${id}-write`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  {accessOptions
+                    .filter((scope) => writeFitsRead(scope, draft.read))
+                    .map((value) => (
+                      <SelectItem key={value} value={value}>
+                        {writeLabels[value]}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">
               {draft.read === "owner" ? "Private to the author and workspace owners and admins." :
@@ -355,6 +401,9 @@ const audienceLabels: Record<PublicationCommentAudience, string> = {
   workspace: "Workspace members",
   managers: "Note managers",
 }
+const audienceItems = (
+  Object.entries(audienceLabels) as [PublicationCommentAudience, string][]
+).map(([value, label]) => ({ value, label }))
 
 const PublicationPreview = ({
   draft, title, cover, path, authorName,
@@ -593,9 +642,25 @@ const PublishPanel = ({
                   {draft.commentsEnabled ? (
                     <div className="grid gap-1.5 pb-3">
                       <Label htmlFor={`${id}-audience`}>Who can post comments</Label>
-                      <select id={`${id}-audience`} data-slot="native-select" className={selectClass} value={draft.commentAudience} onChange={(event) => setDraft({ ...draft, commentAudience: event.target.value as PublicationCommentAudience })}>
-                        {Object.entries(audienceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                      </select>
+                      <Select<PublicationCommentAudience>
+                        items={audienceItems}
+                        value={draft.commentAudience}
+                        disabled={locked}
+                        onValueChange={(value) => {
+                          if (value) setDraft({ ...draft, commentAudience: value })
+                        }}
+                      >
+                        <SelectTrigger id={`${id}-audience`} className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent alignItemWithTrigger={false}>
+                          {audienceItems.map(({ value, label }) => (
+                            <SelectItem key={value} value={value}>
+                              {label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   ) : null}
                 </div>
