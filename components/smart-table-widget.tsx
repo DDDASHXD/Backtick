@@ -30,7 +30,14 @@ import {
   Move01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useLayoutEffect, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useEffectEvent,
+  useLayoutEffect,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { Button } from "@/components/ui/button";
@@ -46,6 +53,7 @@ import {
   type NoteTables,
   type NoteTable,
 } from "@/lib/note-tables";
+import { bindTableTouch } from "@/lib/table-touch";
 import { sheetPrefix, columnName } from "@/lib/table-formulas";
 import {
   canCheckColumn,
@@ -379,6 +387,22 @@ function SmartTable({
     grid,
     !!draft?.text.startsWith("="),
   );
+  function changeCell(r: number, c: number, text: string) {
+    setDraft({ id: address(r, c), text });
+    const next = rows.slice();
+    next[r] = rows[r].slice();
+    next[r][c] = text;
+    save({ ...table, rows: next }, true);
+  }
+  function insertReference(id: string) {
+    const input =
+      grid.current?.rows[row + 1]?.cells[col + 1]?.querySelector("textarea");
+    if (!input || !input.value.startsWith("=")) return;
+    // Native range replacement preserves the suffix and places the caret
+    // immediately after the address, even when replacing a selection.
+    input.setRangeText(id, input.selectionStart, input.selectionEnd, "end");
+    changeCell(row, col, input.value);
+  }
   function pickCell(id: string) {
     if (external) {
       external.dispatchEvent(
@@ -422,6 +446,11 @@ function SmartTable({
     setExtent(draft ? selected : null);
     if (event.type !== "pointerup" || (!draft && !external)) return;
     const end = cellAtPointer(event) ?? extent ?? referenceStart;
+    // Pointer capture also delivers a click after release. Insert only once.
+    pickedOnRelease.current = true;
+    pickRange(referenceStart, end);
+  }
+  function pickRange(referenceStart: typeof selected, end: typeof selected) {
     const first = address(
       Math.min(referenceStart.row, end.row),
       Math.min(referenceStart.col, end.col),
@@ -430,10 +459,47 @@ function SmartTable({
       Math.max(referenceStart.row, end.row),
       Math.max(referenceStart.col, end.col),
     );
-    // Pointer capture also delivers a click after release. Insert only once.
-    pickedOnRelease.current = true;
     pickCell(first === last ? first : first + ":" + last);
   }
+  const handleTouch = useEffectEvent<Parameters<typeof bindTableTouch>[2]>(
+    (phase, g) => {
+      if (phase === "move") {
+        setExtent(g.end);
+        return;
+      }
+      if (phase === "cancel" || phase === "end") {
+        if (g.picking) {
+          setReferenceStart(null);
+          setExtent(draft ? selected : null);
+          if (phase === "end") pickRange(g.origin, g.end);
+        }
+        return;
+      }
+      const id = address(g.origin.row, g.origin.col);
+      const previous = lastTap.current;
+      lastTap.current = { id: "", time: 0 };
+      if (g.picking) {
+        if (phase === "tap") pickCell(id);
+        else {
+          setReferenceStart(g.origin);
+          setExtent(g.origin);
+        }
+        return;
+      }
+      g.start.focus({ preventScroll: true });
+      select(g.origin);
+      if (phase === "tap") {
+        const time = performance.now();
+        if (previous.id === id && time - previous.time < 400)
+          selectCellText(g.start);
+        else lastTap.current = { id, time };
+      }
+    },
+  );
+  useEffect(() => {
+    if (grid.current)
+      return bindTableTouch(grid.current, view.scrollDOM, handleTouch);
+  }, [view]);
   function focus(r: number, c: number) {
     grid.current?.rows[r + 1]?.cells[c + 1]?.focus();
   }
@@ -493,22 +559,6 @@ function SmartTable({
       changeCell(r, c, key);
     } else return;
     event.preventDefault();
-  }
-  function changeCell(r: number, c: number, text: string) {
-    setDraft({ id: address(r, c), text });
-    const next = rows.slice();
-    next[r] = rows[r].slice();
-    next[r][c] = text;
-    save({ ...table, rows: next }, true);
-  }
-  function insertReference(id: string) {
-    const input =
-      grid.current?.rows[row + 1]?.cells[col + 1]?.querySelector("textarea");
-    if (!input || !input.value.startsWith("=")) return;
-    // Native range replacement preserves the suffix and places the caret
-    // immediately after the address, even when replacing a selection.
-    input.setRangeText(id, input.selectionStart, input.selectionEnd, "end");
-    changeCell(row, col, input.value);
   }
   useLayoutEffect(() => {
     const node = grid.current;
@@ -766,6 +816,7 @@ function SmartTable({
                           }}
                           onPointerDown={(event) => {
                             if (
+                              event.pointerType === "touch" ||
                               event.button !== 0 ||
                               editing ||
                               event.isPrimary === false
@@ -866,20 +917,6 @@ function SmartTable({
                               (event.target as Element).closest("a")
                             )
                               return;
-                            if (
-                              (event.nativeEvent as PointerEvent)
-                                .pointerType === "touch"
-                            ) {
-                              const previous = lastTap.current;
-                              lastTap.current = { id, time: event.timeStamp };
-                              if (
-                                previous.id === id &&
-                                event.timeStamp - previous.time < 400
-                              ) {
-                                selectCellText(event.currentTarget);
-                                return;
-                              }
-                            }
                             if (event.detail === 0) event.currentTarget.focus();
                           }}
                         >

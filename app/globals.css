@@ -1334,7 +1334,7 @@
 
 .cm-smart-table td[data-reference="true"] {
   cursor: crosshair;
-  touch-action: none;
+  touch-action: manipulation;
   user-select: none;
 }
 .cm-smart-table td[data-reference="true"]:hover {
@@ -1396,8 +1396,8 @@
 .cm-smart-table td[aria-selected="true"][data-editing="false"] {
   background: color-mix(in oklch, var(--rich-accent) 12%, transparent);
 }
-.cm-smart-table td[data-selected="true"][data-editing="false"] {
-  touch-action: none;
+.cm-smart-table td[data-editing="false"] {
+  -webkit-touch-callout: none;
 }
 
 .cm-table-title {
