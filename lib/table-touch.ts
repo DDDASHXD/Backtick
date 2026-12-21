@@ -6,6 +6,7 @@ type Gesture = {
   x: number;
   y: number;
   held: boolean;
+  dragging: boolean;
   scrolling: boolean;
   picking: boolean;
 };
@@ -101,6 +102,7 @@ export function bindTableTouch(
       x: touch.clientX,
       y: touch.clientY,
       held: false,
+      dragging: false,
       scrolling: false,
       picking: td.dataset.reference === "true",
     };
@@ -124,6 +126,11 @@ export function bindTableTouch(
     }
     if (!e.cancelable) return cancel();
     e.preventDefault();
+    if (!g.dragging) {
+      if (Math.hypot(x - g.x, y - g.y) <= 7) return;
+      g.dragging = true;
+      handle("move", g);
+    }
     g.x = x;
     g.y = y;
     cancelAnimationFrame(frame);

@@ -1,11 +1,11 @@
 import {
   type Completion,
   type CompletionContext,
-  type CompletionResult,
   pickedCompletion,
   snippet,
 } from "@codemirror/autocomplete"
-import { syntaxTree } from "@codemirror/language"
+import { editorToken, searchMenu, type MarkdownOption } from "./markdown-menu"
+export { isSlashMenuTrigger } from "./markdown-menu"
 import { Facet, EditorState } from "@codemirror/state"
 import {
   Decoration,
@@ -27,7 +27,10 @@ export const slashMenuOpenImage = Facet.define<
   combine: (handlers) => handlers[0],
 })
 
-export const slashMenuPickDocument = Facet.define<(view:EditorView)=>void,((view:EditorView)=>void)|undefined>({combine:handlers=>handlers[0]})
+export const slashMenuPickDocument = Facet.define<
+  (view: EditorView) => void,
+  ((view: EditorView) => void) | undefined
+>({ combine: (handlers) => handlers[0] })
 
 export const slashCommandPlaceholderText = 'type "/" to see commands'
 
@@ -87,23 +90,6 @@ export const slashCommandPlaceholder = ViewPlugin.fromClass(
   { decorations: (value) => value.decorations }
 )
 
-const blockedNodes = new Set([
-  "CodeBlock",
-  "FencedCode",
-  "ProcessingInstructionBlock",
-  "CommentBlock",
-  "Link",
-  "Image",
-  "URL",
-  "InlineCode",
-])
-
-const applySnippet =
-  (template: string) =>
-  (view: EditorView, completion: Completion, from: number, to: number) => {
-    snippet(template)(view, completion, from, to)
-  }
-
 const applyText =
   (text: string, cursorOffset = text.length) =>
   (view: EditorView, completion: Completion, from: number, to: number) => {
@@ -117,134 +103,164 @@ const applyText =
     )
   }
 
-const item = (
-  label: string,
+function command(
+  name: string,
+  description: string,
   detail: string,
-  apply: Completion["apply"],
-  boost = 0
-): Completion => ({
-  label: `/${label}`,
-  detail,
-  type: "keyword",
-  boost,
-  apply,
-})
+  template: string,
+  boost = 0,
+  inline = false,
+  apply: Completion["apply"] = snippet(template)
+): MarkdownOption {
+  return {
+    label: "/" + name,
+    description,
+    detail,
+    template,
+    boost,
+    inline,
+    apply,
+  }
+}
 
-const todoCompletion = item("todo", "To-do card", applyText(todoPrefix), 7)
-const slashCompletions: readonly Completion[] = [
-  item("bold", "**bold**", applySnippet("**${}**"), 10),
-  item("italic", "*italic*", applySnippet("*${}*"), 9),
-  item("strikethrough", "~~text~~", applySnippet("~~${}~~")),
-  item("highlight", "==text==", applySnippet("==${}==")),
-  item("inline-code", "`code`", applySnippet("`${}`")),
-  item("superscript", "^text^", applySnippet("^${}^")),
-  item("subscript", "~text~", applySnippet("~${}~")),
-  item("heading-1", "# Heading", applySnippet("# ${}"), 8),
-  item("heading-2", "## Heading", applySnippet("## ${}"), 8),
-  item("heading-3", "### Heading", applySnippet("### ${}"), 7),
-  item("heading-4", "#### Heading", applySnippet("#### ${}")),
-  item("heading-5", "##### Heading", applySnippet("##### ${}")),
-  item("heading-6", "###### Heading", applySnippet("###### ${}")),
-  item("quote", "> quote", applySnippet("> ${}")),
-  item("note", "> [!Note]", applySnippet("> [!Note]\n> ${}")),
-  item("tip", "> [!Tip]", applySnippet("> [!Tip]\n> ${}")),
-  item("important", "> [!Important]", applySnippet("> [!Important]\n> ${}")),
-  item("warning", "> [!Warning]", applySnippet("> [!Warning]\n> ${}")),
-  item("caution", "> [!Caution]", applySnippet("> [!Caution]\n> ${}")),
-  item("info", ":::info", applySnippet(":::info\n${}\n:::")),
-  item("success", ":::success", applySnippet(":::success\n${}\n:::")),
-  item("danger", ":::danger", applySnippet(":::danger\n${}\n:::")),
-  item("color-warning", ":::warning", applySnippet(":::warning\n${}\n:::")),
-  item("bullet-list", "- item", applySnippet("- ${}"), 6),
-  item("numbered-list", "1. item", applySnippet("1. ${}"), 5),
-  item("alphabetical-list", "a. item", applySnippet("a. ${}")),
-  item("task-list", "- [ ] task", applySnippet("- [ ] ${}"), 6),
-  item("code-block", "```lang", applySnippet("```${lang}\n${}\n```"), 4),
-  item("internal-link","[[Note title]]",applyText("[[]]",2),3),
-  item("link-document","Choose a note or plugin document",(view,completion,from,to)=>{
-    const pick=view.state.facet(slashMenuPickDocument)
-    if(!pick)return
-    applyText("")(view,completion,from,to)
-    queueMicrotask(()=>pick(view))
-  },3),
-  item("link", "[text](url)", applySnippet("[${text}](${url})"), 3),
-  item("image", "upload image", (view, completion, from, to) => {
-    const open = view.state.facet(slashMenuOpenImage)
-    view.dispatch(
-      view.state.update({
-        changes: { from, to, insert: open ? "" : "![image](url)" },
-        selection: { anchor: open ? from : from + 8 },
-        annotations: pickedCompletion.of(completion),
-        userEvent: "input.complete",
-      })
+function inline(
+  name: string,
+  description: string,
+  syntax: string,
+  template: string,
+  boost = 0,
+  apply?: Completion["apply"]
+) {
+  return command(name, description, syntax, template, boost, true, apply)
+}
+
+const todoCompletion = command(
+  "todo",
+  "Create a to-do card",
+  todoPrefix,
+  todoPrefix,
+  7,
+  false,
+  applyText(todoPrefix)
+)
+export const slashMenuCompletions: readonly MarkdownOption[] = [
+  inline("bold", "Add strong emphasis", "**bold**", "**${}**", 10),
+  inline("italic", "Emphasize text", "*italic*", "*${}*", 9),
+  inline("strikethrough", "Cross out text", "~~text~~", "~~${}~~"),
+  inline("highlight", "Mark text with color", "==text==", "==${}=="),
+  inline("inline-code", "Format a code span", "`code`", "`${}`"),
+  inline("superscript", "Raise text above the line", "^text^", "^${}^"),
+  inline("subscript", "Lower text below the line", "~text~", "~${}~"),
+  ...[1, 2, 3, 4, 5, 6].map((level) => {
+    const prefix = "#".repeat(level) + " "
+    return command(
+      "heading-" + level,
+      "Section title (H" + level + ")",
+      prefix + "Heading",
+      prefix + "${}",
+      level <= 2 ? 8 : level === 3 ? 7 : 0
     )
-    if (open) queueMicrotask(() => open(view))
   }),
-  item(
-    "table",
-    "| Column |",
-    applyText("\n| Column | Column |\n| --- | --- |\n|  |  |\n", 3)
+  command("quote", "Insert a blockquote", "> quote", "> ${}"),
+  ...["Note", "Tip", "Important", "Warning", "Caution"].map((kind) => {
+    const syntax = "> [!" + kind + "]"
+    return command(
+      kind.toLowerCase(),
+      kind + " callout",
+      syntax,
+      syntax + "\n> ${}"
+    )
+  }),
+  ...["info", "success", "danger", "warning"].map((kind) => {
+    const syntax = ":::" + kind
+    return command(
+      kind === "warning" ? "color-warning" : kind,
+      "Colored " + kind + " block",
+      syntax,
+      syntax + "\n${}\n:::"
+    )
+  }),
+  command("bullet-list", "Start an unordered list", "- item", "- ${}", 6),
+  command("numbered-list", "Start an ordered list", "1. item", "1. ${}", 5),
+  command("alphabetical-list", "List items with letters", "a. item", "a. ${}"),
+  command("task-list", "Create a checklist", "- [ ] task", "- [ ] ${}", 6),
+  command(
+    "code-block",
+    "Insert a fenced code block",
+    "```lang",
+    "```${lang}\n${}\n```",
+    4
   ),
-  item("separator", "---", applyText("\n\n---\n\n", 6)),
-  item("toc", "[toc]", applyText("[toc]")),
-  item("comment", "<!-- -->", applySnippet("<!-- ${} -->")),
-  item("time", "> [time=…]", (view, completion, from, to) => {
-    const text = `${editingTimeMarkdown()}\n`
-    view.dispatch(
-      view.state.update({
-        changes: { from, to, insert: text },
-        selection: { anchor: from + text.length },
-        annotations: pickedCompletion.of(completion),
-        userEvent: "input.complete",
-      })
-    )
-  }),
+  inline(
+    "internal-link",
+    "Reference a note by title",
+    "[[Note title]]",
+    "[[${}]]",
+    3,
+    applyText("[[]]", 2)
+  ),
+  command(
+    "link-document",
+    "Choose a note or plugin document",
+    "[[…]]",
+    "",
+    3,
+    false,
+    (view, completion, from, to) => {
+      const pick = view.state.facet(slashMenuPickDocument)
+      if (!pick) return
+      applyText("")(view, completion, from, to)
+      queueMicrotask(() => pick(view))
+    }
+  ),
+  inline("link", "Insert a hyperlink", "[text](url)", "[${text}](${url})", 3),
+  inline(
+    "image",
+    "Upload or link an image",
+    "![image](url)",
+    "![${image}](${url})",
+    0,
+    (view, completion, from, to) => {
+      const open = view.state.facet(slashMenuOpenImage)
+      if (!open)
+        return snippet("![${image}](${url})")(view, completion, from, to)
+      applyText("")(view, completion, from, to)
+      queueMicrotask(() => open(view))
+    }
+  ),
+  command(
+    "table",
+    "Insert rows and columns",
+    "| Column |",
+    "\n| ${Column} | Column |\n| --- | --- |\n|  |  |\n"
+  ),
+  command("separator", "Insert a horizontal rule", "---", "\n\n---\n\n"),
+  command("toc", "Generate a table of contents", "[toc]", "[toc]"),
+  inline("comment", "Hide an HTML comment", "<!-- -->", "<!-- ${} -->"),
+  command(
+    "time",
+    "Insert the current timestamp",
+    "> [time=…]",
+    "",
+    0,
+    false,
+    (view, completion, from, to) => {
+      applyText(editingTimeMarkdown() + "\n")(view, completion, from, to)
+    }
+  ),
 ]
 
-const slashQuery = /\/([\w-]*)$/
-
-/** True when `/` is a slash-command trigger, not part of a path or URL. */
-export const isSlashMenuTrigger = (before: string) =>
-  before.length === 0 || /[\s([{]/.test(before)
-
-const inBlockedNode = (context: CompletionContext) => {
-  let tree = syntaxTree(context.state).resolveInner(context.pos, -1)
-  while (tree && !tree.type.isTop) {
-    if (blockedNodes.has(tree.name)) return true
-    const parent = tree.parent
-    if (!parent) break
-    tree = parent
-  }
-  return false
-}
-
-/** IntelliSense-style Markdown inserts activated by typing `/`. */
-export const markdownSlashCompletion = (
+export function markdownSlashCompletion(
   context: CompletionContext,
   todos = false
-): CompletionResult | null => {
-  const match = context.matchBefore(slashQuery)
-  if (!match) return null
-  const before =
-    match.from === 0 ? "" : context.state.sliceDoc(match.from - 1, match.from)
-  if (!isSlashMenuTrigger(before)) return null
-  if (inBlockedNode(context)) return null
-
-  return {
-    from: match.from,
-    to: match.to,
-    options: todos && match.from === context.state.doc.lineAt(match.from).from
-      ? [todoCompletion, ...slashCompletions]
-      : slashCompletions,
-    validFor: /^\/[\w-]*$/,
-  }
-}
-
-export const slashMenuCompletions = slashCompletions
-
-// CodeMirror matches pending results by source identity across transactions.
-export function slashMenuLanguageData(todosEnabled: () => boolean) {
-  const autocomplete = (context: CompletionContext) =>
-    markdownSlashCompletion(context, todosEnabled())
-  return EditorState.languageData.of(() => [{ autocomplete }])
+) {
+  const token = editorToken(context)
+  if (token?.trigger !== "/") return null
+  const { from, query } = token
+  const options = context.state.facet(slashMenuPickDocument)
+    ? [...slashMenuCompletions]
+    : slashMenuCompletions.filter((item) => item.label !== "/link-document")
+  if (todos && from === context.state.doc.lineAt(from).from)
+    options.unshift(todoCompletion)
+  return { from, to: context.pos, options: searchMenu(options, query) }
 }

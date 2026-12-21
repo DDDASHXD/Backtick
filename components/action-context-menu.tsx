@@ -7,7 +7,7 @@ import Link from "next/link"
 import * as React from "react"
 import { toast } from "sonner"
 
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
+import { DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu"
 import { copyText } from "@/lib/clipboard"
 
 export type MenuAction = {
@@ -17,6 +17,7 @@ export type MenuAction = {
   destructive?: boolean
   separatorBefore?: boolean
 } & (
+  | { submenu: MenuAction[]; href?: never; onSelect?: never }
   | { href: string; newTab?: boolean; onSelect?: () => void }
   | { href?: never; newTab?: never; onSelect: () => void }
 )
@@ -43,7 +44,17 @@ export const ActionMenuItems = ({ actions }: { actions: MenuAction[] }) =>
   actions.map((action, index) => (
     <React.Fragment key={action.href ? `${action.label}:${action.href}` : action.label}>
       {action.separatorBefore && index > 0 ? <DropdownMenuSeparator /> : null}
-      <DropdownMenuItem
+      {"submenu" in action ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger disabled={action.disabled}>
+            {action.icon && <HugeiconsIcon icon={action.icon} aria-hidden="true" />}
+            {action.label}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-max min-w-44">
+            <ActionMenuItems actions={action.submenu} />
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : <DropdownMenuItem
         disabled={action.disabled}
         variant={action.destructive ? "destructive" : "default"}
         render={
@@ -60,7 +71,7 @@ export const ActionMenuItems = ({ actions }: { actions: MenuAction[] }) =>
       >
         {action.icon ? <HugeiconsIcon icon={action.icon} aria-hidden="true" /> : null}
         {action.label}
-      </DropdownMenuItem>
+      </DropdownMenuItem>}
     </React.Fragment>
   ))
 

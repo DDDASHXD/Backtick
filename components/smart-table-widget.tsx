@@ -23,6 +23,11 @@ import {
 } from "@codemirror/view";
 import {
   Add01Icon,
+  Copy01Icon,
+  ClipboardPasteIcon,
+  ScissorIcon,
+  SortByDown01Icon,
+  SortByUp01Icon,
   ArrowDown01Icon,
   Delete02Icon,
   CheckmarkSquare01Icon,
@@ -31,6 +36,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  useSyncExternalStore,
   useEffectEvent,
   useLayoutEffect,
   useEffect,
@@ -43,10 +49,25 @@ import { createRoot, type Root } from "react-dom/client";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionContextMenu } from "@/components/action-context-menu";
+import { anchorAt } from "@/lib/annotations";
+import { commentApi } from "./comment-editor";
+import { mentionPeople, renderMentions } from "./mentions";
+import { useTableCompletions } from "./table-completions";
+import { toast } from "sonner";
+import { tableCut } from "./table-cut";
+import { copyText } from "@/lib/clipboard";
+import { DropdownMenu, DropdownMenuContent } from "./ui/dropdown-menu";
+import {
+  ActionContextMenu,
+  ActionMenuItems,
+  type MenuAction,
+} from "@/components/action-context-menu";
 import type { EditorState } from "@codemirror/state";
 import { Input } from "@/components/ui/input";
 import {
+  clearCells,
+  rangeText,
+  tablePaste,
   noteTables,
   tableChanges,
   titleError,
@@ -62,7 +83,8 @@ import {
   moveTable,
   type Axis,
   type TableEdit,
-  pasteCells,
+  sortTable,
+  cellSelection,
   resizeTable,
   type TableData,
 } from "@/lib/smart-table";
@@ -319,6 +341,17 @@ function SmartTable({
   save: (next: TableData, typing?: boolean, edit?: TableEdit) => void;
 }) {
   const table = sheet.data;
+  const people = view.state.facet(mentionPeople)[0];
+  const renderPreview = useMemo(() => {
+    if (!people?.length) return renderCell;
+    const directory = new Map(
+      people.map((person) => [person.email.toLowerCase(), person]),
+    );
+    return (raw: string, parent: HTMLElement) => {
+      renderCell(raw, parent);
+      if (raw.includes("@(")) renderMentions(parent, directory);
+    };
+  }, [people, renderCell]);
   const grid = useRef<HTMLTableElement>(null);
   const [pending, setPending] = useState<Move | null>(null);
   const moving = pending?.table === table ? pending : null;
@@ -394,6 +427,55 @@ function SmartTable({
     next[r][c] = text;
     save({ ...table, rows: next }, true);
   }
+  const completions = useTableCompletions(view, changeCell);
+  const comments = view.state.facet(commentApi)[0];
+  function offerComment(input: HTMLTextAreaElement, r: number, c: number) {
+    if (!comments || input !== document.activeElement) return;
+    if (input.selectionStart === input.selectionEnd)
+      return comments.dismissOffer();
+    const range = cellSelection(
+      sheet.source,
+      r,
+      c,
+      input.value,
+      input.selectionStart,
+      input.selectionEnd,
+    );
+    if (!range) return comments.dismissOffer();
+    // The in-flow copy wraps exactly like the textarea, whose own selection
+    // has no DOM range for the popup to measure.
+    const mirror = input.nextElementSibling?.firstChild;
+    const selection = input.ownerDocument.createRange();
+    if (mirror?.textContent === input.value) {
+      selection.setStart(mirror, input.selectionStart);
+      selection.setEnd(mirror, input.selectionEnd);
+    }
+    comments.offer(
+      anchorAt(
+        view.state.doc.toString(),
+        sheet.from + range.from,
+        sheet.from + range.to,
+      ),
+      () => {
+        if (!input.isConnected) return null;
+        return selection.collapsed
+          ? input.getBoundingClientRect()
+          : selection.getBoundingClientRect();
+      },
+    );
+  }
+  const selectedText = useEffectEvent(() => {
+    const input = grid.current?.ownerDocument.activeElement;
+    if (input instanceof HTMLTextAreaElement && grid.current?.contains(input))
+      offerComment(input, row, col);
+  });
+  const editingCell = draft?.id;
+  useLayoutEffect(() => {
+    const doc = grid.current?.ownerDocument;
+    if (!doc || !editingCell || !comments) return;
+    doc.addEventListener("selectionchange", selectedText);
+    return () => doc.removeEventListener("selectionchange", selectedText);
+  }, [editingCell, comments]);
   function insertReference(id: string) {
     const input =
       grid.current?.rows[row + 1]?.cells[col + 1]?.querySelector("textarea");
@@ -429,6 +511,102 @@ function SmartTable({
       Math.max(anchor.col, extent?.col ?? col),
     );
 
+  const [menu, setMenu] = useState<{
+    x: number;
+    y: number;
+    column: number;
+  } | null>(null);
+  const menuOpen = useRef(false);
+  function closeMenu() {
+    menuOpen.current = false;
+    setMenu(null);
+  }
+  function openMenu(x: number, y: number, column: number) {
+    menuOpen.current = true;
+    setMenu({ x, y, column });
+  }
+  const clipboard = view.plugin(tableCut)!;
+  const cut = useSyncExternalStore(clipboard.subscribe, clipboard.get);
+  const border = cut?.sheet.from === sheet.from ? cut.range : undefined;
+  const range = { top, bottom, left, right };
+  function clearRange() {
+    save(clearCells(table, range));
+  }
+  async function copyRange(move: boolean) {
+    const text = rangeText(table, range);
+    clipboard.set();
+    if (!(await copyText(text))) {
+      toast.error("Could not copy to the clipboard.");
+      return;
+    }
+    if (move && noteTables(view.state) === book)
+      clipboard.set({ sheet, range, text });
+  }
+  function pasteRange(
+    text: string,
+    snapshot = view.scrollSnapshot(),
+    editing?: { row: number; col: number },
+  ) {
+    if (view.state.readOnly || noteTables(view.state) !== book) return;
+    const target = editing
+      ? {
+          top: editing.row,
+          bottom: editing.row,
+          left: editing.col,
+          right: editing.col,
+        }
+      : range;
+    const result = tablePaste(book, sheet, target, text, clipboard.get());
+    if (!result) return;
+    clipboard.set();
+    if (editing) {
+      const { row, col } = editing;
+      setDraft({ id: address(row, col), text: result.next.rows[row][col] });
+    }
+    const changes = view.state.changes(result.changes);
+    if (changes.empty) return;
+    // The editor selection may still be at the start of the note. Anchor the
+    // viewport to the visible block instead, including edits above this table.
+    view.dispatch({
+      changes,
+      effects: snapshot.map(changes),
+      userEvent: "input.paste",
+      annotations: isolateHistory.of("full"),
+    });
+  }
+  async function readClipboard(snapshot = view.scrollSnapshot()) {
+    try {
+      pasteRange(await navigator.clipboard.readText(), snapshot);
+    } catch {
+      toast.error("Allow clipboard access or use the paste shortcut.");
+    }
+  }
+  function sortAction(column: number, first: number, last: number): MenuAction {
+    return {
+      label: "Sort",
+      icon: SortByUp01Icon,
+      disabled: last <= Math.max(first, 1),
+      submenu: ([1, -1] as const).map((direction) => ({
+        label:
+          (direction === 1 ? "Ascending" : "Descending") +
+          " by " +
+          columnName(column),
+        icon: direction === 1 ? SortByUp01Icon : SortByDown01Icon,
+        onSelect: () => {
+          const { next, edit } = sortTable(
+            table,
+            values,
+            column,
+            first,
+            last,
+            direction,
+            sheet.name,
+          );
+          save(next, false, edit);
+        },
+      })),
+    };
+  }
   function cellAtPointer(event: React.PointerEvent<HTMLTableElement>) {
     const td = event.currentTarget.ownerDocument
       .elementFromPoint(event.clientX, event.clientY)
@@ -464,6 +642,11 @@ function SmartTable({
   const handleTouch = useEffectEvent<Parameters<typeof bindTableTouch>[2]>(
     (phase, g) => {
       if (phase === "move") {
+        if (menuOpen.current) {
+          closeMenu();
+          g.start.focus({ preventScroll: true });
+          setSelected(g.origin);
+        }
         setExtent(g.end);
         return;
       }
@@ -484,6 +667,13 @@ function SmartTable({
           setReferenceStart(g.origin);
           setExtent(g.origin);
         }
+        return;
+      }
+      if (
+        phase === "hold" &&
+        g.start.getAttribute("aria-selected") === "true"
+      ) {
+        openMenu(g.x, g.y, g.origin.col);
         return;
       }
       g.start.focus({ preventScroll: true });
@@ -508,10 +698,42 @@ function SmartTable({
     r: number,
     c: number,
   ) {
-    if (event.target !== event.currentTarget) return;
+    if (
+      event.target !== event.currentTarget &&
+      !(event.target as Element).closest('[data-slot="checkbox"]')
+    )
+      return;
     const key = event.key;
     const editor = event.currentTarget.querySelector("textarea");
     if (event.ctrlKey || event.metaKey) {
+      const command = key.toLowerCase();
+      if (command === "x" || command === "c") {
+        event.preventDefault();
+        void copyRange(command === "x");
+        return;
+      }
+      if (command === "v") {
+        // A non-editable cell can route paste to the document instead of the
+        // focused td. Prefer the trusted event so paste works without permission.
+        const cell = event.currentTarget;
+        const doc = cell.ownerDocument;
+        const snapshot = view.scrollSnapshot();
+        const paste = (e: ClipboardEvent) => {
+          if (!e.clipboardData || !cell.isConnected) return;
+          window.clearTimeout(timer);
+          e.preventDefault();
+          e.stopPropagation();
+          if (!cell.contains(doc.activeElement))
+            cell.focus({ preventScroll: true });
+          pasteRange(e.clipboardData.getData("text/plain"), snapshot);
+        };
+        doc.addEventListener("paste", paste, { capture: true, once: true });
+        const timer = window.setTimeout(() => {
+          doc.removeEventListener("paste", paste, true);
+          if (cell.contains(doc.activeElement)) void readClipboard(snapshot);
+        }, 100);
+        return;
+      }
       if (
         ["z", "y"].includes(key.toLowerCase()) &&
         runScopeHandlers(view, event.nativeEvent, "editor")
@@ -528,14 +750,7 @@ function SmartTable({
     } else if (key === "Enter" || key === "F2") editor?.focus();
     else if (key === "Escape") event.currentTarget.blur();
     else if (key === "Backspace" || key === "Delete") {
-      save({
-        ...table,
-        rows: rows.map((line, y) =>
-          y < top || y > bottom
-            ? line
-            : line.map((v, x) => (x >= left && x <= right ? "" : v)),
-        ),
-      });
+      clearRange();
     } else if (key.startsWith("Arrow")) {
       const base = event.shiftKey && extent ? extent : { row: r, col: c };
       const y = Math.max(
@@ -557,6 +772,7 @@ function SmartTable({
     } else if (editor && key.length === 1 && !event.nativeEvent.isComposing) {
       editor?.focus();
       changeCell(r, c, key);
+      completions.update(editor, r, c, key, 1);
     } else return;
     event.preventDefault();
   }
@@ -645,6 +861,7 @@ function SmartTable({
                     !table.checkboxes[index] && !canCheckColumn(table, index),
                   onSelect: () => save(toggleCheckboxColumn(table, index)),
                 },
+                sortAction(index, 1, rows.length - 1),
               ]
             : []),
           {
@@ -699,6 +916,53 @@ function SmartTable({
   }
   return (
     <div className="cm-table-frame">
+      {completions.popup}
+      {menu && (
+        <DropdownMenu
+          open
+          modal={false}
+          onOpenChange={(open) => {
+            if (!open) {
+              closeMenu();
+              grid.current?.rows[row + 1]?.cells[col + 1]?.focus({
+                preventScroll: true,
+              });
+              setExtent(extent);
+            }
+          }}
+        >
+          <DropdownMenuContent
+            className="w-44"
+            finalFocus={false}
+            anchor={{
+              getBoundingClientRect: () => new DOMRect(menu.x, menu.y, 0, 0),
+            }}
+          >
+            <ActionMenuItems
+              actions={[
+                {
+                  label: "Cut",
+                  icon: ScissorIcon,
+                  onSelect: () => void copyRange(true),
+                },
+                {
+                  label: "Copy",
+                  icon: Copy01Icon,
+                  onSelect: () => void copyRange(false),
+                },
+                {
+                  label: "Paste",
+                  icon: ClipboardPasteIcon,
+                  onSelect: () => void readClipboard(),
+                },
+                ...(top !== bottom || left !== right
+                  ? [sortAction(menu.column, top, bottom)]
+                  : []),
+              ]}
+            />
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <TableTitle sheet={sheet} book={book} rename={rename} />
       <div className="overflow-hidden rounded-lg border border-[var(--rich-rule)]">
         <DndContext
@@ -729,7 +993,10 @@ function SmartTable({
               ref={grid}
               aria-label="Editable Markdown table"
               onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget))
+                if (
+                  !menuOpen.current &&
+                  !event.currentTarget.contains(event.relatedTarget)
+                )
                   setExtent(null);
               }}
               onPointerMove={(event) => {
@@ -788,7 +1055,7 @@ function SmartTable({
                       const preview =
                         !editing &&
                         !raw.startsWith("=") &&
-                        /[\[*_`~]|:\w+:/.test(raw);
+                        /[\[*_`~]|:[+\w-]+:|@\(/.test(raw);
 
                       const text = editing
                         ? draft.text.trim() === raw
@@ -799,6 +1066,22 @@ function SmartTable({
                         <td
                           key={c}
                           data-move={source ? "source" : undefined}
+                          data-cut={
+                            border &&
+                            r >= border.top &&
+                            r <= border.bottom &&
+                            c >= border.left &&
+                            c <= border.right
+                              ? [
+                                  r === border.top && "top",
+                                  r === border.bottom && "bottom",
+                                  c === border.left && "left",
+                                  c === border.right && "right",
+                                ]
+                                  .filter(Boolean)
+                                  .join(" ") || undefined
+                              : undefined
+                          }
                           tabIndex={0}
                           aria-selected={
                             !!extent &&
@@ -817,6 +1100,10 @@ function SmartTable({
                           onPointerDown={(event) => {
                             if (
                               event.pointerType === "touch" ||
+                              (event.ctrlKey &&
+                                event.currentTarget.getAttribute(
+                                  "aria-selected",
+                                ) === "true") ||
                               event.button !== 0 ||
                               editing ||
                               event.isPrimary === false
@@ -846,14 +1133,37 @@ function SmartTable({
                           onMouseDown={(event) => {
                             if (
                               !editing &&
-                              event.button === 0 &&
+                              (event.button === 0 || event.button === 2) &&
                               !(event.target as Element).closest(
                                 'a, [data-slot="checkbox"]',
                               )
                             )
                               event.preventDefault();
                           }}
+                          onContextMenu={(event) => {
+                            if (
+                              editing ||
+                              picking ||
+                              event.defaultPrevented ||
+                              (event.target as Element).closest("a")
+                            )
+                              return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            if (
+                              event.currentTarget.getAttribute(
+                                "aria-selected",
+                              ) !== "true"
+                            ) {
+                              event.currentTarget.focus({
+                                preventScroll: true,
+                              });
+                              select({ row: r, col: c });
+                            }
+                            openMenu(event.clientX, event.clientY, c);
+                          }}
                           onDoubleClick={(event) => {
+                            if (editing) return;
                             if (
                               picking ||
                               (event.target as Element).closest("a")
@@ -864,28 +1174,29 @@ function SmartTable({
                           }}
                           onKeyDown={(event) => rangeKey(event, r, c)}
                           onCopy={(event) => {
-                            if (editing || !extent) return;
+                            if (editing) return;
                             event.preventDefault();
+                            event.stopPropagation();
+                            clipboard.set();
                             event.clipboardData.setData(
                               "text/plain",
-                              rows
-                                .slice(top, bottom + 1)
-                                .map((line) =>
-                                  line.slice(left, right + 1).join("\t"),
-                                )
-                                .join("\n"),
+                              rangeText(table, range),
                             );
+                          }}
+                          onCut={(event) => {
+                            if (editing) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            const text = rangeText(table, range);
+                            event.clipboardData.setData("text/plain", text);
+                            clipboard.set({ sheet, range, text });
                           }}
                           onPaste={(event) => {
                             if (editing) return;
                             event.preventDefault();
-                            save(
-                              pasteCells(
-                                table,
-                                top,
-                                left,
-                                event.clipboardData.getData("text/plain"),
-                              ),
+                            event.stopPropagation();
+                            pasteRange(
+                              event.clipboardData.getData("text/plain"),
                             );
                           }}
                           style={{
@@ -948,25 +1259,52 @@ function SmartTable({
                                   select({ row: r, col: c });
                                   setDraft({ id, text: raw });
                                 }}
-                                onBlur={() => setDraft(null)}
+                                onSelect={(event) =>
+                                  offerComment(event.currentTarget, r, c)
+                                }
+                                onPointerDown={completions.close}
+                                onBlur={() => {
+                                  setDraft(null);
+                                  completions.close();
+                                }}
                                 onChange={(event) => {
                                   const text = event.target.value.replace(
                                     /[\r\n]+/g,
                                     " ",
                                   );
                                   changeCell(r, c, text);
+                                  completions.update(
+                                    event.currentTarget,
+                                    r,
+                                    c,
+                                    text,
+                                  );
                                 }}
                                 onPaste={(event) => {
                                   const text =
                                     event.clipboardData.getData("text/plain");
-                                  if (!/[\t\n\r]/.test(text)) return;
+                                  const input = event.currentTarget;
+                                  const wholeCell =
+                                    input.selectionStart === 0 &&
+                                    input.selectionEnd === input.value.length;
+                                  if (
+                                    !/[\t\n\r]/.test(text) &&
+                                    !(
+                                      wholeCell &&
+                                      clipboard.get()?.text === text
+                                    )
+                                  )
+                                    return;
                                   event.preventDefault();
-                                  const next = pasteCells(table, r, c, text);
-                                  setDraft({ id, text: next.rows[r][c] });
-                                  save(next);
+                                  event.stopPropagation();
+                                  pasteRange(text, view.scrollSnapshot(), {
+                                    row: r,
+                                    col: c,
+                                  });
                                 }}
                                 onKeyDown={(event) => {
                                   if (event.nativeEvent.isComposing) return;
+                                  if (completions.keydown(event)) return;
                                   const input = event.currentTarget;
                                   const key = event.key;
                                   if (
@@ -1058,7 +1396,7 @@ function SmartTable({
                               {preview ? (
                                 <CellPreview
                                   raw={raw}
-                                  renderCell={renderCell}
+                                  renderCell={renderPreview}
                                 />
                               ) : (
                                 <div

@@ -2,11 +2,9 @@
 import * as React from "react"
 import { EditorState } from "@codemirror/state"
 import { EditorView, keymap, placeholder } from "@codemirror/view"
-import { autocompletion, completionKeymap } from "@codemirror/autocomplete"
+import { useMarkdownMenu } from "./markdown-menu"
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands"
 import { richMarkdown } from "@/lib/rich-markdown"
-import { slashMenuLanguageData } from "@/lib/markdown-slash-menu"
-import { markdownEmojiCompletion } from "@/lib/markdown-emoji-menu"
 import type { Person } from "@/lib/todos"
 import type { Root, Element, ElementContent } from "hast"
 import { useMentions, mentionWidgets, mentionClassName } from "./mentions"
@@ -99,6 +97,7 @@ export function CommentComposer({
 }) {
   const host = React.useRef<HTMLDivElement>(null)
   const { extension, menu } = useMentions(people)
+  const { extension: markdownMenu, popup } = useMarkdownMenu()
   const dismiss = React.useEffectEvent(cancel)
   const initialText = React.useRef(initial)
   React.useEffect(() => {
@@ -114,14 +113,9 @@ export function CommentComposer({
         placeholder("Add a comment…"),
         EditorView.contentAttributes.of({ "aria-label": "Comment" }),
         history(),
-        autocompletion({ icons: false }),
-        slashMenuLanguageData(() => false),
-        EditorState.languageData.of(() => [
-          { autocomplete: markdownEmojiCompletion },
-        ]),
+        markdownMenu(),
         EditorState.changeFilter.of((tr) => tr.newDoc.length <= 2000),
         keymap.of([
-          ...completionKeymap,
           {
             key: "Escape",
             run: () => {
@@ -156,7 +150,7 @@ export function CommentComposer({
     })
     view.focus()
     return () => view.destroy()
-  }, [extension, people, onChange])
+  }, [extension, markdownMenu, people, onChange])
   return (
     <>
       <div
@@ -165,6 +159,7 @@ export function CommentComposer({
         className="editor-rich comment-input min-w-0 text-sm"
       />
       {menu}
+      {popup}
     </>
   )
 }

@@ -42,11 +42,11 @@ import type { Person } from "@/lib/todos"
 type Rect = Pick<DOMRect, "left" | "right" | "top" | "bottom">
 type Listener = (threads: readonly Thread[], active: string | null) => void
 type Navigate = (anchor: Anchor) => void
-type Popup = { anchor: Anchor; rect: Rect }
+type Popup = { anchor: Anchor; measure: () => Rect | null }
 function createController(
   show: (id?: string) => void,
   close: () => void,
-  offer: (popup: Popup) => void,
+  offer: (popup: Popup | null) => void,
   compose: (a: Anchor) => void,
 ) {
   const listeners = new Set<Listener>(),
@@ -59,8 +59,11 @@ function createController(
         show(id)
       },
       close,
-      offer(anchor: Anchor, rect: Rect) {
-        if (validAnchor(anchor)) offer({ anchor, rect })
+      dismissOffer() {
+        offer(null)
+      },
+      offer(anchor: Anchor, measure: Popup["measure"]) {
+        offer(validAnchor(anchor) ? { anchor, measure } : null)
       },
       compose(anchor: Anchor) {
         if (validAnchor(anchor)) compose(anchor)
@@ -405,8 +408,35 @@ export function NoteComments({
         ?.scrollIntoView({ block: "nearest" })
     if (draft && open) list.current?.scrollTo(0, 0)
   }, [active, open, draft])
-  React.useEffect(() => {
+  const popupButton = React.useRef<HTMLButtonElement>(null)
+  React.useLayoutEffect(() => {
     if (!popup) return
+    const viewport = window.visualViewport
+    let frame = 0
+    function position() {
+      frame = 0
+      const button = popupButton.current
+      if (!button) return
+      const rect = popup?.measure()
+      const left = viewport?.offsetLeft ?? 0
+      const top = viewport?.offsetTop ?? 0
+      const bottom = top + (viewport?.height ?? innerHeight)
+      const right = left + (viewport?.width ?? innerWidth)
+      if (!rect || rect.bottom < top || rect.top > bottom || rect.right < left || rect.left > right) {
+        button.style.visibility = "hidden"
+        return
+      }
+      button.style.visibility = "visible"
+      const w = button.offsetWidth, h = button.offsetHeight
+      const gap = matchMedia("(pointer: coarse)").matches ? 22 : 7
+      button.style.left = Math.max(left+6, Math.min(right-w-6,(rect.left+rect.right-w)/2))+"px"
+      button.style.top = Math.max(top+4, Math.min(bottom-h-4,
+        rect.bottom+gap+h < bottom ? rect.bottom+gap : rect.top-h-gap))+"px"
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(position)
+    }
+    position()
     const hide = () => offer(null)
     const click = (e: Event) => {
       if (!(e.target as Element)?.closest?.("[data-comment-popup]")) hide()
@@ -419,13 +449,18 @@ export function NoteComments({
         hide()
     }
     document.addEventListener("pointerdown", click, true)
-    document.addEventListener("scroll", hide, true)
-    window.addEventListener("resize", hide)
+    document.addEventListener("scroll", schedule, true)
+    window.addEventListener("resize", schedule)
+    viewport?.addEventListener("resize", schedule)
+    viewport?.addEventListener("scroll", schedule)
     document.addEventListener("keydown", key)
     return () => {
       document.removeEventListener("pointerdown", click, true)
-      document.removeEventListener("scroll", hide, true)
-      window.removeEventListener("resize", hide)
+      cancelAnimationFrame(frame)
+      document.removeEventListener("scroll", schedule, true)
+      window.removeEventListener("resize", schedule)
+      viewport?.removeEventListener("resize", schedule)
+      viewport?.removeEventListener("scroll", schedule)
       document.removeEventListener("keydown", key)
     }
   }, [popup])
@@ -435,7 +470,6 @@ export function NoteComments({
       (t) => t.id === deleting.id && t.messages[0]?.id === deleting.messageId,
     )
   const visible = threads.filter((t) => t.resolved === resolved)
-  const rect = popup?.rect
   return (
     <Context.Provider value={controller.api}>
       <Expanded.Provider value={open}>
@@ -737,25 +771,12 @@ export function NoteComments({
             </DialogContent>
           </Dialog>
           {popup &&
-            rect &&
             createPortal(
               <Button
                 data-comment-popup
                 className="fixed z-50 rounded-full border bg-popover text-popover-foreground shadow-lg hover:bg-accent"
-                style={{
-                  left: Math.max(
-                    6,
-                    Math.min(
-                      innerWidth - 120,
-                      (rect.left + rect.right) / 2 - 55,
-                    ),
-                  ),
-                  top:
-                    rect.bottom + 44 < innerHeight
-                      ? rect.bottom + 7
-                      : Math.max(4, rect.top - 40),
-                }}
-                onMouseDown={(e) => e.preventDefault()}
+                ref={popupButton}
+                onPointerDown={(e) => e.preventDefault()}
                 onClick={() => controller.api.compose(popup.anchor)}
               >
                 <HugeiconsIcon icon={Message01Icon} />

@@ -1,9 +1,10 @@
-import { StateEffect, StateField } from "@codemirror/state"
+import { Facet, StateEffect, StateField } from "@codemirror/state"
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view"
 import { anchorAt, locate } from "@/lib/annotations"
 import type { useComments } from "./note-comments"
 
 type Api = NonNullable<ReturnType<typeof useComments>>
+export const commentApi = Facet.define<Api>()
 const replace = StateEffect.define<DecorationSet>()
 const field = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -17,35 +18,35 @@ const field = StateField.define<DecorationSet>({
 export function commentExtensions(api: Api) {
   function offer(view: EditorView) {
     const { from, to, head, empty } = view.state.selection.main
-    if (empty || !view.hasFocus) return
-    const end = view.coordsAtPos(head, head === from ? 1 : -1)
-    if (!end) return
-    const start = view.coordsAtPos(head === from ? to : from)
-    const rect =
-      start && Math.abs(start.top - end.top) < 2
-        ? {
-            ...end,
-            left: Math.min(start.left, end.left),
-            right: Math.max(start.right, end.right),
-            top: end.top,
-            bottom: end.bottom,
-          }
-        : end
-    api.offer(anchorAt(view.state.doc.toString(), from, to), rect)
+    if (!view.hasFocus) return
+    if (empty) return api.dismissOffer()
+    api.offer(anchorAt(view.state.doc.toString(), from, to), () => {
+      if (!view.dom.isConnected) return null
+      const end = view.coordsAtPos(head, head === from ? 1 : -1)
+      if (!end) return null
+      const start = view.coordsAtPos(head === from ? to : from)
+      const rect =
+        start && Math.abs(start.top - end.top) < 2
+          ? {
+              ...end,
+              left: Math.min(start.left, end.left),
+              right: Math.max(start.right, end.right),
+              top: end.top,
+              bottom: end.bottom,
+            }
+          : end
+      return rect
+    })
   }
   return [
     field,
+    commentApi.of(api),
+    EditorView.updateListener.of(({ view, selectionSet, focusChanged }) => {
+      if ((selectionSet || focusChanged) && view.hasFocus) offer(view)
+    }),
     EditorView.domEventHandlers({
       pointerup(_, view) {
         requestAnimationFrame(() => offer(view))
-      },
-      keyup(e, view) {
-        if (
-          e.shiftKey ||
-          e.key === "Shift" ||
-          ((e.metaKey || e.ctrlKey) && e.key === "a")
-        )
-          requestAnimationFrame(() => offer(view))
       },
       click(e, view) {
         const id = (e.target as Element).closest<HTMLElement>(

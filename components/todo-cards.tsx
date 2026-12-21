@@ -14,6 +14,7 @@ import {
   PopoverContent,
   PopoverTitle,
 } from "@/components/ui/popover"
+import { MarkdownField } from "./markdown-field"
 import { PersonOption } from "./person-option"
 import {
   Combobox,
@@ -195,7 +196,8 @@ function Editor({
         >
           <label>
             Title
-            <input
+            <MarkdownField
+              singleLine
               className={field}
               name="title"
               required
@@ -204,7 +206,7 @@ function Editor({
           </label>
           <label>
             Description
-            <textarea
+            <MarkdownField
               name="description"
               rows={3}
               className={field}

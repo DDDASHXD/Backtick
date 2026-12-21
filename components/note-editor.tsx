@@ -7,7 +7,7 @@ import { commentExtensions, connectComments } from "./comment-editor";
 import { ActionMenuItems } from "@/components/action-context-menu";
 import { usePins } from "@/components/workspace-pins";
 import { useExperimentals } from "@/components/experimentals";
-import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
+import { useMarkdownMenu } from "./markdown-menu";
 import {
   defaultKeymap,
   history,
@@ -62,10 +62,8 @@ import { openGitSyncUi } from "@/lib/git-sync-bridge";
 import type { NoteGitSync } from "@/lib/git-sync-types";
 import { NOTE_MD_SURFACE } from "@/lib/markdown-html";
 import { orderedListIndentKeymap } from "@/lib/markdown-ordered-lists";
-import { markdownEmojiCompletion } from "@/lib/markdown-emoji-menu";
 import {
   slashMenuPickDocument,
-  slashMenuLanguageData,
   slashCommandPlaceholder,
   slashMenuOpenImage
 } from "@/lib/markdown-slash-menu";
@@ -122,6 +120,7 @@ import { todoEnterKeymap } from "@/lib/todo-enter";
 import { todoWidget } from "./todo-widget";
 import type { Person } from "@/lib/todos";
 import { useMentions, mentionWidgets } from "./mentions";
+import { tableCut } from "./table-cut";
 import { smartTableWidget } from "@/components/smart-table-widget";
 import { richMarkdown } from "@/lib/rich-markdown";
 import { safeNextPath } from "@/lib/slug";
@@ -790,10 +789,11 @@ export const NoteEditor = ({
       ? `note=${encodeURIComponent(noteId)}`
       : undefined;
   const mentions = useMentions(people);
+  const { extension: markdownMenu, popup: markdownPopup } = useMarkdownMenu();
   const currentMentions = React.useEffectEvent(() => mentions.extension);
   const todoCommands = React.useEffectEvent(() => todos && Boolean(people));
   const currentRichLanguage = React.useEffectEvent(() =>
-    [mentionWidgets(people), richMarkdown({ assetQuery, uploadOrigin,
+    [mentionWidgets(people), editorSmartTables ? tableCut : [], richMarkdown({ assetQuery, uploadOrigin,
       tableWidget: editorSmartTables ? smartTableWidget : undefined,
       listItemWidget: todos && people ? (source, from) => todoWidget(source, from, people) : undefined
     })]
@@ -1170,11 +1170,9 @@ export const NoteEditor = ({
       drawSelection(),
       indentOnInput(),
       bracketMatching(),
-      autocompletion(),
+      markdownMenu(todoCommands),
       slashMenuOpenImage.of((view) => openImageDialogRef.current(view)),
       slashMenuPickDocument.of(view=>{void openInternal(undefined,view)}),
-      slashMenuLanguageData(todoCommands),
-      EditorState.languageData.of(() => [{ autocomplete: markdownEmojiCompletion }]),
       slashCommandPlaceholder,
       highlightSelectionMatches(),
       EditorView.updateListener.of((update) => {
@@ -1223,7 +1221,6 @@ export const NoteEditor = ({
     const todoEnter = todoEnterKeymap(todoCommands);
     const sharedKeys = [
       ...orderedListIndentKeymap,
-      ...completionKeymap,
       ...actionKeymap,
       ...defaultKeymap
     ];
@@ -1454,6 +1451,7 @@ export const NoteEditor = ({
     activePane,
     comments,
     isEditorMounted,
+    markdownMenu,
     openInternal,
     noteId,
     persisted,
@@ -1691,6 +1689,7 @@ export const NoteEditor = ({
     >
       {internalDialog}
       {mentions.menu}
+      {markdownPopup}
       <NoteSurfaceStyles css={customCss} />
       <header
         data-slot="note-editor-header"

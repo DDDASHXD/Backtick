@@ -38,7 +38,7 @@ export function connectPreview(
     const from = prefix.toString().length
     api.offer(
       anchorAt(element.textContent ?? "", from, from + range.toString().length),
-      range.getBoundingClientRect(),
+      () => element.isConnected ? range.getBoundingClientRect() : null,
     )
   }
   const ranges = new Map<string, Range>()
@@ -96,6 +96,7 @@ export function connectPreview(
     subtree: true,
     characterData: true,
   })
+  document.addEventListener("selectionchange", offer)
   root.addEventListener("pointerup", offer)
   root.addEventListener("keyup", offer)
   root.addEventListener("click", click)
@@ -103,6 +104,7 @@ export function connectPreview(
     stop()
     unsubscribe()
     observer.disconnect()
+    document.removeEventListener("selectionchange", offer)
     root.removeEventListener("pointerup", offer)
     root.removeEventListener("keyup", offer)
     root.removeEventListener("click", click)

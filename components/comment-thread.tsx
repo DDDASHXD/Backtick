@@ -9,7 +9,7 @@ import * as React from "react"
 import { addComment, removeComment } from "@/lib/server/mutations"
 import type { CommentContext, CommentRecord, PublicationCommentAudience } from "@/lib/types"
 import { Button } from "@/components/ui/button"
-import { Textarea } from "@/components/ui/textarea"
+import { MarkdownField } from "./markdown-field"
 
 const commentDate = new Intl.DateTimeFormat("en", {
   dateStyle: "medium",
@@ -138,10 +138,10 @@ export const CommentThread = ({
           <label htmlFor="discussion-comment" className="text-sm font-medium">
             Leave a comment
           </label>
-          <Textarea
+          <MarkdownField
             id="discussion-comment"
             value={body}
-            onChange={(event) => setBody(event.target.value)}
+            onValueChange={setBody}
             placeholder="Join the conversation"
             className="min-h-24 bg-card"
             maxLength={2000}

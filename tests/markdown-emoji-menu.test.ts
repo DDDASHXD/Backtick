@@ -73,3 +73,14 @@ test("emoji catalog includes HackMD aliases", () => {
     emojiMenuCompletions.some((option) => option.label === ":radioactive_sign:")
   )
 })
+
+test("emoji search matches descriptions, tags, glyphs and shortcode aliases", () => {
+  for (const [text, label] of [
+    ["tears of joy", ":joy:"],
+    ["happy", ":grinning:"],
+    ["😂", ":joy:"],
+    ["radioactive_sign", ":radioactive_sign:"],
+    ["-1", ":-1:"],
+  ])
+    assert.equal(query(":" + text + "|")?.options[0]?.label, label)
+})

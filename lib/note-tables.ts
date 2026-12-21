@@ -5,6 +5,7 @@ import {
   editReferences,
   mapTableNames,
   parseTable,
+  pasteCells,
   serializeTable,
   type TableData,
   type TableEdit,
@@ -180,4 +181,76 @@ export function tableChanges(
     }
   }
   return changes.sort((a, b) => a.from - b.from || a.to - b.to);
+}
+
+export type CellRange = {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+};
+export type TableCut = { sheet: NoteTable; range: CellRange; text: string };
+
+export function clearCells(
+  table: TableData,
+  { top, bottom, left, right }: CellRange,
+) {
+  return {
+    ...table,
+    rows: table.rows.map((line, y) =>
+      y < top || y > bottom
+        ? line
+        : line.map((value, x) => (x >= left && x <= right ? "" : value)),
+    ),
+  };
+}
+
+export function rangeText(
+  table: TableData,
+  { top, bottom, left, right }: CellRange,
+) {
+  const text = table.rows
+    .slice(top, bottom + 1)
+    .map((line) => line.slice(left, right + 1).join("\t"))
+    .join("\n");
+  // pasteCells strips one terminal newline from spreadsheet data.
+  return text.endsWith("\n") ? text + "\n" : text;
+}
+
+export function tablePaste(
+  book: NoteTables,
+  sheet: NoteTable,
+  target: CellRange,
+  clipboard: string,
+  cut?: TableCut,
+) {
+  const { top, bottom, left, right } = target;
+  let text = clipboard.replace(/\r\n?/g, "\n");
+  if (!text) return;
+  const source = cut && book.byPosition.get(cut.sheet.from);
+  const move =
+    cut && source && source.source === cut.sheet.source && text === cut.text;
+  if (!move && !/[\t\n]/.test(text)) {
+    text = Array(bottom - top + 1)
+      .fill(
+        Array(right - left + 1)
+          .fill(text)
+          .join("\t"),
+      )
+      .join("\n");
+  }
+  // Clear a copy first so overlapping destinations always win. Never commit
+  // either half of the move if the destination exceeds the table limit.
+  const cleared = move ? clearCells(source.data, cut.range) : undefined;
+  const base = cleared && source === sheet ? cleared : sheet.data;
+  const next = pasteCells(base, top, left, text);
+  if (next === base) return;
+  const changes = tableChanges(book, sheet, next);
+  if (cleared && source && source !== sheet) {
+    changes.push(
+      ...replacement(source, serializeTable(cleared, source.source)),
+    );
+    changes.sort((a, b) => a.from - b.from || a.to - b.to);
+  }
+  return { next, changes };
 }

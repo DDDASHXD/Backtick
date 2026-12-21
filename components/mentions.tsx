@@ -12,9 +12,11 @@ import { mentionPattern } from "@/lib/mentions"
 import type { Person } from "@/lib/todos"
 import { Popover, PopoverContent } from "./ui/popover"
 import { Button } from "./ui/button"
-import { Prec } from "@codemirror/state"
+import { Facet, Prec } from "@codemirror/state"
 import { keymap } from "@codemirror/view"
 import { mentionQuery } from "@/lib/mentions"
+
+export const mentionPeople = Facet.define<Person[]>()
 
 export const mentionClassName =
   "rounded bg-primary/10 px-1 font-medium text-primary"
@@ -34,6 +36,27 @@ class Mention extends WidgetType {
     return span
   }
 }
+export function renderMentions(parent: HTMLElement, directory: Map<string, Person>) {
+  const walker = document.createTreeWalker(parent, NodeFilter.SHOW_TEXT)
+  const nodes: Text[] = []
+  while (walker.nextNode()) {
+    const node = walker.currentNode as Text
+    if (node.data.includes("@(") && !node.parentElement?.closest("code, pre"))
+      nodes.push(node)
+  }
+  for (const node of nodes) {
+    let start = 0
+    const fragment = document.createDocumentFragment()
+    for (const match of node.data.matchAll(mentionPattern)) {
+      const person = directory.get(match[1].toLowerCase())
+      if (!person) continue
+      fragment.append(node.data.slice(start, match.index), new Mention(person).toDOM())
+      start = match.index + match[0].length
+    }
+    if (start) node.replaceWith(fragment, node.data.slice(start))
+  }
+}
+
 export function mentionWidgets(people?: Person[]) {
   if (!people?.length) return []
   const directory = new Map(people.map((p) => [p.email.toLowerCase(), p]))
@@ -114,6 +137,7 @@ function createPicker(
   }
   const extension = people?.length
     ? [
+        mentionPeople.of(people),
         Prec.highest(
           keymap.of([
             { key: "ArrowDown", run: () => move(1) },

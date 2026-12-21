@@ -13,6 +13,9 @@ import {
   serializeTable,
   resizeTable,
   pasteCells,
+  sortTable,
+  editReferences,
+  cellSelection,
 } from "../lib/smart-table";
 import {
   editorDefaults,
@@ -241,4 +244,37 @@ test("checkbox type follows column moves, insertion, deletion and pastes", () =>
     false,
     false,
   ]);
+});
+
+test("sorting a range keeps whole rows, headers and formula targets together", () => {
+  const table = parseTable(
+    "| Qty | Value |\n| --- | --- |\n| 10 | =A1 |\n| 2 | =A2 |\n| 2 | third |\n| 1 | =SUM(A1:A3) |",
+  )!;
+  const { next, edit } = sortTable(table, table.rows, 0, 0, 3, 1, "Orders");
+  assert.deepEqual(next.rows, [
+    ["Qty", "Value"],
+    ["2", "=A1"],
+    ["2", "third"],
+    ["10", "=A3"],
+    ["1", "=SUM(A1:A3)"],
+  ]);
+  assert.equal(
+    editReferences("=Orders!A1", edit, { name: "Orders", local: false }),
+    "=Orders!A3",
+  );
+  assert.equal(
+    sortTable(next, next.rows, 0, 1, 4, -1, "Orders").next.rows[1][0],
+    "10",
+  );
+});
+
+test("cell comment selections map to original Markdown even with escaped pipes and wiki links", () => {
+  const source = "| Name | Description |\n|---|---|\n| [[a|b]] | x\\|y z |";
+  const range = cellSelection(source, 1, 1, "x|y z", 2, 5)!;
+  assert.equal(source.slice(range.from, range.to), "y z");
+  assert.deepEqual(cellSelection(source, 0, 0, "Name", 0, 4), {
+    from: 2,
+    to: 6,
+  });
+  assert.equal(cellSelection(source, 1, 1, "x|y z", 2, 2), undefined);
 });

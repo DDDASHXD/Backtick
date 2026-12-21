@@ -124,7 +124,9 @@ export function mapTableNames(value: string, rename: (name: string) => string) {
 }
 
 export type TableEdit = { axis: Axis } & (
-  { from: number; to: number } | { index: number; delta: 1 | -1 }
+  | { positions: number[] }
+  | { from: number; to: number }
+  | { index: number; delta: 1 | -1 }
 );
 type Scope = { name: string; local: boolean };
 // Rewrite only addresses, preserving quoted strings and absolute markers.
@@ -198,6 +200,30 @@ export function editReferences(value: string, edit: TableEdit, scope?: Scope) {
             end >= index ? end + delta : end,
           ],
         ];
+      },
+      scope,
+    );
+  }
+  if ("positions" in edit) {
+    const { positions } = edit;
+    return rewriteFormula(
+      value,
+      axis,
+      (start, end) => {
+        if (
+          start >= positions.length ||
+          (start <= 1 && end >= positions.length - 1)
+        )
+          return [[start, end]];
+        const sorted = positions.slice(start, end + 1).sort((a, b) => a - b);
+        const spans: Span[] = [];
+        for (const n of sorted) {
+          const last = spans.at(-1);
+          if (last && last[1] + 1 === n) last[1] = n;
+          else spans.push([n, n]);
+        }
+        if (end >= positions.length) spans.push([positions.length, end]);
+        return spans;
       },
       scope,
     );
@@ -341,4 +367,78 @@ export function pasteCells(
     separators,
     checkboxes: separators.map((_, c) => table.checkboxes[c] ?? false),
   };
+}
+
+export function sortTable(
+  table: TableData,
+  values: string[][],
+  col: number,
+  top: number,
+  bottom: number,
+  direction: 1 | -1,
+  name: string,
+) {
+  const first = Math.max(1, top);
+  const collator = new Intl.Collator(undefined, {
+    numeric: true,
+    sensitivity: "base",
+  });
+  const order = table.rows.map((_, i) => i);
+  const sorted = order.slice(first, bottom + 1).sort((a, b) => {
+    const x = values[a][col].trim(),
+      y = values[b][col].trim();
+    if (!x || !y) return Number(!x) - Number(!y);
+    const diff = Number(x) - Number(y);
+    return direction * (Number.isFinite(diff) ? diff : collator.compare(x, y));
+  });
+  const positions = order.slice();
+  sorted.forEach((old, i) => {
+    order[first + i] = old;
+    positions[old] = first + i;
+  });
+  const edit: TableEdit = { axis: "row", positions };
+  const rows = order.map((i) =>
+    table.rows[i].map((value) =>
+      editReferences(value, edit, { name, local: true }),
+    ),
+  );
+  return { next: { ...table, rows }, edit };
+}
+
+// Map textarea offsets to Markdown, accounting for padding, escaped pipes and
+// unescaped pipes inside wiki links. The divider has no editable row.
+export function cellSelection(
+  source: string,
+  row: number,
+  col: number,
+  text: string,
+  start: number,
+  end: number,
+) {
+  const lines = source.split("\n");
+  const index = row ? row + 1 : 0;
+  const line = lines[index];
+  if (!line || start === end) return;
+  const masked = line.replace(wikiPattern, (link) => link.replaceAll("|", " "));
+  let offset = /^\s*\|/.exec(masked)?.[0].length ?? 0;
+  for (let i = 0; i < col; i++) {
+    const separator = masked.slice(offset).search(/(?<!\\)\|/);
+    if (separator < 0) return;
+    offset += separator + 1;
+  }
+  offset += line.slice(offset).length - line.slice(offset).trimStart().length;
+  const raw = text.trim();
+  const leading = text.length - text.trimStart().length;
+  const base =
+    lines.slice(0, index).reduce((sum, l) => sum + l.length + 1, 0) + offset;
+  const initial = offset;
+  const offsets = [base];
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] === "|" && line.startsWith("\\|", offset)) offset++;
+    if (line[offset++] !== raw[i]) return;
+    offsets.push(base + offset - initial);
+  }
+  const from = offsets[Math.max(0, start - leading)],
+    to = offsets[Math.min(raw.length, end - leading)];
+  if (from < to) return { from, to };
 }

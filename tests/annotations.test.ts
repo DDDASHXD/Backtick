@@ -42,6 +42,7 @@ test("thread navigation follows the mapped selection after editing the passage",
     open() {},
     close() {},
     offer() {},
+    dismissOffer() {},
     compose() {},
     subscribe(listener) {
       listener([{ id: "thread", anchor, messages: [], resolved: false }], null)
