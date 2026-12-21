@@ -25,6 +25,11 @@ function launch(args, env = {}) {
 }
 process.on("SIGTERM", () => stop(0))
 process.on("SIGINT", () => stop(0))
-launch(["server.js"], { PORT: "3001", HOSTNAME: "127.0.0.1" })
+// NextURL normalizes 127.0.0.1 to localhost. Match it so public plugin
+// rewrites stay internal, and bind IPv4 first for the gateway at 127.0.0.1.
+launch(["--dns-result-order=ipv4first", "server.js"], {
+  PORT: "3001",
+  HOSTNAME: "localhost",
+})
 launch(["--import", "tsx", "server/collab-listen.ts"])
 launch(["--import", "tsx", "server/gateway.ts"])
