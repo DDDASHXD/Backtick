@@ -1120,6 +1120,12 @@
   box-shadow: var(--popup-shadow);
 }
 
+/* The arrow overlaps the bubble, so both need the same opaque fill. */
+.popup-surface[data-slot="tooltip-content"] {
+  --popup-tint: #363636;
+  --popup-filter: none;
+}
+
 /* Leave the closed field in its surrounding theme. */
 @supports (appearance: base-select) {
   select:not([multiple], [size]),

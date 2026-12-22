@@ -2,8 +2,9 @@ import type { ReactNode } from "react"
 
 import { BacktickWordmark } from "@/components/backtick-wordmark"
 
-export const AccountFrame = ({ title, children, footer }: {
+export const AccountFrame = ({ title, illustration, children, footer }: {
   title: string
+  illustration?: ReactNode
   children: ReactNode
   footer?: ReactNode
 }) => (
@@ -16,6 +17,7 @@ export const AccountFrame = ({ title, children, footer }: {
       className="flex w-full max-w-[28rem] flex-1 flex-col rounded-2xl bg-workspace-paper shadow-xl sm:flex-none sm:rounded-3xl"
     >
       <div className="px-5 py-8 sm:p-9">
+        {illustration}
         <h1 id="account-title" className="text-3xl font-bold">
           {title}
         </h1>
