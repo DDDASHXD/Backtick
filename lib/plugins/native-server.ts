@@ -76,6 +76,7 @@ class ServerHost {
         evaluate(server, createRequire(process.cwd() + "/package.json")),
         {
           db: await getDb(),
+          ...((await import("./document-access")).documentAccess(id)),
           process,
           role: this.role,
           manifest: p.m,

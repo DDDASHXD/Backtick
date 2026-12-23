@@ -45,7 +45,7 @@ Set `APP_URL` in `.env` when people open Backtick on a public domain, for exampl
 | --- | --- |
 | `APP_URL` | Public origin, such as `https://notes.example.com`. Defaults to `http://localhost:3000`. |
 | `SESSION_SECRET` | Signs session cookies. Generated on first start when unset. |
-| `BACKTICK_VERSION` | Image tag. Default `0.0.20`. |
+| `BACKTICK_VERSION` | Image tag. Default `0.0.21`. |
 | `BACKTICK_PULL_POLICY` | Compose image policy. Default `missing`. |
 | `MEILI_MASTER_KEY` | Optional server-side key override, at least 16 bytes. Both Compose setups generate a persistent key by default. |
 | `BACKTICK_PORT` | Host port. Default `3000`. |

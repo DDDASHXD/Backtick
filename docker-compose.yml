@@ -27,7 +27,7 @@ services:
   app:
     stop_grace_period: 45s
     build: .
-    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.20}
+    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.21}
     pull_policy: ${BACKTICK_PULL_POLICY:-missing}
     expose:
       - "3000"

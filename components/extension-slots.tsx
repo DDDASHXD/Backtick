@@ -1,4 +1,6 @@
 "use client"
+import { CollabPresence } from "./collab-presence"
+import { ItemSharing } from "./item-sharing"
 import { useComments } from "./note-comments"
 import { watchRoom } from "@/lib/plugins/rooms"
 import { readDocument, patchDocument } from "@/lib/plugins/document-client"
@@ -181,7 +183,7 @@ export function ExtensionHost({
           if (!start) return
           await life.start(start, {
             React,
-            ui: { ...ui, ...menu, NoteCard },
+            ui: { ...ui, ...menu, NoteCard, CollabPresence, ItemSharing },
             wrap: (name: string, view: Render, match?: Slot["match"]) =>
               register(name, view, false, true, match),
             route: (path: string, view: Render) =>
