@@ -136,11 +136,12 @@ export type DocumentStages = {
   search: NoteRecord
   public: ReactNode
 }
+export type Peer = { id: string; name: string; color: string; avatarUrl?: string }
 export type Room = {
   doc: Doc
   awareness: Awareness
   canWrite: boolean
-  local: { id: string; name: string; color: string }
+  local: Peer
   whenSynced: Promise<void>
 }
 export type DocumentProps = Context & {
@@ -150,6 +151,8 @@ export type DocumentProps = Context & {
   children?: ReactNode
 }
 export type HostUI = typeof import("@backticknotes/plugin-sdk/host-ui") & {
+  CollabPresence: ComponentType<{ local: Peer | null; peers: Peer[]; className?: string }>
+  ItemSharing: ComponentType<{ id: string; kind: "note" | "folder"; replaceLegacy?: () => Promise<void> }>
   NoteCard: ComponentType<any>
   ActionMenuItems: ComponentType<any>
   ActionContextMenu: ComponentType<any>
@@ -232,6 +235,18 @@ export type Client = Lifecycle &
 export type Server = Lifecycle &
   Events & {
     manifest: Manifest
+    /** Account readers of this extension's document, including inherited grants. */
+    documentReaders(id: string): Promise<{ id: string; name: string; write: boolean }[]>
+    /** Returns false for stale revisions or lost access. Reuse key on retries. */
+    notifyDocument(input: {
+      id: string
+      revision: number
+      recipient: string
+      key: string
+      title: string
+      body: string
+      topic: "reminder" | "mention"
+    }): Promise<boolean>
     onDocument<S extends keyof DocumentStages>(
       stage: S,
       handler: (
