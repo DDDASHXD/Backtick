@@ -1,0 +1,65 @@
+{
+  "name": "@backticknotes/plugin-sdk",
+  "version": "1.5.0",
+  "description": "Author and package Backtick community plugins",
+  "type": "module",
+  "license": "UNLICENSED",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./manifest": {
+      "types": "./dist/manifest.d.ts",
+      "default": "./dist/manifest.js"
+    },
+    "./host-ui": {
+      "types": "./host-ui/index.d.ts"
+    },
+    "./ui": {
+      "types": "./dist/ui.d.ts",
+      "default": "./dist/ui.js"
+    },
+    "./ui.css": "./ui.css"
+  },
+  "bin": {
+    "backtick-plugin": "./pack.mjs"
+  },
+  "files": [
+    "dist",
+    "host-ui",
+    "pack.mjs",
+    "example",
+    "ui.css"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DDDASHXD/backtick-plugin-sdk.git"
+  },
+  "scripts": {
+    "build": "tsc --target es2022 --module nodenext --declaration --rootDir . --outDir dist --strict --skipLibCheck --jsx react-jsx index.ts manifest.ts ui.tsx",
+    "prepack": "npm run build",
+    "test": "npm run build && node --test test.mjs"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "class-variance-authority": "^0.7.1",
+    "cmdk": "^1.1.1",
+    "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
+    "sonner": "^2.0.8",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^5.9.3"
+  }
+}
