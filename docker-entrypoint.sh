@@ -58,6 +58,9 @@ if [ -z "${MONGODB_URI:-}" ]; then
   exit 1
 fi
 
+# pnpm keeps app dependencies in apps/web/node_modules, so resolve mongodb from there.
+cd /app/apps/web
+
 node --input-type=module -e '
   import { MongoClient } from "mongodb"
   const client = new MongoClient(process.env.MONGODB_URI)
@@ -76,8 +79,6 @@ node --input-type=module -e '
   console.error("MongoDB did not become ready.", last)
   process.exit(1)
 '
-
-cd /app/apps/web
 
 # Next standalone listens privately; the gateway exposes :3000 and upgrades /_collab.
 export NEXT_INTERNAL_URL="${NEXT_INTERNAL_URL:-http://127.0.0.1:3001}"
