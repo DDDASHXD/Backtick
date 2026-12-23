@@ -1,0 +1,18 @@
+---
+title: Editor
+description: Write Markdown, switch views, collaborate, and use version history.
+---
+
+Editable notes open in the account default editor view. Preview opens the visual editor by default on desktop and mobile. Split stacks the Markdown source and visual editor on narrow screens. Switching views in an open note does not change the account default.
+
+The command palette, toolbar, menus, and keyboard listener all call the same action registry. Open the palette from Search, `Cmd/Ctrl+P`, or `Cmd/Ctrl+Shift+P`.
+
+## Collaboration
+
+Saved notes join a Yjs room after a collaboration token is issued. Content syncs over WebSocket on `/_collab`. Title and tags still save through the note API.
+
+## Version history
+
+Backtick stores note versions in MongoDB. You can list snapshots, save a named snapshot, restore a version, and inspect per-line edit history.
+
+See [Markdown](/docs/markdown) for syntax and [Commands](/docs/mcp) for shortcuts used by MCP clients. Keyboard commands are listed in the repository `docs/actions.md`.

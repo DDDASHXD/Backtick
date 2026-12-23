@@ -1,0 +1,50 @@
+import * as React from "react";
+import type { NotePatch } from "@backticknotes/plugin-sdk";
+import type { Access, PublicationCommentAudience, ShareView } from "@backticknotes/plugin-sdk";
+export type NoteSettings = {
+    shareSlug: string | null;
+    shareView: ShareView;
+    readPermission: Access;
+    writePermission: Access;
+    commentsEnabled: boolean;
+    published: boolean;
+    publicationSlug: string | null;
+    publicationDescription: string;
+    publicationCover: string | null;
+    publicationTopics: string[];
+    publicationCommentsEnabled: boolean;
+    publicationTitle: string;
+    publicationIndexable: boolean;
+    publicationShowAuthor: boolean;
+    publicationShowTopics: boolean;
+    publicationCommentAudience: PublicationCommentAudience;
+    publicPath: string | null;
+    workspaceNotePath: string | null;
+};
+export type NoteSettingsPatch = Pick<NotePatch, "share" | "publication">;
+type PanelProps = {
+    title: string;
+    noteId: string;
+    active: boolean;
+    busy: "save" | "upload" | null;
+    setBusy: (busy: "save" | "upload" | null) => void;
+    settings: NoteSettings;
+    save: (patch: NoteSettingsPatch) => Promise<NoteSettings>;
+};
+export declare const noteSharePath: (slug: string) => string;
+type PublishPanelProps = PanelProps & {
+    publicationPrefix: string;
+    pathForSlug: (slug: string) => string | null;
+    uploadCover: (file: File) => Promise<string>;
+    imageUploadLimitMb: number;
+    assetQuery?: string;
+    uploadOrigin?: string;
+    authorName?: string;
+};
+export type NoteAuthorTab = "share" | "publish";
+export declare const NoteAuthorDialog: ({ tab, onTabChange, close, ...props }: Omit<PublishPanelProps, "active" | "busy" | "setBusy"> & {
+    tab: NoteAuthorTab;
+    onTabChange: (tab: NoteAuthorTab) => void;
+    close: () => void;
+}) => React.JSX.Element;
+export {};

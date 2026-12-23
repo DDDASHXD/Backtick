@@ -59,6 +59,53 @@ export function TitleField() {
 
 The module includes form controls, dialogs, sheets, navigation, menus, cards, tooltips and toast notifications. The app mounts the toaster. Supply CSS for any custom styles. The SDK packer leaves these imports for the native client loader. For standalone views and settings in a shadow root, use `@backticknotes/plugin-sdk/ui` and `@backticknotes/plugin-sdk/ui.css`. Older app releases through 0.0.4 cannot resolve the new module.
 
+### Backtick UI playground
+
+Open **Settings → Developer → Browse components** or visit `/ui` while signed in. Search the runtime exports and select a name to copy its import. The examples use local state. The workspace example supports tag filtering, grouping, layout changes, context menus and editing tags. The document example includes an editable title, formatting, split panes and sharing.
+
+The expanded components require a host and SDK that include this catalog. Use `@backticknotes/plugin-sdk/host-ui` in a native client, or access the same controls through `api.ui`. For an opt-in standalone view, use `src/main.host.tsx`. For a custom settings entry, use `src/settings.host.tsx`. Keep the usual manifest declarations. The packer prefers these files over the corresponding standalone entries. Default-export a React component. Backtick renders it in the app tree and supplies React, styles, portals and theme variables. Use the SDK's `app` methods for data. Backtick handles mounting and unmounting. Existing `main.tsx` and `settings.tsx` entries keep their shadow roots.
+
+```tsx
+// src/settings.host.tsx
+import { useState } from "react"
+import {
+  SettingsGroup, SettingsRow, SettingsSwitch, SearchField, TagList,
+} from "@backticknotes/plugin-sdk/host-ui"
+
+export default function Preferences() {
+  const [query, search] = useState("")
+  const [show, toggle] = useState(true)
+  const tags = ["ideas", "reading", "research"].filter(tag => tag.includes(query))
+  return (
+    <SettingsGroup title="Topics">
+      <SettingsSwitch title="Show tags" checked={show} onCheckedChange={toggle} />
+      {show && (
+        <SettingsRow title="Filter">
+          <SearchField label="Search tags" value={query} onChange={search} />
+          <TagList tags={tags} />
+        </SettingsRow>
+      )}
+    </SettingsGroup>
+  )
+}
+```
+
+| Surface | Components to start with |
+| --- | --- |
+| Workspace | `WorkspacePage`, `WorkspaceHeader`, `WorkspaceToolbar`, `FolderTrail`, `SectionHeading`, `FolderCard`, `DocumentCard`, `EmptyState` |
+| Navigation | `Sidebar`, `SidebarItem`, `SettingsShell`, `Breadcrumb`, `Tabs`, `Command` |
+| Open document | `DocumentFrame`, `DocumentTopBar`, `EditableNoteTitle`, `ViewSwitcher`, `DocumentBody`, `Toolbar`, `ToolbarGroup`, `ToolbarButton`, `NotePanes`, `MarkdownView` |
+| Tags | `NoteTags`, `TagEditor`, `TagList`, `WorkspaceTagFilter`, `WorkspaceViewOptions`, `tagsForNotes`, `filterWorkspaceNotes`, `groupWorkspaceNotes` |
+| Actions | Pass the same `MenuAction[]` to `ActionContextMenu` and `CardMenu`. Use `ActionMenuItems` inside a custom dropdown. |
+| Settings | `SettingsPage`, `SettingsGroup`, `SettingsRow`, `SettingsSwitch`, `PreferenceOptions`, `PreferenceFooter` |
+| Dialogs | `Modal`, `ShareDialog`, `SharePublishDialog`, `SharePanel`, `PersonPicker`, `AccessSelect`, `MoveNoteDialog`, `Sheet` |
+| Identity and theme | `IdentityAvatar`, `PersonOption`, `CollabPresence`, `Icon`, `icons` and the CSS variables in `/ui?view=theme` |
+
+For full-screen editors put the top bar and body inside `DocumentFrame`. The workspace variant activates the app shell's editor layout. Pass `workspace={false}` to all three on standalone shared pages. Use `leading` for the title or folder trail and top bar children for actions. Custom host views can use inline styles with theme variables or a scoped native client stylesheet. Backtick does not compile Tailwind utilities from plugin files.
+
+For plugin records, connect `SharePanel`, `PersonPicker` and `TagEditor` to your own callbacks. For real Backtick records, `ItemSharing`, `NoteAuthorDialog`, `WorkspaceNoteTagEditor`, `NoteEditor`, `FolderBrowser` and `WorkspaceSidebar` use the running app and can trigger real changes. Use the correct workspace, IDs and permission flags. Mount these components only in appropriate app contexts. Avoid rendering an extension slot's own host component recursively inside it.
+
+
 ### Local rebuilds
 
 On a disposable installation only, set `BACKTICK_EXTENSION_DIR` to a trusted directory visible inside the web process. Run `npx backtick-plugin --watch` in the extension project. The CLI atomically replaces plugin.zip. Backtick polls for changes and reloads the server and browser entries. The local package runs instance-wide without store approval. Use an ID absent from the store. Restart providers require a regular installation. Clear the variable and restart when finished. Safe mode bypasses the loader.
@@ -111,4 +158,4 @@ Declare instance scope, server and restart, and name the service in replaces. Us
 
 Open `/api/extension-recovery` with a built-in administrator session to disable or roll back an extension independently of the shell. Restart after recovery. If startup fails repeatedly, the host disables extensions. Set `BACKTICK_SAFE_MODE=true` and recreate the containers to bypass extension loading manually. Remove the failing package or roll it back before clearing safe mode. Rollback restores code only. Restore backups for data loss. Native code can defeat recovery, crash the process or block cleanup.
 
-Run `npm run test:workspace`, `npm run typecheck` and `npm run build`. Use isolated disposable MongoDB databases for integration tests. The native integration suite drops its test database.
+The SDK lives in `packages/plugin-sdk` and keeps the public name `@backticknotes/plugin-sdk`. Host UI types come from `@backtick/ui` plus the remaining web adapters. Run `pnpm test`, `pnpm typecheck` and `pnpm build` from the repository root. Use isolated disposable MongoDB databases for integration tests. The native integration suite drops its test database.

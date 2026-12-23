@@ -1,0 +1,21 @@
+---
+title: Backtick UI
+description: Shared presentation components used by the app, docs, and plugins.
+---
+
+`@backtick/ui` holds presentational Backtick components. The web app keeps data adapters. Plugins consume the same chrome through `@backticknotes/plugin-sdk/host-ui`.
+
+Import styles from `@backtick/ui/styles.css`. Docs and the web app both use those tokens, Geist, and Hugeicons.
+
+The signed-in app also has a live playground at `/ui`. The previews below use mock data and do not talk to MongoDB. Tag editing, folder trails, and people search use the real components with local callbacks.
+
+<ComponentPreview name="button" />
+<ComponentPreview name="input" />
+<ComponentPreview name="dialog" />
+<ComponentPreview name="settings" />
+<ComponentPreview name="document" />
+<ComponentPreview name="tag-editor" />
+<ComponentPreview name="note-tags" />
+<ComponentPreview name="tag-filter" />
+<ComponentPreview name="folder-trail" />
+<ComponentPreview name="person-picker" />

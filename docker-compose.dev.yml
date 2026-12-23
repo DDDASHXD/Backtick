@@ -26,6 +26,7 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:-backtick-dev-session-secret}
       APP_URL: ${APP_URL:-http://localhost:3000}
       UPLOAD_DIR: /app/uploads
+      PLUGIN_DIR: /app/data/plugins
       COLLAB_PATH: ${COLLAB_PATH:-/_collab}
       COLLAB_PORT: "1234"
       COLLAB_HOSTNAME: "0.0.0.0"
@@ -33,16 +34,24 @@ services:
       COLLAB_INTERNAL_URL: http://127.0.0.1:1234
     volumes:
       - .:/app
-      - dev_node_modules:/app/node_modules
-      - dev_next:/app/.next
+      - /app/node_modules
+      - /app/apps/web/node_modules
+      - /app/apps/docs/node_modules
+      - /app/packages/config/node_modules
+      - /app/packages/shared/node_modules
+      - /app/packages/ui/node_modules
+      - /app/packages/plugin-sdk/node_modules
+      - /app/apps/web/.next
+      - ./data:/app/data
+      - ./uploads:/app/uploads
       - dev_search_key:/run/search:ro
     command:
       - /bin/sh
       - -ec
       - |
         export MEILI_MASTER_KEY="$${MEILI_MASTER_KEY:-$$(cat /run/search/key)}"
-        npm ci
-        exec npm run dev
+        pnpm install --frozen-lockfile
+        exec pnpm dev
     depends_on:
       mongodb:
         condition: service_healthy
@@ -107,7 +116,5 @@ services:
     restart: unless-stopped
 
 volumes:
-  dev_node_modules:
-  dev_next:
   dev_meili_data:
   dev_search_key:

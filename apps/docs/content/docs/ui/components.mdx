@@ -1,0 +1,38 @@
+---
+title: Component previews
+description: Live @backtick/ui examples with mock data.
+---
+
+These previews import the real `@backtick/ui` package.
+
+## Controls
+
+<ComponentPreview name="button" />
+<ComponentPreview name="input" />
+<ComponentPreview name="badge" />
+<ComponentPreview name="switch" />
+<ComponentPreview name="tabs" />
+<ComponentPreview name="search" />
+
+## Overlays and chrome
+
+<ComponentPreview name="dialog" />
+<ComponentPreview name="settings" />
+<ComponentPreview name="document" />
+<ComponentPreview name="workspace" />
+<ComponentPreview name="folder-trail" />
+
+## Tags and people
+
+These are the same `TagEditor`, `NoteTags`, `WorkspaceTagFilter`, `WorkspaceViewOptions`, and `PersonPicker` components the app uses. Saving stays in the preview.
+
+<ComponentPreview name="tag-editor" />
+<ComponentPreview name="note-tags" />
+<ComponentPreview name="tag-filter" />
+<ComponentPreview name="person-picker" />
+
+```tsx
+import { Button } from "@backtick/ui/button"
+import { SettingsPage, SettingsGroup, SettingsSwitch } from "@backtick/ui/settings-layout"
+import { TagEditor } from "@backtick/ui/workspace-tag-controls"
+```

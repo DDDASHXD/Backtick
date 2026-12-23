@@ -1,0 +1,20 @@
+---
+title: Theming
+description: Backtick CSS tokens, light and dark appearance, and plugin styles.
+---
+
+Backtick theme tokens live in `@backtick/ui/styles.css`. The web app imports that file, then adds editor-specific CSS. This documentation site does the same and maps Fumadocs colors onto the same tokens.
+
+## Appearance
+
+Light and dark tokens are defined on `:root` and `.dark`. The app also uses `data-app-appearance` and `data-public-theme`. Docs uses the `class` attribute so the Fumadocs theme switch and Backtick tokens stay in sync.
+
+## Fonts and icons
+
+The product uses Geist and Geist Mono. Icons come from Hugeicons.
+
+## Plugins
+
+Native clients inherit the host theme. Standalone views import `@backticknotes/plugin-sdk/ui.css`. Backtick does not compile Tailwind utilities from plugin files. Custom host views can use inline styles with theme variables or a scoped stylesheet.
+
+Useful variables include `--background`, `--foreground`, `--workspace-paper`, `--workspace-accent`, and the sidebar tokens.

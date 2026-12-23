@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "declaration": true,
+    "rootDir": ".",
+    "outDir": "dist",
+    "strict": true,
+    "skipLibCheck": true,
+    "jsx": "react-jsx",
+    "paths": {
+      "@backticknotes/plugin-sdk": ["./index.ts"]
+    }
+  },
+  "files": ["index.ts", "manifest.ts", "ui.tsx", "host.ts"]
+}

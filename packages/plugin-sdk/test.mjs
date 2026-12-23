@@ -142,3 +142,34 @@ test("note views expose the host comment controller when available", () => {
     globalThis.__backtick = prior
   }
 })
+
+test("host views use the host React runtime and UI in both entry points", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "sdk-host-view-"))
+  t.after(() => rmSync(dir, {recursive:true,force:true}))
+  mkdirSync(join(dir,"src"))
+  const pkg=JSON.parse(readFileSync("example/manifest.json"))
+  pkg.settings=[{scope:"personal",custom:true,fields:[{name:"title",label:"Title",type:"text"}]}]
+  writeFileSync(join(dir,"manifest.json"), JSON.stringify(pkg))
+  for (const entry of ["main","settings"]) {
+    writeFileSync(join(dir,"src",entry+".host.tsx"),
+      'import { SettingsGroup } from "@backticknotes/plugin-sdk/host-ui"; export default function View(){return <SettingsGroup title="Example">Hello</SettingsGroup>}')
+  }
+  const child=spawn(process.execPath,[join(process.cwd(),"pack.mjs")],{cwd:dir,stdio:"inherit"})
+  assert.equal((await once(child,"exit"))[0],0)
+  const files=unzipSync(readFileSync(join(dir,"plugin.zip")))
+  for(const entry of ["main","settings"]){
+    let result
+    Function("__backtick",strFromU8(files[entry+".js"]))({
+      renderHost(load){
+        const mod={exports:{}}
+        load(mod,mod.exports,id=>{
+          if(id==="react/jsx-runtime")return {jsx:(component,props)=>component(props)}
+          assert.equal(id,"@backticknotes/plugin-sdk/host-ui")
+          return {SettingsGroup:props=>props.title}
+        })
+        result=mod.exports.default()
+      }
+    })
+    assert.equal(result,"Example")
+  }
+})

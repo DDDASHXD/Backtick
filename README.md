@@ -37,7 +37,11 @@ docker compose up -d
 
 This pulls the published app image and starts MongoDB and Meilisearch alongside it. The first start stores a database password and a session secret in the `secrets` volume. Open [http://localhost:3000](http://localhost:3000). The first visit creates the admin account. Further accounts are created by an admin or by invite. An admin can allow public registration under **Admin → Settings**.
 
-Set `APP_URL` in `.env` when people open Backtick on a public domain, for example `https://notes.example.com`. Set `SESSION_SECRET` only when you want to choose that secret yourself. On this machine, `docker compose up` publishes port 3000. `BACKTICK_PORT` changes that host port. The Compose file itself only exposes container port 3000, so a reverse proxy can reach the app without binding a host port. For a local build, set `BACKTICK_VERSION=local` and `BACKTICK_PULL_POLICY=build`.
+Set `APP_URL` in `.env` when people open Backtick on a public domain, for example `https://notes.example.com`. Set `SESSION_SECRET` only when you want to choose that secret yourself. On this machine, `docker compose up` publishes port 3000. `BACKTICK_PORT` changes that host port. The Compose file itself only exposes container port 3000, so a reverse proxy such as Coolify can pull the published image and reach the app without binding a host port. For a local image build:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.build.yml up --build
+```
 
 ## Configuration
 
@@ -45,8 +49,8 @@ Set `APP_URL` in `.env` when people open Backtick on a public domain, for exampl
 | --- | --- |
 | `APP_URL` | Public origin, such as `https://notes.example.com`. Defaults to `http://localhost:3000`. |
 | `SESSION_SECRET` | Signs session cookies. Generated on first start when unset. |
-| `BACKTICK_VERSION` | Image tag. Default `0.0.21`. |
-| `BACKTICK_PULL_POLICY` | Compose image policy. Default `missing`. |
+| `BACKTICK_VERSION` | Image tag. Default `0.0.22`. |
+| `BACKTICK_PULL_POLICY` | Compose image policy. Default `missing`. Use `always` to pull the tag on every start. |
 | `MEILI_MASTER_KEY` | Optional server-side key override, at least 16 bytes. Both Compose setups generate a persistent key by default. |
 | `BACKTICK_PORT` | Host port. Default `3000`. |
 | `TZ` | Container timezone. Default `UTC`. |
@@ -109,14 +113,19 @@ Take a backup first.
 
 ## Development
 
+Use Node 22.15 or newer and pnpm 10. The app lives in `apps/web`. `.env`, `data/`, and `uploads/` stay at the repository root.
+
 For development outside Compose, run MongoDB and Meilisearch and configure `MONGODB_URI`, `MEILI_HOST` and `MEILI_MASTER_KEY` in `.env`.
 
 ```bash
+nvm use
 cp .env.example .env
-npm install
+pnpm install
 # Configure the database and search connection in .env first.
-npm run dev
+pnpm dev
 ```
+
+`pnpm dev:docs` starts the documentation site on port 3002. `pnpm build`, `pnpm lint`, `pnpm typecheck`, and `pnpm test` run through Turborepo.
 
 The development Compose file mounts the source tree and reloads on change. It publishes the app on port 3000 and MongoDB on port 27017.
 
@@ -124,7 +133,13 @@ The development Compose file mounts the source tree and reloads on change. It pu
 docker compose -f docker-compose.dev.yml up --build
 ```
 
-Commands and shortcuts are in [actions.md](actions.md). HTTP and MCP details are in [API.md](API.md).
+The docs image is independent of MongoDB and Meilisearch:
+
+```bash
+docker compose -f docker-compose.docs.yml up --build
+```
+
+Commands and shortcuts are in [docs/actions.md](docs/actions.md). HTTP and MCP details are in [API.md](API.md). Contributor notes for the monorepo move are in [MIGRATION.md](MIGRATION.md).
 
 ---
 

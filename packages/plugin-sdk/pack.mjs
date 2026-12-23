@@ -38,12 +38,19 @@ for (const entry of ["main", "settings", "client", "server"]) {
         : !m[entry]
   )
     continue
+  const hostFile = `src/${entry}.host.tsx`
+  const hostView = (entry === "main" || entry === "settings") && existsSync(hostFile)
+  const native = entry === "client" || hostView
   const { outputFiles } = await build({
+    ...(hostView && {
+      banner: { js: "__backtick.renderHost((module,exports,require)=>{" },
+      footer: { js: "})" },
+    }),
     entryPoints: [
-      existsSync(`src/${entry}.ts`) ? `src/${entry}.ts` : `src/${entry}.tsx`,
+      hostView ? hostFile : existsSync(`src/${entry}.ts`) ? `src/${entry}.ts` : `src/${entry}.tsx`,
     ],
-    external: entry === "client" ? ["react", "react/jsx-runtime", "yjs", "@backticknotes/plugin-sdk/host-ui"] : [],
-    format: entry === "server" || entry === "client" ? "cjs" : "iife",
+    external: native ? ["react", "react/jsx-runtime", "yjs", "@backticknotes/plugin-sdk/host-ui"] : [],
+    format: entry === "server" || native ? "cjs" : "iife",
     outdir: "dist",
     jsx: "automatic",
     define: { "process.env.NODE_ENV": '"production"' },
@@ -65,6 +72,8 @@ for (const entry of ["main", "settings", "client", "server"]) {
   })
   for (const file of outputFiles) {
     const extension = file.path.endsWith(".css") ? "css" : "js"
+    if (extension === "css" && hostView)
+      throw Error("Host views use Backtick styles. Use inline styles or a native client stylesheet.")
     if (extension === "css" && entry === "client") {
       files["client.css"] = file.contents
       continue

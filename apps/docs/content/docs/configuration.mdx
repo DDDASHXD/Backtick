@@ -1,0 +1,40 @@
+---
+title: Configuration
+description: Environment variables for Backtick, search, email, storage, and plugins.
+---
+
+Copy `.env.example` to `.env` at the repository root.
+
+| Variable | Purpose |
+| --- | --- |
+| `APP_URL` | Public origin, such as `https://notes.example.com`. Defaults to `http://localhost:3000`. |
+| `SESSION_SECRET` | Signs session cookies. Generated on first start when unset. |
+| `MONGODB_URI` | MongoDB connection string for non-Docker development. |
+| `MEILI_HOST` | Meilisearch address. |
+| `MEILI_MASTER_KEY` | Optional server-side key override, at least 16 bytes. |
+| `BACKTICK_VERSION` | Image tag. Default `0.0.22`. |
+| `BACKTICK_PULL_POLICY` | Compose image policy. Default `missing`. Use `always` to pull the tag on every start. |
+| `BACKTICK_PORT` | Host port. Default `3000`. |
+| `TZ` | Container timezone. Default `UTC`. |
+| `UPLOAD_DIR` | Local image files. Docker production uses `/data/uploads`. |
+| `PLUGIN_DIR` | Installed plugin packages. Docker production uses `/data/plugins`. |
+
+## Email
+
+When `SMTP_HOST` is set, Backtick emails workspace invites. Otherwise the invite screen shows a link to copy. Optional variables are `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM`.
+
+## Images
+
+Note images, profile icons, and workspace logos are stored on disk in the `uploads` volume. To use AWS S3, Cloudflare R2, MinIO, or another S3-compatible service, create a private bucket and open **Admin → Storage**, or set the `S3_*` variables in `.env`.
+
+## Web Push
+
+Serve Backtick over HTTPS and set `APP_URL` to that `https://` origin. `VAPID_SUBJECT` is an optional contact URI such as `mailto:admin@example.org`. Backtick generates its VAPID key pair on first use and stores it in MongoDB.
+
+## GitHub and MCP
+
+Optional GitHub OAuth settings are `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `GITHUB_SETTINGS_KEY`. MCP and ChatGPT can use `OAUTH_ACCESS_TOKEN_TTL`. Local stdio MCP uses `BACKTICK_API_TOKEN`.
+
+## Plugins
+
+Set `BACKTICK_SAFE_MODE=true` and recreate the containers to start with plugins disabled. `PLUGIN_OFFLINE=true` disconnects catalog access.

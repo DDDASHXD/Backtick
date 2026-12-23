@@ -1,6 +1,6 @@
 # Backtick
 
-Self-hosted markdown workspaces. The app is a Next.js 16 App Router project with shadcn/ui, Tailwind CSS 4, MongoDB, and Hugeicons. Package manager is npm. React components in the app are arrow functions and use `React.useState` / `React.useEffect`. New files use dash-case names.
+Self-hosted markdown workspaces. The app is a Next.js 16 App Router project with shadcn/ui, Tailwind CSS 4, MongoDB, and Hugeicons. Package manager is pnpm. React components in the app are arrow functions and use `React.useState` / `React.useEffect`. New files use dash-case names.
 
 Live collaboration uses Yjs + Hocuspocus on `/_collab` (same origin via the production gateway). Version history is stored in MongoDB (`note_versions`). Export is not implemented.
 
@@ -9,8 +9,8 @@ Live collaboration uses Yjs + Hocuspocus on `/_collab` (same origin via the prod
 Local, with MongoDB already reachable at `MONGODB_URI`:
 
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
 Copy `.env.example` to `.env` first. Without `SESSION_SECRET`, development falls back to `backtick-dev-session-secret`. Production refuses to start signing sessions without `SESSION_SECRET`.
@@ -24,10 +24,12 @@ docker compose -f docker-compose.dev.yml up --build
 Production image `backtick` (no host port, for a reverse proxy such as Coolify):
 
 ```bash
-docker compose up --build
+docker compose up -d
 ```
 
-`Dockerfile` builds a Next.js `output: "standalone"` server with `npm ci` and `npm run build`. The entrypoint creates `/data/uploads` and drops to the `nextjs` user. Dev compose uses `npm ci` and `npm run dev`.
+That pulls `ghcr.io/dddashxd/backtick`. Build from this checkout with `docker-compose.build.yml`.
+
+`Dockerfile` builds a Next.js `output: "standalone"` server with pnpm and Turborepo prune. The entrypoint creates `/data/uploads` and drops to the `nextjs` user. Dev compose uses `pnpm install` and `pnpm dev`.
 
 ## Environment
 
@@ -387,4 +389,4 @@ Set `APP_URL` to the public HTTPS origin clients will use. Optional `OAUTH_ACCES
 
 ### Local stdio
 
-`npm run mcp` loads `.env`, verifies `BACKTICK_API_TOKEN` against MongoDB, and serves the same tools over stdio. Example Cursor config: [.cursor/mcp.json.example](.cursor/mcp.json.example).
+`pnpm mcp` loads `.env`, verifies `BACKTICK_API_TOKEN` against MongoDB, and serves the same tools over stdio. Example Cursor config: [.cursor/mcp.json.example](.cursor/mcp.json.example).

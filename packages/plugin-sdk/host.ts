@@ -142,7 +142,7 @@ export type NotificationRecord = {
   body: string
   createdAt: string
   readAt: string | null
-  event: { type: "reminder"; href: string; status: "reminder" } | {
+  event: { type: "reminder" | "mention"; href: string; status: "reminder" | "mention" } | {
     type: "invitation"
     status: "pending" | "accepted" | "declined" | "expired" | "unavailable"
     href: string | null
@@ -439,6 +439,7 @@ export type HostModules = {
     restoreNote: (slug: string, noteId: string) => Promise<{ ok: false; error: string; } | { ok: true; }>
     toggleBookmark: (noteId: string) => Promise<{ ok: false; error: string; } | { ok: true; bookmarked: boolean; }>
     searchWorkspace: (slug: string, query: string) => Promise<{ notes: { id: string; title: string; folderId: string | null; documentType: string | undefined; }[]; folders: { id: string; name: string; }[]; }>
+    paletteNotes: (slug: string, query: string) => Promise<{ id: string; title: string; folderId: string | null; documentType?: string; }[]>
     addComment: (noteId: string, body: string, context: CommentContext) => Promise<{ ok: false; error: string; } | { ok: true; }>
     removeComment: (commentId: string, context: CommentContext) => Promise<{ ok: false; error: string; } | { ok: true; }>
     setRegistrationAllowed: (allowed: boolean) => Promise<{ ok: false; error: string; } | { ok: true; }>

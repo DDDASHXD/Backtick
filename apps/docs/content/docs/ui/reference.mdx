@@ -1,0 +1,1133 @@
+---
+title: UI TypeScript reference
+description: Generated TypeScript declarations for @backtick/ui.
+---
+
+These declarations are generated from `@backtick/ui`.
+
+## `action-context-menu.d.ts`
+
+```ts
+import { HugeiconsIcon } from "@hugeicons/react";
+import * as React from "react";
+export type MenuAction = {
+    label: string;
+    icon?: React.ComponentProps<typeof HugeiconsIcon>["icon"];
+    disabled?: boolean;
+    destructive?: boolean;
+    separatorBefore?: boolean;
+} & ({
+    submenu: MenuAction[];
+    href?: never;
+    onSelect?: never;
+} | {
+    href: string;
+    newTab?: boolean;
+    onSelect?: () => void;
+} | {
+    href?: never;
+    newTab?: never;
+    onSelect: () => void;
+});
+export declare const copyAction: (label: string, value: () => string) => MenuAction;
+export declare const linkActions: (href: string, onNavigate?: () => void) => MenuAction[];
+export declare const ActionMenuItems: ({ actions }: {
+    actions: MenuAction[];
+}) => React.JSX.Element[];
+export declare const ActionContextMenu: ({ actions, trigger, children, }: {
+    actions: MenuAction[];
+    trigger: React.ReactElement;
+    children?: React.ReactNode;
+}) => React.JSX.Element;
+```
+
+## `avatar.d.ts`
+
+```ts
+import * as React from "react";
+import { Avatar as AvatarPrimitive } from "@base-ui/react/avatar";
+declare function Avatar({ className, size, ...props }: AvatarPrimitive.Root.Props & {
+    size?: "default" | "sm" | "lg";
+}): React.JSX.Element;
+declare function AvatarImage({ className, ...props }: AvatarPrimitive.Image.Props): React.JSX.Element;
+declare function AvatarFallback({ className, ...props }: AvatarPrimitive.Fallback.Props): React.JSX.Element;
+declare function AvatarBadge({ className, ...props }: React.ComponentProps<"span">): React.JSX.Element;
+declare function AvatarGroup({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+declare function AvatarGroupCount({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+export { Avatar, AvatarImage, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarBadge, };
+```
+
+## `backtick-wordmark.d.ts`
+
+```ts
+export declare const BacktickWordmark: () => import("react").JSX.Element;
+```
+
+## `badge.d.ts`
+
+```ts
+import { useRender } from "@base-ui/react/use-render";
+import { type VariantProps } from "class-variance-authority";
+declare const badgeVariants: (props?: ({
+    variant?: "link" | "default" | "destructive" | "secondary" | "outline" | "ghost" | null | undefined;
+} & import("class-variance-authority/types").ClassProp) | undefined) => string;
+declare function Badge({ className, variant, render, ...props }: useRender.ComponentProps<"span"> & VariantProps<typeof badgeVariants>): import("react").ReactElement<unknown, string | import("react").JSXElementConstructor<any>>;
+export { Badge, badgeVariants };
+```
+
+## `breadcrumb.d.ts`
+
+```ts
+import * as React from "react";
+import { useRender } from "@base-ui/react/use-render";
+declare const Breadcrumb: ({ className, ...props }: React.ComponentProps<"nav">) => React.JSX.Element;
+declare const BreadcrumbList: ({ className, ...props }: React.ComponentProps<"ol">) => React.JSX.Element;
+declare const BreadcrumbItem: ({ className, ...props }: React.ComponentProps<"li">) => React.JSX.Element;
+declare const BreadcrumbLink: ({ className, render, ...props }: useRender.ComponentProps<"a">) => React.ReactElement<unknown, string | React.JSXElementConstructor<any>>;
+declare const BreadcrumbPage: ({ className, ...props }: React.ComponentProps<"span">) => React.JSX.Element;
+declare const BreadcrumbSeparator: ({ children, className, ...props }: React.ComponentProps<"li">) => React.JSX.Element;
+declare const BreadcrumbEllipsis: ({ className, ...props }: React.ComponentProps<"span">) => React.JSX.Element;
+export { Breadcrumb, BreadcrumbList, BreadcrumbItem, BreadcrumbLink, BreadcrumbPage, BreadcrumbSeparator, BreadcrumbEllipsis, };
+```
+
+## `button.d.ts`
+
+```ts
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import { type VariantProps } from "class-variance-authority";
+declare const buttonVariants: (props?: ({
+    variant?: "link" | "default" | "destructive" | "secondary" | "outline" | "ghost" | null | undefined;
+    size?: "default" | "icon" | "sm" | "lg" | "xs" | "icon-xs" | "icon-sm" | "icon-lg" | null | undefined;
+} & import("class-variance-authority/types").ClassProp) | undefined) => string;
+declare function Button({ className, variant, size, ...props }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>): import("react").JSX.Element;
+export { Button, buttonVariants };
+```
+
+## `card.d.ts`
+
+```ts
+import * as React from "react";
+declare function Card({ className, size, ...props }: React.ComponentProps<"div"> & {
+    size?: "default" | "sm";
+}): React.JSX.Element;
+declare function CardHeader({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+declare function CardTitle({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+declare function CardDescription({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+declare function CardAction({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+declare function CardContent({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+declare function CardFooter({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+export { Card, CardHeader, CardFooter, CardTitle, CardAction, CardDescription, CardContent, };
+```
+
+## `checkbox.d.ts`
+
+```ts
+import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
+export declare const Checkbox: ({ className, ...props }: CheckboxPrimitive.Root.Props) => import("react").JSX.Element;
+```
+
+## `clipboard.d.ts`
+
+```ts
+export declare const copyText: (text: string) => Promise<boolean>;
+```
+
+## `combobox.d.ts`
+
+```ts
+import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
+declare const Combobox: typeof ComboboxPrimitive.Root;
+declare const ComboboxInput: ({ clearable, className, ...props }: ComboboxPrimitive.Input.Props & {
+    clearable?: boolean;
+}) => import("react").JSX.Element;
+declare const ComboboxContent: ({ anchor, className, ...props }: ComboboxPrimitive.Popup.Props & Pick<ComboboxPrimitive.Positioner.Props, "anchor">) => import("react").JSX.Element;
+declare const ComboboxList: ({ className, ...props }: ComboboxPrimitive.List.Props) => import("react").JSX.Element;
+declare const ComboboxItem: ({ className, children, ...props }: ComboboxPrimitive.Item.Props) => import("react").JSX.Element;
+declare const ComboboxEmpty: import("react").ForwardRefExoticComponent<Omit<import("@base-ui/react").AutocompleteEmptyProps, "ref"> & import("react").RefAttributes<HTMLDivElement>>;
+export { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, };
+```
+
+## `command.d.ts`
+
+```ts
+import * as React from "react";
+import { Command as CommandPrimitive } from "cmdk";
+import { Dialog, DialogContent } from "./dialog";
+declare function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>): React.JSX.Element;
+declare const CommandDialog: ({ title, description, children, className, showCloseButton, initialFocus, finalFocus, ...props }: Omit<React.ComponentProps<typeof Dialog>, "children"> & {
+    title?: string;
+    description?: string;
+    className?: string;
+    showCloseButton?: boolean;
+    children: React.ReactNode;
+} & Pick<React.ComponentProps<typeof DialogContent>, "initialFocus" | "finalFocus">) => React.JSX.Element;
+declare function CommandInput({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Input>): React.JSX.Element;
+declare function CommandList({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.List>): React.JSX.Element;
+declare function CommandEmpty({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Empty>): React.JSX.Element;
+declare function CommandGroup({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Group>): React.JSX.Element;
+declare function CommandSeparator({ className, ...props }: React.ComponentProps<typeof CommandPrimitive.Separator>): React.JSX.Element;
+declare function CommandItem({ className, children, ...props }: React.ComponentProps<typeof CommandPrimitive.Item>): React.JSX.Element;
+declare function CommandShortcut({ className, ...props }: React.ComponentProps<"span">): React.JSX.Element;
+export { Command, CommandDialog, CommandInput, CommandList, CommandEmpty, CommandGroup, CommandItem, CommandShortcut, CommandSeparator, };
+```
+
+## `dialog.d.ts`
+
+```ts
+import * as React from "react";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+declare function Dialog({ ...props }: DialogPrimitive.Root.Props): React.JSX.Element;
+declare function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props): React.JSX.Element;
+declare function DialogPortal({ ...props }: DialogPrimitive.Portal.Props): React.JSX.Element;
+declare function DialogClose({ ...props }: DialogPrimitive.Close.Props): React.JSX.Element;
+declare function DialogOverlay({ className, ...props }: DialogPrimitive.Backdrop.Props): React.JSX.Element;
+declare function DialogContent({ className, children, showCloseButton, ...props }: DialogPrimitive.Popup.Props & {
+    showCloseButton?: boolean;
+}): React.JSX.Element;
+declare function DialogHeader({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+declare function DialogFooter({ className, showCloseButton, children, ...props }: React.ComponentProps<"div"> & {
+    showCloseButton?: boolean;
+}): React.JSX.Element;
+declare function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props): React.JSX.Element;
+declare function DialogDescription({ className, ...props }: DialogPrimitive.Description.Props): React.JSX.Element;
+export { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogOverlay, DialogPortal, DialogTitle, DialogTrigger, };
+```
+
+## `document-theme.d.ts`
+
+```ts
+export declare const systemDarkQuery = "(prefers-color-scheme: dark)";
+export declare const getDocumentTheme: () => "dark" | "light";
+export declare const useDocumentTheme: () => "dark" | "light" | undefined;
+export declare const isThemeShortcut: (event: KeyboardEvent) => boolean;
+```
+
+## `document.d.ts`
+
+```ts
+import * as React from "react";
+type Surface = {
+    workspace?: boolean;
+    children: React.ReactNode;
+};
+export declare function DocumentFrame({ workspace: inWorkspaceHeader, children, }: Surface): React.JSX.Element;
+export declare function DocumentTopBar({ workspace: inWorkspaceHeader, leading, children, }: Surface & {
+    leading: React.ReactNode;
+}): React.JSX.Element;
+export declare function DocumentBody({ workspace: inWorkspaceHeader, editing, status, children, }: Surface & {
+    editing?: boolean;
+    status?: React.ReactNode;
+}): React.JSX.Element;
+export declare function ShareButton({ workspace: inWorkspaceHeader, onClick, }: {
+    workspace?: boolean;
+    onClick: () => void;
+}): React.JSX.Element;
+export declare function ViewSwitcher({ workspace: inWorkspaceHeader, value, options, onChange, label, }: {
+    workspace?: boolean;
+    value: string;
+    options: {
+        value: string;
+        label: string;
+        icon: React.ReactNode;
+    }[];
+    onChange: (value: string) => void;
+    label?: string;
+}): React.JSX.Element;
+export {};
+```
+
+## `dropdown-menu.d.ts`
+
+```ts
+import * as React from "react";
+import { Menu as MenuPrimitive } from "@base-ui/react/menu";
+declare function DropdownMenu({ ...props }: MenuPrimitive.Root.Props): React.JSX.Element;
+declare function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props): React.JSX.Element;
+declare function DropdownMenuTrigger({ ...props }: MenuPrimitive.Trigger.Props): React.JSX.Element;
+declare function DropdownMenuContent({ align, alignOffset, side, sideOffset, surface, className, anchor, ...props }: MenuPrimitive.Popup.Props & {
+    surface?: "inverted" | "theme";
+} & Pick<MenuPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset" | "anchor">): React.JSX.Element;
+declare function DropdownMenuGroup({ ...props }: MenuPrimitive.Group.Props): React.JSX.Element;
+declare function DropdownMenuLabel({ className, inset, ...props }: MenuPrimitive.GroupLabel.Props & {
+    inset?: boolean;
+}): React.JSX.Element;
+declare function DropdownMenuItem({ className, inset, variant, ...props }: MenuPrimitive.Item.Props & {
+    inset?: boolean;
+    variant?: "default" | "destructive";
+}): React.JSX.Element;
+declare function DropdownMenuSub({ ...props }: MenuPrimitive.SubmenuRoot.Props): React.JSX.Element;
+declare function DropdownMenuSubTrigger({ className, inset, children, ...props }: MenuPrimitive.SubmenuTrigger.Props & {
+    inset?: boolean;
+}): React.JSX.Element;
+declare function DropdownMenuSubContent({ align, alignOffset, side, sideOffset, className, ...props }: React.ComponentProps<typeof DropdownMenuContent>): React.JSX.Element;
+declare function DropdownMenuCheckboxItem({ className, children, checked, inset, ...props }: MenuPrimitive.CheckboxItem.Props & {
+    inset?: boolean;
+}): React.JSX.Element;
+declare function DropdownMenuRadioGroup({ ...props }: MenuPrimitive.RadioGroup.Props): React.JSX.Element;
+declare function DropdownMenuRadioItem({ className, children, inset, ...props }: MenuPrimitive.RadioItem.Props & {
+    inset?: boolean;
+}): React.JSX.Element;
+declare function DropdownMenuSeparator({ className, ...props }: MenuPrimitive.Separator.Props): React.JSX.Element;
+declare function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<"span">): React.JSX.Element;
+export { DropdownMenu, DropdownMenuPortal, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, };
+```
+
+## `folder-trail.d.ts`
+
+```ts
+import * as React from "react";
+import type { FolderRecord } from "@backtick/shared/types";
+export declare const EditableNoteTitle: ({ value, placeholder, onChange, }: {
+    value: string;
+    placeholder: string;
+    onChange: (value: string) => void;
+}) => React.JSX.Element;
+export declare const FolderTrail: ({ workspace, folders, folderId, quickNote, leaf, title, titlePlaceholder, onTitleChange, variant, sharedAccessKey, }: {
+    workspace: {
+        slug: string;
+        name: string;
+    };
+    folders: FolderRecord[];
+    folderId: string | null;
+    quickNote?: boolean;
+    leaf?: string;
+    title?: string;
+    titlePlaceholder?: string;
+    onTitleChange?: (value: string) => void;
+    variant?: "default" | "editor";
+    sharedAccessKey?: string;
+}) => React.JSX.Element | null;
+```
+
+## `frame.d.ts`
+
+```ts
+import type * as React from "react";
+export declare const Frame: ({ className, ...props }: React.ComponentProps<"div">) => React.ReactElement;
+export declare const FramePanel: ({ className, ...props }: React.ComponentProps<"div">) => React.ReactElement;
+export declare const FrameHeader: ({ className, ...props }: React.ComponentProps<"header">) => React.ReactElement;
+export declare const FrameTitle: ({ className, ...props }: React.ComponentProps<"div">) => React.ReactElement;
+export declare const FrameDescription: ({ className, ...props }: React.ComponentProps<"div">) => React.ReactElement;
+export declare const FrameFooter: ({ className, ...props }: React.ComponentProps<"footer">) => React.ReactElement;
+```
+
+## `icons.d.ts`
+
+```ts
+export declare const icons: {
+    add: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    down: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    back: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    bookmark: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    close: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    checklist: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    recent: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    comment: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    copy: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    trash: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    file: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    folder: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    globe: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    grid: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    home: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    link: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    list: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    more: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    notifications: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    appearance: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    pin: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    plugin: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    search: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    settings: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    share: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    code: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    tag: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    bold: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    italic: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    check: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+    people: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
+};
+export declare function Icon({ name, size, }: {
+    name: keyof typeof icons;
+    size?: number;
+}): import("react").JSX.Element;
+```
+
+## `index.d.ts`
+
+```ts
+export * from "./avatar";
+export * from "./badge";
+export * from "./breadcrumb";
+export * from "./button";
+export * from "./card";
+export * from "./checkbox";
+export * from "./combobox";
+export * from "./command";
+export * from "./dialog";
+export * from "./dropdown-menu";
+export * from "./frame";
+export * from "./input-group";
+export * from "./input";
+export * from "./label";
+export * from "./popover";
+export * from "./progress";
+export * from "./scroll-area";
+export * from "./select";
+export * from "./separator";
+export * from "./sheet";
+export * from "./sonner";
+export * from "./switch";
+export * from "./tabs";
+export * from "./textarea";
+export * from "./toggle-group";
+export * from "./toggle";
+export * from "./tooltip";
+export { toast } from "sonner";
+export * from "./document";
+export * from "./preferences";
+export * from "./search-field";
+export * from "./sharing";
+export { Sidebar, SidebarItem } from "./sidebar";
+export * from "./toolbar";
+export * from "./workspace";
+export * from "./icons";
+export * from "./settings-shell";
+export * from "./share-publish-dialog";
+export * from "./settings-layout";
+export * from "./person-option";
+export * from "./backtick-wordmark";
+export * from "./sidebar-rail-tooltip";
+export * from "./settings-role-select";
+export * from "./action-context-menu";
+export * from "./clipboard";
+export * from "./document-theme";
+export * from "./workspace-tags";
+export * from "./workspace-preferences";
+export * from "./workspace-tag-controls";
+export * from "./workspace-view-options";
+export * from "./person-picker";
+export * from "./folder-trail";
+```
+
+## `input-group.d.ts`
+
+```ts
+import * as React from "react";
+import { type VariantProps } from "class-variance-authority";
+import { Button } from "./button";
+declare function InputGroup({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+declare const inputGroupAddonVariants: (props?: ({
+    align?: "inline-end" | "inline-start" | "block-start" | "block-end" | null | undefined;
+} & import("class-variance-authority/types").ClassProp) | undefined) => string;
+declare function InputGroupAddon({ className, align, ...props }: React.ComponentProps<"div"> & VariantProps<typeof inputGroupAddonVariants>): React.JSX.Element;
+declare const inputGroupButtonVariants: (props?: ({
+    size?: "sm" | "xs" | "icon-xs" | "icon-sm" | null | undefined;
+} & import("class-variance-authority/types").ClassProp) | undefined) => string;
+declare function InputGroupButton({ className, type, variant, size, ...props }: Omit<React.ComponentProps<typeof Button>, "size" | "type"> & VariantProps<typeof inputGroupButtonVariants> & {
+    type?: "button" | "submit" | "reset";
+}): React.JSX.Element;
+declare function InputGroupText({ className, ...props }: React.ComponentProps<"span">): React.JSX.Element;
+declare function InputGroupInput({ className, ...props }: React.ComponentProps<"input">): React.JSX.Element;
+declare function InputGroupTextarea({ className, ...props }: React.ComponentProps<"textarea">): React.JSX.Element;
+export { InputGroup, InputGroupAddon, InputGroupButton, InputGroupText, InputGroupInput, InputGroupTextarea, };
+```
+
+## `input.d.ts`
+
+```ts
+import * as React from "react";
+declare function Input({ className, type, ...props }: React.ComponentProps<"input">): React.JSX.Element;
+export { Input };
+```
+
+## `label.d.ts`
+
+```ts
+import * as React from "react";
+declare function Label({ className, ...props }: React.ComponentProps<"label">): React.JSX.Element;
+export { Label };
+```
+
+## `person-option.d.ts`
+
+```ts
+export declare function PersonOption({ person, }: {
+    person: {
+        name: string;
+        email?: string;
+    };
+}): import("react").JSX.Element;
+```
+
+## `person-picker.d.ts`
+
+```ts
+import * as React from "react";
+export type PersonMatch = {
+    id: string;
+    name: string;
+    email: string;
+};
+export type InviteRecipient = {
+    text: string;
+    person: PersonMatch | null;
+};
+export declare const emptyInviteRecipient: InviteRecipient;
+export declare const PersonPicker: ({ searchUsers, id, label, descriptionId, slug, value, onChange, open, onOpenChange, disabled, alreadyMember, }: {
+    searchUsers: (slug: string | null, query: string) => Promise<PersonMatch[]>;
+    id: string;
+    label?: string;
+    descriptionId?: string;
+    slug: string | null;
+    value: InviteRecipient;
+    onChange: React.Dispatch<React.SetStateAction<InviteRecipient>>;
+    open?: boolean;
+    onOpenChange?: (open: boolean) => void;
+    disabled: boolean;
+    alreadyMember?: boolean;
+}) => React.JSX.Element;
+```
+
+## `popover.d.ts`
+
+```ts
+import * as React from "react";
+import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+declare function Popover({ ...props }: PopoverPrimitive.Root.Props): React.JSX.Element;
+declare function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props): React.JSX.Element;
+declare function PopoverContent({ className, anchor, align, alignOffset, side, sideOffset, ...props }: PopoverPrimitive.Popup.Props & Pick<PopoverPrimitive.Positioner.Props, "anchor" | "align" | "alignOffset" | "side" | "sideOffset">): React.JSX.Element;
+declare function PopoverHeader({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+declare function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props): React.JSX.Element;
+declare function PopoverDescription({ className, ...props }: PopoverPrimitive.Description.Props): React.JSX.Element;
+export { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger, };
+```
+
+## `preferences.d.ts`
+
+```ts
+import * as React from "react";
+export type PreferenceFeedback = {
+    message: string;
+    error?: boolean;
+};
+export declare const PreferenceFooter: ({ pending, dirty, feedback, label, }: {
+    pending: boolean;
+    dirty: boolean;
+    feedback?: PreferenceFeedback;
+    label?: string;
+}) => React.JSX.Element;
+export declare const PreferenceOptions: <T extends string | number>({ label, options, value, onChange, disabled, renderPreview, }: {
+    label: string;
+    options: readonly T[];
+    value: T;
+    onChange: (value: T) => void;
+    disabled: boolean;
+    renderPreview: (value: T) => {
+        label: string;
+        preview: React.ReactNode;
+    };
+}) => React.JSX.Element;
+```
+
+## `progress.d.ts`
+
+```ts
+import { Progress as ProgressPrimitive } from "@base-ui/react/progress";
+declare const Progress: ({ className, children, value, ...props }: ProgressPrimitive.Root.Props) => import("react").JSX.Element;
+declare const ProgressTrack: ({ className, ...props }: ProgressPrimitive.Track.Props) => import("react").JSX.Element;
+declare const ProgressIndicator: ({ className, ...props }: ProgressPrimitive.Indicator.Props) => import("react").JSX.Element;
+declare const ProgressLabel: ({ className, ...props }: ProgressPrimitive.Label.Props) => import("react").JSX.Element;
+declare const ProgressValue: ({ className, ...props }: ProgressPrimitive.Value.Props) => import("react").JSX.Element;
+export { Progress, ProgressTrack, ProgressIndicator, ProgressLabel, ProgressValue };
+```
+
+## `scroll-area.d.ts`
+
+```ts
+import * as React from "react";
+import { ScrollArea as ScrollAreaPrimitive } from "@base-ui/react/scroll-area";
+declare function ScrollArea({ className, children, ...props }: ScrollAreaPrimitive.Root.Props): React.JSX.Element;
+declare function ScrollBar({ className, orientation, ...props }: ScrollAreaPrimitive.Scrollbar.Props): React.JSX.Element;
+export { ScrollArea, ScrollBar };
+```
+
+## `search-field.d.ts`
+
+```ts
+export declare function SearchField({ label, value, onChange, }: {
+    label: string;
+    value: string;
+    onChange: (s: string) => void;
+}): import("react").JSX.Element;
+```
+
+## `select.d.ts`
+
+```ts
+import * as React from "react";
+import { Select as SelectPrimitive } from "@base-ui/react/select";
+declare const Select: typeof SelectPrimitive.Root;
+declare function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props): React.JSX.Element;
+declare function SelectValue({ className, ...props }: SelectPrimitive.Value.Props): React.JSX.Element;
+declare function SelectTrigger({ className, size, children, ...props }: SelectPrimitive.Trigger.Props & {
+    size?: "sm" | "default";
+}): React.JSX.Element;
+declare function SelectContent({ className, children, side, sideOffset, align, alignOffset, alignItemWithTrigger, ...props }: SelectPrimitive.Popup.Props & Pick<SelectPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger">): React.JSX.Element;
+declare function SelectLabel({ className, ...props }: SelectPrimitive.GroupLabel.Props): React.JSX.Element;
+declare function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Props): React.JSX.Element;
+declare function SelectSeparator({ className, ...props }: SelectPrimitive.Separator.Props): React.JSX.Element;
+declare function SelectScrollUpButton({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.ScrollUpArrow>): React.JSX.Element;
+declare function SelectScrollDownButton({ className, ...props }: React.ComponentProps<typeof SelectPrimitive.ScrollDownArrow>): React.JSX.Element;
+export { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectScrollDownButton, SelectScrollUpButton, SelectSeparator, SelectTrigger, SelectValue, };
+```
+
+## `separator.d.ts`
+
+```ts
+import { Separator as SeparatorPrimitive } from "@base-ui/react/separator";
+declare function Separator({ className, orientation, ...props }: SeparatorPrimitive.Props): import("react").JSX.Element;
+export { Separator };
+```
+
+## `settings-layout.d.ts`
+
+```ts
+import * as React from "react";
+export declare const SettingsPage: ({ title, description, children, }: {
+    title: string;
+    description: string;
+    children: React.ReactNode;
+}) => React.JSX.Element;
+export declare const SettingsGroup: ({ title, description, descriptionId, footer, footerClassName, children, }: {
+    title: string;
+    description?: React.ReactNode;
+    descriptionId?: string;
+    footer?: React.ReactNode;
+    footerClassName?: string;
+    children: React.ReactNode;
+}) => React.JSX.Element;
+export declare const SettingsRow: ({ title, description, descriptionId, htmlFor, children, }: {
+    title: string;
+    description?: React.ReactNode;
+    descriptionId?: string;
+    htmlFor?: string;
+    children: React.ReactNode;
+}) => React.JSX.Element;
+export declare const SettingsSwitch: ({ title, description, checked, disabled, onCheckedChange, id: idProp, }: {
+    title: string;
+    description?: React.ReactNode;
+    checked: boolean;
+    disabled?: boolean;
+    onCheckedChange: (checked: boolean) => void;
+    id?: string;
+}) => React.JSX.Element;
+```
+
+## `settings-role-select.d.ts`
+
+```ts
+import type * as React from "react";
+import { Select } from "./select";
+import type { AppRole } from "@backtick/shared/types";
+export declare const SettingsRoleSelect: ({ id, label, className, ...props }: Pick<React.ComponentProps<typeof Select<AppRole>>, "name" | "value" | "disabled" | "onValueChange"> & {
+    id?: string;
+    label?: string;
+    className?: string;
+}) => React.JSX.Element;
+```
+
+## `settings-shell.d.ts`
+
+```ts
+import type { IconSvgElement } from "@hugeicons/react";
+import type * as React from "react";
+export type SettingsSection = {
+    href: string;
+    label: string;
+    icon: IconSvgElement;
+};
+export declare function SettingsShell({ title, sections, preferences, administration, pathname, onNavigate, children, }: {
+    title: string;
+    sections: SettingsSection[];
+    preferences?: SettingsSection[];
+    administration?: SettingsSection[];
+    pathname: string;
+    onNavigate: (href: string) => void;
+    children: React.ReactNode;
+}): React.JSX.Element;
+```
+
+## `share-publish-dialog.d.ts`
+
+```ts
+import * as React from "react";
+export declare function SharePublishDialog({ title, tab, onTabChange, close, share, publish, busy, }: {
+    title: string;
+    tab: "share" | "publish";
+    onTabChange: (value: "share" | "publish") => void;
+    close: () => void;
+    share: React.ReactNode;
+    publish: React.ReactNode;
+    busy?: boolean;
+}): React.JSX.Element;
+```
+
+## `sharing.d.ts`
+
+```ts
+import * as React from "react";
+export declare const AccessSelect: ({ label, write, disabled, className, onChange, }: {
+    label: string;
+    write: boolean;
+    disabled?: boolean;
+    className?: string;
+    onChange: (write: boolean) => void;
+}) => React.JSX.Element;
+export type ShareChange = {
+    recipient: string | null;
+    access: "read" | "write" | "remove";
+    rotate?: boolean;
+};
+export type ShareState = {
+    people: {
+        id: string;
+        name: string;
+        email: string;
+        write: boolean;
+    }[];
+    link: {
+        path: string;
+        write: boolean;
+    } | null;
+};
+export declare function SharePanel({ state, change, recipientId, renderRecipient, pending, replaceLegacy, }: {
+    state: ShareState;
+    change: (input: ShareChange) => void;
+    recipientId?: string;
+    renderRecipient: (id: string) => React.ReactNode;
+    pending?: boolean;
+    replaceLegacy?: boolean;
+}): React.JSX.Element;
+export declare function Modal({ open, onOpenChange, title, description, children, }: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    title: React.ReactNode;
+    description?: React.ReactNode;
+    children: React.ReactNode;
+}): React.JSX.Element;
+export declare function ShareDialog({ kind, title, description, ...props }: React.ComponentProps<typeof Modal> & {
+    kind?: "folder" | "note";
+}): React.JSX.Element;
+```
+
+## `sheet.d.ts`
+
+```ts
+import * as React from "react";
+import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
+declare function Sheet({ ...props }: SheetPrimitive.Root.Props): React.JSX.Element;
+declare function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props): React.JSX.Element;
+declare function SheetClose({ ...props }: SheetPrimitive.Close.Props): React.JSX.Element;
+declare function SheetContent({ className, children, side, showCloseButton, ...props }: SheetPrimitive.Popup.Props & {
+    side?: "top" | "right" | "bottom" | "left";
+    showCloseButton?: boolean;
+}): React.JSX.Element;
+declare function SheetHeader({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+declare function SheetFooter({ className, ...props }: React.ComponentProps<"div">): React.JSX.Element;
+declare function SheetTitle({ className, ...props }: SheetPrimitive.Title.Props): React.JSX.Element;
+declare function SheetDescription({ className, ...props }: SheetPrimitive.Description.Props): React.JSX.Element;
+export { Sheet, SheetTrigger, SheetClose, SheetContent, SheetHeader, SheetFooter, SheetTitle, SheetDescription, };
+```
+
+## `sidebar-rail-tooltip.d.ts`
+
+```ts
+import * as React from "react";
+export declare const SidebarRailTooltip: ({ label, children, }: {
+    label: string;
+    children: React.ReactElement;
+}) => React.JSX.Element;
+```
+
+## `sidebar.d.ts`
+
+```ts
+import * as React from "react";
+export declare const navigationRow = "group flex items-center gap-2.5 rounded-full py-2 text-[13px] leading-4 text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-inset aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground md:min-h-9";
+export declare const navigationIcon = "size-4 shrink-0 group-aria-[current=page]:text-sidebar-active-icon";
+export declare function Sidebar({ label, children, header, footer, }: {
+    label: string;
+    children: React.ReactNode;
+    header?: React.ReactNode;
+    footer?: React.ReactNode;
+}): React.JSX.Element;
+export declare function SidebarItem({ active, label, icon, count, onClick, }: {
+    active?: boolean;
+    label: string;
+    icon?: React.ReactNode;
+    count?: number;
+    onClick: () => void;
+}): React.JSX.Element;
+```
+
+## `sonner.d.ts`
+
+```ts
+import { type ToasterProps } from "sonner";
+declare const Toaster: ({ ...props }: ToasterProps) => import("react").JSX.Element;
+export { Toaster };
+```
+
+## `switch.d.ts`
+
+```ts
+import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
+declare function Switch({ className, size, ...props }: SwitchPrimitive.Root.Props & {
+    size?: "sm" | "default";
+}): import("react").JSX.Element;
+export { Switch };
+```
+
+## `tabs.d.ts`
+
+```ts
+import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
+import { type VariantProps } from "class-variance-authority";
+declare function Tabs({ className, orientation, ...props }: TabsPrimitive.Root.Props): import("react").JSX.Element;
+declare const tabsListVariants: (props?: ({
+    variant?: "line" | "default" | null | undefined;
+} & import("class-variance-authority/types").ClassProp) | undefined) => string;
+declare function TabsList({ className, variant, ...props }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>): import("react").JSX.Element;
+declare function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props): import("react").JSX.Element;
+declare function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props): import("react").JSX.Element;
+export { Tabs, TabsList, TabsTrigger, TabsContent, tabsListVariants };
+```
+
+## `textarea.d.ts`
+
+```ts
+import * as React from "react";
+declare function Textarea({ className, ...props }: React.ComponentProps<"textarea">): React.JSX.Element;
+export { Textarea };
+```
+
+## `toggle-group.d.ts`
+
+```ts
+import * as React from "react";
+import { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
+import { ToggleGroup as ToggleGroupPrimitive } from "@base-ui/react/toggle-group";
+import { type VariantProps } from "class-variance-authority";
+import { toggleVariants } from "./toggle";
+declare const ToggleGroup: ({ className, variant, size, spacing, orientation, children, ...props }: ToggleGroupPrimitive.Props & VariantProps<typeof toggleVariants> & {
+    spacing?: number;
+    orientation?: "horizontal" | "vertical";
+}) => React.JSX.Element;
+declare const ToggleGroupItem: ({ className, children, variant, size, ...props }: TogglePrimitive.Props & VariantProps<typeof toggleVariants>) => React.JSX.Element;
+export { ToggleGroup, ToggleGroupItem };
+```
+
+## `toggle.d.ts`
+
+```ts
+import { Toggle as TogglePrimitive } from "@base-ui/react/toggle";
+import { type VariantProps } from "class-variance-authority";
+declare const toggleVariants: (props?: ({
+    variant?: "default" | "outline" | null | undefined;
+    size?: "default" | "sm" | "lg" | null | undefined;
+} & import("class-variance-authority/types").ClassProp) | undefined) => string;
+declare const Toggle: ({ className, variant, size, ...props }: TogglePrimitive.Props & VariantProps<typeof toggleVariants>) => import("react").JSX.Element;
+export { Toggle, toggleVariants };
+```
+
+## `toolbar.d.ts`
+
+```ts
+import * as React from "react";
+export declare function Toolbar({ label, children, className, }: {
+    label: string;
+    children: React.ReactNode;
+    className?: string;
+}): React.JSX.Element;
+export declare function ToolbarGroup({ children }: {
+    children: React.ReactNode;
+}): React.JSX.Element;
+export declare function ToolbarButton({ label, ...props }: {
+    label: string;
+    children: React.ReactNode;
+    disabled?: boolean;
+    onMouseDown?: React.MouseEventHandler<HTMLButtonElement>;
+    onClick: () => void;
+}): React.JSX.Element;
+```
+
+## `tooltip.d.ts`
+
+```ts
+import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
+declare function TooltipProvider({ delay, ...props }: TooltipPrimitive.Provider.Props): import("react").JSX.Element;
+declare function Tooltip({ ...props }: TooltipPrimitive.Root.Props): import("react").JSX.Element;
+declare function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props): import("react").JSX.Element;
+declare function TooltipContent({ className, side, sideOffset, align, alignOffset, children, ...props }: TooltipPrimitive.Popup.Props & Pick<TooltipPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">): import("react").JSX.Element;
+export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
+```
+
+## `workspace-preferences.d.ts`
+
+```ts
+export declare const groupingOptions: readonly [readonly ["none", "None"], readonly ["first-tag", "First tag"], readonly ["all-tags", "All tags"]];
+export declare const groupOrderOptions: readonly [readonly ["recent", "Recently used"], readonly ["name", "Tag name"]];
+export declare const noteSortOptions: readonly [readonly ["updated", "Last updated"], readonly ["created", "Date created"], readonly ["title", "Title"]];
+export type SortDirection = "asc" | "desc";
+export type WorkspaceNotePreferences = {
+    layout: "grid" | "list";
+    grouping: (typeof groupingOptions)[number][0];
+    groupOrder: (typeof groupOrderOptions)[number][0];
+    groupDirection: SortDirection;
+    sortBy: (typeof noteSortOptions)[number][0];
+    sortDirection: SortDirection;
+};
+export declare const defaultNotePreferences: WorkspaceNotePreferences;
+```
+
+## `workspace-tag-controls.d.ts`
+
+```ts
+import * as React from "react";
+import { type TagKey, type TagMatch, type TagOption } from "./workspace-tags";
+export declare const TagCheckbox: ({ tag, count, checked, disabled, onChange, }: {
+    tag: TagKey;
+    count?: number;
+    checked: boolean;
+    disabled?: boolean;
+    onChange: () => void;
+}) => React.JSX.Element;
+export declare const WorkspaceTagFilter: ({ tags, selected, match, onSelected, onMatch, }: {
+    tags: TagOption[];
+    selected: TagKey[];
+    match: TagMatch;
+    onSelected: (tags: TagKey[]) => void;
+    onMatch: (match: TagMatch) => void;
+}) => React.JSX.Element;
+export declare const TagEditor: ({ title, initialTags, tags, onSave, onClose, }: {
+    title: string;
+    initialTags: string[];
+    tags: string[];
+    onSave: (tags: string[]) => void | Promise<void | {
+        error: string;
+        conflict?: boolean;
+    }>;
+    onClose: () => void;
+}) => React.JSX.Element;
+export declare const NoteTags: ({ tags, availableTags, draft, onDraft, onAdd, onRemove, inWorkspaceHeader, }: {
+    tags: string[];
+    availableTags: string[];
+    draft: string;
+    onDraft: (value: string) => void;
+    onAdd: (tag?: string) => void;
+    onRemove: (tag: string) => void;
+    inWorkspaceHeader: boolean;
+}) => React.JSX.Element;
+```
+
+## `workspace-tags.d.ts`
+
+```ts
+export type TagKey = string | null;
+export type TagMatch = "and" | "or";
+export type TagOption = {
+    tag: TagKey;
+    count: number;
+};
+export declare const tagLabel: (tag: TagKey) => string;
+```
+
+## `workspace-view-options.d.ts`
+
+```ts
+import * as React from "react";
+import { type WorkspaceNotePreferences } from "./workspace-preferences";
+export declare const WorkspaceViewOptions: ({ preferences, onChange, }: {
+    preferences: WorkspaceNotePreferences;
+    onChange: (changes: Partial<WorkspaceNotePreferences>) => void;
+}) => React.JSX.Element;
+```
+
+## `workspace.d.ts`
+
+```ts
+import * as React from "react";
+import { type MenuAction } from "./action-context-menu";
+import type { NoteRecord } from "@backtick/shared/types";
+export declare function WorkspacePage({ title, trail, actions, children, }: {
+    title: string;
+    trail?: React.ReactNode;
+    actions?: React.ReactNode;
+    children: React.ReactNode;
+}): React.JSX.Element;
+export declare function WorkspaceHeader({ children }: {
+    children: React.ReactNode;
+}): React.JSX.Element;
+export declare function WorkspaceToolbar({ children }: {
+    children: React.ReactNode;
+}): React.JSX.Element;
+export declare function EmptyState({ children }: {
+    children: React.ReactNode;
+}): React.JSX.Element;
+export declare const SectionHeading: ({ icon, label, count, createLabel, onCreate, }: {
+    icon?: React.ReactNode;
+    label: string;
+    count: number;
+    createLabel?: string;
+    onCreate?: () => unknown;
+}) => React.JSX.Element;
+export declare const CardMenu: ({ title, actions, }: {
+    title: string;
+    actions: MenuAction[];
+}) => React.JSX.Element;
+export declare const FolderCard: ({ href, title, meta, site, onManageSite, menuActions, }: {
+    href?: string;
+    title: string;
+    meta: string;
+    site: boolean;
+    onManageSite?: () => void;
+    menuActions: MenuAction[];
+}) => React.JSX.Element;
+export declare const DocumentCard: ({ children, note, href, bookmarked, isList, showCreated, menuActions, }: {
+    children?: React.ReactNode;
+    note: Pick<NoteRecord, "id" | "title" | "tags" | "createdAt" | "updatedAt" | "published">;
+    href?: string;
+    bookmarked: boolean;
+    isList: boolean;
+    showCreated: boolean;
+    menuActions: MenuAction[];
+}) => React.JSX.Element;
+export declare function TagList({ tags: values }: {
+    tags: string[];
+}): React.JSX.Element | null;
+```

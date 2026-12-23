@@ -1,0 +1,38 @@
+---
+title: Markdown and editor features
+description: Markdown syntax and Backtick editor features.
+---
+
+Backtick stores notes as Markdown. Leading YAML frontmatter is kept in the source but hidden in rendered views.
+
+## Common syntax
+
+- Unordered lists: `- item`
+- Ordered lists: `1. item`
+- Task lists: `- [ ] task`
+- Quotes: `> quote`
+- Alerts: `>[!Note]`, `>[!Tip]`, `>[!Important]`, `>[!Warning]`, `>[!Caution]`
+- Color blocks: `:::info`, `:::success`, `:::warning`, `:::danger`
+- Links: `[Display name](URL)`
+- Internal links: `[[Note title]]`
+- Bold: `**bold**`
+- Italic: `_italics_`
+- Highlight: `==highlight==`
+- Tables, fenced code blocks, and `[toc]`
+
+Safe HTML is rendered in the preview and rich editor. Scripts and event handlers are stripped.
+
+## Smart tables
+
+The visual editor can edit, select, and reorder table cells while keeping Markdown as the source. Tables support formulas, checkbox columns, and wide scrolling.
+
+## To-do cards
+
+When **To-do cards** is enabled in **Admin → Experimentals**, type `/todo` at the start of a line. Keep each card on one line.
+
+```markdown
+- [{} ] Review the draft
+- [{}x] Collect feedback
+```
+
+The full syntax guide lives in the repository `docs/markdown-features.md`.

@@ -1,3 +1,4 @@
+// Generated from @backtick/shared. Do not edit by hand.
 import { z } from "zod"
 export const key = z.string().regex(/^[a-z][a-z0-9-]{0,40}$/)
 const label = z.string().trim().min(1).max(80)

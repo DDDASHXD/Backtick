@@ -37,15 +37,19 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/DDDASHXD/backtick-plugin-sdk.git"
+    "url": "git+https://github.com/DDDASHXD/Backtick.git",
+    "directory": "packages/plugin-sdk"
   },
   "scripts": {
-    "build": "tsc --target es2022 --module nodenext --declaration --rootDir . --outDir dist --strict --skipLibCheck --jsx react-jsx index.ts manifest.ts ui.tsx",
-    "prepack": "npm run build",
-    "test": "npm run build && node --test test.mjs"
+    "build": "pnpm --filter @backtick/shared build && node build.mjs",
+    "prepack": "pnpm run build",
+    "test": "pnpm run build && node --test test.mjs",
+    "lint": "node -e \"process.exit(0)\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit --emitDeclarationOnly false"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
+    "@hugeicons/react": "^1.1.11",
     "class-variance-authority": "^0.7.1",
     "cmdk": "^1.1.1",
     "esbuild": "^0.28.2",
@@ -56,6 +60,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@backtick/shared": "workspace:*",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "react": "^19.3.1",

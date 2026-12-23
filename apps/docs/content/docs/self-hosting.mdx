@@ -1,0 +1,54 @@
+---
+title: Self-hosting
+description: Run Backtick with Docker Compose, backups, and updates.
+---
+
+Production Compose starts the app, MongoDB, and Meilisearch. The app image is `ghcr.io/dddashxd/backtick`. Coolify and other Compose hosts pull that image. They do not rebuild the Next.js app.
+
+```bash
+docker compose up -d
+```
+
+Set `APP_URL` when people open Backtick on a public domain. The Compose file exposes container port 3000 so a reverse proxy can reach the app. `docker-compose.override.yml` publishes that port on the host for local use.
+
+## Search
+
+Both Compose setups configure `http://meilisearch:7700` and wait for a healthy service. The search port stays private. Meilisearch stores searchable note text, titles, and tags. Protect its data volume like the MongoDB volume.
+
+## Backups
+
+Back up these volumes together:
+
+- `mongodb_data`
+- `uploads`
+- `plugins`
+- `secrets`
+- `search_key`
+
+The session secret decrypts credentials saved in the admin UI. Restoring the database without the same `secrets` volume leaves those saved credentials unreadable.
+
+## Update
+
+```bash
+git pull
+docker compose pull
+docker compose up -d
+```
+
+Take a backup first.
+
+## Development
+
+For development outside Compose, run MongoDB and Meilisearch and configure `MONGODB_URI`, `MEILI_HOST`, and `MEILI_MASTER_KEY` in the repo-root `.env`.
+
+```bash
+cp .env.example .env
+pnpm install
+pnpm dev
+```
+
+The development Compose file mounts the source tree and reloads on change.
+
+```bash
+docker compose -f docker-compose.dev.yml up --build
+```

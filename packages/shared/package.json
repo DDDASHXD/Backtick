@@ -1,0 +1,51 @@
+{
+  "name": "@backtick/shared",
+  "version": "0.0.22",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./cn": {
+      "types": "./dist/cn.d.ts",
+      "default": "./dist/cn.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "default": "./dist/types.js"
+    },
+    "./git-sync-types": {
+      "types": "./dist/git-sync-types.d.ts",
+      "default": "./dist/git-sync-types.js"
+    },
+    "./action-types": {
+      "types": "./dist/action-types.d.ts",
+      "default": "./dist/action-types.js"
+    },
+    "./manifest": {
+      "types": "./dist/manifest.d.ts",
+      "default": "./dist/manifest.js"
+    },
+    "./note-tags": {
+      "types": "./dist/note-tags.d.ts",
+      "default": "./dist/note-tags.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "node -e \"process.exit(0)\""
+  },
+  "dependencies": {
+    "cn": "^0.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@backtick/config": "workspace:*",
+    "eslint": "^10",
+    "typescript": "^5"
+  }
+}

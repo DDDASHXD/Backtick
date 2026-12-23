@@ -1,0 +1,33 @@
+---
+title: Plugin SDK
+description: Package name, exports, and packer for @backticknotes/plugin-sdk.
+---
+
+The workspace package is `@backticknotes/plugin-sdk`. The public npm name is unchanged.
+
+## Exports
+
+| Specifier | Purpose |
+| --- | --- |
+| `@backticknotes/plugin-sdk` | Client, server, and view APIs |
+| `@backticknotes/plugin-sdk/manifest` | Manifest schema |
+| `@backticknotes/plugin-sdk/host-ui` | Live Backtick components for native clients |
+| `@backticknotes/plugin-sdk/ui` | Standalone view components |
+| `@backticknotes/plugin-sdk/ui.css` | Standalone view styles |
+
+The packer binary is `backtick-plugin`. It leaves `react`, `react/jsx-runtime`, `yjs`, and `@backticknotes/plugin-sdk/host-ui` as externals for native clients.
+
+```tsx
+import { Button, Input, toast } from "@backticknotes/plugin-sdk/host-ui"
+
+export function TitleField() {
+  return (
+    <form>
+      <Input name="title" aria-label="Title" required />
+      <Button type="submit" variant="outline">Preview</Button>
+    </form>
+  )
+}
+```
+
+See the [generated TypeScript reference](/docs/sdk/reference).

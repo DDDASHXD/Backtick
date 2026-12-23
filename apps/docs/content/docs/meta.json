@@ -1,0 +1,22 @@
+{
+  "title": "Backtick",
+  "pages": [
+    "index",
+    "getting-started",
+    "---Using Backtick---",
+    "using",
+    "---Operations---",
+    "self-hosting",
+    "configuration",
+    "administration",
+    "---Reference---",
+    "markdown",
+    "api",
+    "mcp",
+    "plugins",
+    "sdk",
+    "ui",
+    "theming",
+    "changelog"
+  ]
+}

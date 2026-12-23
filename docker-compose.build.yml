@@ -1,0 +1,8 @@
+# Build the app image from this checkout instead of pulling the published release.
+# docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-compose.build.yml up --build
+
+services:
+  app:
+    build: .
+    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-local}
+    pull_policy: build

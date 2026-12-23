@@ -1,4 +1,5 @@
-# Use the published release by default. Set BACKTICK_PULL_POLICY=build to build locally.
+# Use the published release. Coolify and other Compose hosts pull this image.
+# Build from source with docker-compose.build.yml.
 # The first start writes a database password and session secret into the secrets volume.
 
 services:
@@ -26,8 +27,7 @@ services:
 
   app:
     stop_grace_period: 45s
-    build: .
-    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.21}
+    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.22}
     pull_policy: ${BACKTICK_PULL_POLICY:-missing}
     expose:
       - "3000"

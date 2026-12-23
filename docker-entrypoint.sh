@@ -77,7 +77,7 @@ node --input-type=module -e '
   process.exit(1)
 '
 
-cd /app
+cd /app/apps/web
 
 # Next standalone listens privately; the gateway exposes :3000 and upgrades /_collab.
 export NEXT_INTERNAL_URL="${NEXT_INTERNAL_URL:-http://127.0.0.1:3001}"

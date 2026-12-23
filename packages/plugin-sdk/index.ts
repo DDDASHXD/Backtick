@@ -150,15 +150,7 @@ export type DocumentProps = Context & {
   manageable: boolean
   children?: ReactNode
 }
-export type HostUI = typeof import("@backticknotes/plugin-sdk/host-ui") & {
-  CollabPresence: ComponentType<{ local: Peer | null; peers: Peer[]; className?: string }>
-  ItemSharing: ComponentType<{ id: string; kind: "note" | "folder"; replaceLegacy?: () => Promise<void> }>
-  NoteCard: ComponentType<any>
-  ActionMenuItems: ComponentType<any>
-  ActionContextMenu: ComponentType<any>
-  copyAction: (label: string, value: () => string) => unknown
-  linkActions: (href: string, onNavigate?: () => void) => unknown[]
-}
+export type HostUI = typeof import("@backticknotes/plugin-sdk/host-ui")
 export type Client = Lifecycle &
   Events & {
     manifest: Manifest

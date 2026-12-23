@@ -7,4 +7,10 @@ uploads
 .env.*
 *.md
 !README.md
-runner/node_modules
+!apps/docs/**/*.md
+!apps/docs/**/*.mdx
+**/.turbo
+**/dist
+.pnpm-store
+apps/web/.next
+apps/docs/.next

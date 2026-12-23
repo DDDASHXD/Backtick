@@ -1,0 +1,35 @@
+---
+title: MCP and commands
+description: MCP endpoints, API tokens, and the shared action registry.
+---
+
+Backtick hosts a permission-scoped MCP server so ChatGPT, Cursor, Claude, Codex, and other MCP clients can use the same workspaces and notes as the signed-in user.
+
+## Endpoints
+
+| Path | Purpose |
+| --- | --- |
+| `POST/GET /api/mcp` | Streamable HTTP MCP. Requires `Authorization: Bearer`. |
+| `GET /.well-known/oauth-protected-resource` | OAuth resource metadata. |
+| `GET /.well-known/oauth-authorization-server` | Authorization server metadata. |
+| `GET /oauth/authorize` | Sign-in and consent with PKCE `S256`. |
+| `POST /oauth/token` | Authorization-code and refresh-token exchange. |
+
+Set `APP_URL` to the public HTTPS origin clients will use.
+
+## Auth
+
+- OAuth 2.1 for ChatGPT custom MCP / plugins. Scopes: `notes:read`, `notes:write`.
+- API tokens from **Settings → Developer**, prefix `bt_`, sent as `Authorization: Bearer bt_…`.
+
+## Tools
+
+`list_workspaces`, `list_folders`, `list_notes`, `search_notes`, `get_note`, `create_note`, `update_note`, `create_folder`, `trash_note`. Write tools require `notes:write`.
+
+## Local stdio
+
+`pnpm mcp` loads the repo-root `.env`, verifies `BACKTICK_API_TOKEN`, and serves the same tools over stdio.
+
+## Action registry
+
+The command palette, editor toolbar, menus, and keyboard listener share one action registry. Commands include new note, save, formatting, view modes, share, publish, and workspace navigation. See the repository `docs/actions.md` for the full command table.

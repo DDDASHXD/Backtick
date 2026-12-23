@@ -3,8 +3,9 @@ import ts from "typescript"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
+const appRoot = process.argv[2] || join(import.meta.dirname, "../../apps/web")
 const read = (file) =>
-  readFileSync(join(process.argv[2], "lib", file + ".ts"), "utf8")
+  readFileSync(join(appRoot, "lib", file + ".ts"), "utf8")
 const types = ["git-sync-types", "types", "actions/types"].map((file) => {
   const source = ts.createSourceFile(
     file + ".ts",
@@ -29,7 +30,7 @@ types.push(
     )
     .getText(patch),
 )
-const root = process.argv[2]
+const root = appRoot
 const config = ts.parseJsonConfigFileContent(
   ts.readConfigFile(join(root, "tsconfig.json"), ts.sys.readFile).config,
   ts.sys,

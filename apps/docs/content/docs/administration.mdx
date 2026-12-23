@@ -1,0 +1,22 @@
+---
+title: Administration
+description: First boot, accounts, registration, storage, and plugin management.
+---
+
+Public registration is off by default. An admin can enable it in **Admin → Settings**.
+
+- Zero users: every page redirects to `/setup`. That form creates the admin, a personal workspace, and a session.
+- After that, `/setup` redirects to `/sign-in`.
+- `/admin` loads the session from MongoDB and redirects non-admins home.
+
+There is no `ADMIN_PASSWORD`. The first boot creates the admin in the browser.
+
+An admin can create a user directly, create an account invite, or send an eligible existing account an invitation to accept the instance admin role. App admins are not members of every workspace and do not bypass note permissions.
+
+## Storage
+
+Under **Admin → Storage**, configure S3-compatible storage and the per-file upload limit. The connection test writes, reads, and deletes a small probe. Images are served through Backtick, so private notes and revoked share links keep their access rules.
+
+## Plugins
+
+Instance administrators install plugins from **Admin → Plugin store**. Packages are stored in the plugins volume. See [Plugins](/docs/plugins) for install, authoring, and recovery.

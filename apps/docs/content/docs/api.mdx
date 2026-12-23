@@ -1,0 +1,39 @@
+---
+title: REST API
+description: HTTP routes, note updates, uploads, sharing, and webhooks.
+---
+
+Backtick is a Next.js App Router app. Document updates use `PATCH`. Nothing uses `PUT`.
+
+## Session routes
+
+| Path | Who | What |
+| --- | --- | --- |
+| `/setup` | first boot | Create the admin. |
+| `/sign-in` | public | Email and password. |
+| `/w/[workspace]` | member | Root folder and library views. |
+| `/w/[workspace]/note/[noteId]` | member who can read | Editor or preview. |
+| `/s/[slug]` | share rules | Shared note. |
+| `/p/[site]` | public | Published folder site or standalone note. |
+
+## Notes
+
+`PATCH /api/notes/[noteId]` requires `revision` and at least one of `content`, `title`, `tags`, `share`, or `publication`. A revision mismatch returns `409`.
+
+New quick notes open as unsaved drafts. The first save is `POST /api/notes/[noteId]` with `{ workspace, content, title?, tags }`.
+
+## Uploads
+
+`POST /api/uploads` accepts multipart `file` (PNG, JPEG, GIF, or WebP). The response is `{ url: "/api/uploads/<id>" }`. Readers append a note, share, or publication context when fetching bytes.
+
+## Webhooks
+
+Workspace owners and admins can create signed webhooks. Backtick `POST`s a small JSON event with:
+
+| Header | Purpose |
+| --- | --- |
+| `X-Backtick-Event` | Event type |
+| `X-Backtick-Delivery` | Delivery id |
+| `X-Backtick-Signature` | `sha256=` HMAC-SHA256 of the raw body |
+
+The full HTTP reference lives in the repository `API.md`.
