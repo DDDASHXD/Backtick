@@ -19,6 +19,9 @@ test("plugin imports are the live Backtick UI exports", () => {
   assert.equal(ui.Input, Input)
   assert.equal(ui.DialogContent, DialogContent)
   assert.equal(ui.toast, toast)
+  assert.equal(typeof ui.DatePicker, "function")
+  assert.equal(typeof ui.Calendar, "function")
+  assert.equal(typeof ui.TimePicker, "function")
   assert.throws(
     () => clientModule('require("unknown")'),
     /Unknown external module/,

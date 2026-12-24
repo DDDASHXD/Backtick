@@ -1,13 +1,13 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import * as UI from "@/lib/plugins/host-ui"
+import * as React from "react";
+import * as UI from "@/lib/plugins/host-ui";
 
 export function Controls() {
-  const [layout, setLayout] = React.useState("grid")
-  const [pinned, pin] = React.useState(false)
-  const [message, setMessage] = React.useState("")
-  const [recipient, setRecipient] = React.useState(UI.emptyInviteRecipient)
+  const [layout, setLayout] = React.useState("grid");
+  const [pinned, pin] = React.useState(false);
+  const [message, setMessage] = React.useState("");
+  const [recipient, setRecipient] = React.useState(UI.emptyInviteRecipient);
   return (
     <UI.SettingsPage
       title="Controls"
@@ -18,7 +18,7 @@ export function Controls() {
           <UI.Select
             value={layout}
             onValueChange={(v) => {
-              if (v) setLayout(v)
+              if (v) setLayout(v);
             }}
           >
             <UI.SelectTrigger id="layout">
@@ -39,7 +39,7 @@ export function Controls() {
               aria-label="Layout"
               value={[layout]}
               onValueChange={([v]) => {
-                if (v) setLayout(v)
+                if (v) setLayout(v);
               }}
               variant="outline"
             >
@@ -93,8 +93,8 @@ export function Controls() {
                     label: "Reset",
                     separatorBefore: true,
                     onSelect: () => {
-                      setLayout("grid")
-                      pin(false)
+                      setLayout("grid");
+                      pin(false);
                     },
                   },
                 ]}
@@ -126,6 +126,7 @@ export function Controls() {
         <UI.SettingsRow title="Text area" htmlFor="body">
           <UI.Textarea id="body" placeholder="Plain text" />
         </UI.SettingsRow>
+        <DatePickers />
         <UI.SettingsRow
           title="Person picker"
           description="Search for Alex."
@@ -197,8 +198,96 @@ export function Controls() {
         </UI.ScrollArea>
       </UI.SettingsGroup>
     </UI.SettingsPage>
-  )
+  );
 }
+
+const DatePickers = () => {
+  const [date, setDate] = React.useState<Date | undefined>(
+    new Date(2026, 11, 24),
+  );
+  const [dateTime, setDateTime] = React.useState<Date | undefined>(
+    new Date(2026, 11, 24, 10, 14),
+  );
+  const [time, setTime] = React.useState<Date | undefined>(
+    new Date(2026, 11, 24, 10, 14),
+  );
+  const [range, setRange] = React.useState<UI.DateRange | undefined>({
+    from: new Date(2026, 11, 24),
+    to: new Date(2026, 11, 31),
+  });
+  return (
+    <>
+      <UI.SettingsRow
+        title="Date picker"
+        description="Choose a single day."
+        htmlFor="date-picker"
+      >
+        <UI.DatePicker
+          id="date-picker"
+          value={date ?? null}
+          onValueChange={setDate}
+        />
+      </UI.SettingsRow>
+      <UI.SettingsRow
+        title="Date and time"
+        description="The time columns sit to the right of the calendar."
+        htmlFor="date-time-picker"
+      >
+        <UI.DatePicker
+          id="date-time-picker"
+          mode="datetime"
+          value={dateTime ?? null}
+          onValueChange={setDateTime}
+        />
+      </UI.SettingsRow>
+      <UI.SettingsRow
+        title="Time picker"
+        description="Hours and minutes without a calendar."
+        htmlFor="time-picker"
+      >
+        <UI.DatePicker
+          id="time-picker"
+          mode="time"
+          value={time ?? null}
+          onValueChange={setTime}
+        />
+      </UI.SettingsRow>
+      <UI.SettingsRow
+        title="Date range"
+        description="Built from Calendar and Popover."
+      >
+        <UI.Popover>
+          <UI.PopoverTrigger
+            render={
+              <UI.Button
+                variant="outline"
+                className="min-w-56 justify-start font-normal"
+              />
+            }
+          >
+            <UI.Icon name="calendar" />
+            {range?.from
+              ? range.to
+                ? range.from.toLocaleDateString() +
+                  " – " +
+                  range.to.toLocaleDateString()
+                : range.from.toLocaleDateString()
+              : "Pick a date range"}
+          </UI.PopoverTrigger>
+          <UI.PopoverContent align="start" className="w-auto p-3">
+            <UI.Calendar
+              mode="range"
+              selected={range}
+              onSelect={setRange}
+              defaultMonth={range?.from}
+              weekStartsOn={1}
+            />
+          </UI.PopoverContent>
+        </UI.Popover>
+      </UI.SettingsRow>
+    </>
+  );
+};
 
 async function search(_: string | null, query: string) {
   return [{ id: "alex", name: "Alex Chen", email: "alex@example.com" }].filter(
@@ -206,5 +295,5 @@ async function search(_: string | null, query: string) {
       (person.name + " " + person.email)
         .toLowerCase()
         .includes(query.toLowerCase()),
-  )
+  );
 }

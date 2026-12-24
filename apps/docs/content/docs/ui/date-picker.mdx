@@ -1,0 +1,105 @@
+---
+title: Date picker
+description: Pick a date, a date and time, or a time with the shared Backtick picker.
+---
+
+`DatePicker` is the shared control for choosing a date, a date and time, or a time. It opens in the same black translucent, blurred popover as the other Backtick overlays.
+
+The app, docs, and plugins use the same component. Native plugins import it from `@backticknotes/plugin-sdk/host-ui`. The signed-in playground at `/ui?view=controls` has the same examples.
+
+## Import
+
+```tsx
+import { DatePicker } from "@backtick/ui/date-picker"
+```
+
+Plugins use the host export:
+
+```tsx
+import { DatePicker } from "@backticknotes/plugin-sdk/host-ui"
+```
+
+## Modes
+
+`mode` defaults to `"date"`. Use `"datetime"` to put hour and minute columns to the right of the calendar, or `"time"` to show only those columns.
+
+| Mode | Panel | Default close behavior |
+| --- | --- | --- |
+| `"date"` | Calendar | Closes after a day is chosen |
+| `"datetime"` | Calendar and time columns | Stays open so the time can be adjusted |
+| `"time"` | Time columns | Stays open so the time can be adjusted |
+
+<ComponentPreview name="date-picker" />
+<ComponentPreview name="date-time-picker" />
+<ComponentPreview name="time-picker" />
+
+```tsx
+const [date, setDate] = React.useState<Date>()
+const [when, setWhen] = React.useState<Date>()
+const [time, setTime] = React.useState<Date>()
+
+<DatePicker value={date ?? null} onValueChange={setDate} />
+<DatePicker mode="datetime" value={when ?? null} onValueChange={setWhen} />
+<DatePicker mode="time" value={time ?? null} onValueChange={setTime} />
+```
+
+Pass `value={null}` for a controlled empty field. `onValueChange` receives `undefined` after **Clear**.
+
+## Time options
+
+Hours use a 24-hour clock by default. Set `hourCycle={12}` to add AM and PM. `minuteStep` defaults to `1`. Weeks start on Monday unless `weekStartsOn` is set.
+
+```tsx
+<DatePicker mode="datetime" hourCycle={12} minuteStep={5} weekStartsOn={0} />
+```
+
+**Today** writes the current date, and the current time in datetime and time modes. **Clear** empties the value. Hide either action with `showToday={false}` or `showClear={false}`.
+
+## Calendar and range
+
+`Calendar` is the month grid on its own. Compose it with `Popover` for a range or another custom panel. `DatePickerPanel` is the inner date, datetime, or time panel without the trigger. `TimePicker` is the hour and minute columns.
+
+<ComponentPreview name="date-range" />
+
+```tsx
+import { Calendar, type DateRange } from "@backtick/ui/calendar"
+import { Button } from "@backtick/ui/button"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@backtick/ui/popover"
+
+const [range, setRange] = React.useState<DateRange>()
+
+<Popover>
+  <PopoverTrigger render={<Button variant="outline" />}>
+    Pick a date range
+  </PopoverTrigger>
+  <PopoverContent align="start" className="w-auto p-3">
+    <Calendar mode="range" selected={range} onSelect={setRange} weekStartsOn={1} />
+  </PopoverContent>
+</Popover>
+```
+
+`calendarProps` on `DatePicker` forwards DayPicker options such as `disabled`, `startMonth`, and `endMonth`.
+
+## Props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `mode` | `"date" \| "datetime" \| "time"` | `"date"` | Which panel to show |
+| `value` | `Date \| null` | | Controlled value. `null` is empty |
+| `defaultValue` | `Date` | | Uncontrolled initial value |
+| `onValueChange` | `(value: Date \| undefined) => void` | | Called when the value changes or is cleared |
+| `placeholder` | `string` | Mode-specific label | Trigger text when empty |
+| `hourCycle` | `12 \| 24` | `24` | Clock used by the time columns |
+| `minuteStep` | `number` | `1` | Minute increment |
+| `weekStartsOn` | `0` to `6` | `1` | First weekday, Sunday is `0` |
+| `closeOnSelect` | `boolean` | `true` in date mode | Close the popover after a change |
+| `showClear` | `boolean` | `true` | Show the Clear action |
+| `showToday` | `boolean` | `true` | Show the Today action |
+| `disabled` | `boolean` | `false` | Disable the trigger |
+| `calendarProps` | DayPicker props | | Extra calendar options |
+
+See the generated [`date-picker.d.ts`](/docs/ui/reference#date-pickerdts) and [`calendar.d.ts`](/docs/ui/reference#calendardts) declarations.

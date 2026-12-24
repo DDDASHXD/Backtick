@@ -1,4 +1,4 @@
 {
   "title": "Backtick UI",
-  "pages": ["index", "components", "reference"]
+  "pages": ["index", "components", "date-picker", "reference"]
 }

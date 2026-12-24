@@ -99,6 +99,7 @@ export default function Preferences() {
 | Actions | Pass the same `MenuAction[]` to `ActionContextMenu` and `CardMenu`. Use `ActionMenuItems` inside a custom dropdown. |
 | Settings | `SettingsPage`, `SettingsGroup`, `SettingsRow`, `SettingsSwitch`, `PreferenceOptions`, `PreferenceFooter` |
 | Dialogs | `Modal`, `ShareDialog`, `SharePublishDialog`, `SharePanel`, `PersonPicker`, `AccessSelect`, `MoveNoteDialog`, `Sheet` |
+| Dates and times | `DatePicker` (`mode` of `date`, `datetime`, or `time`), `DatePickerPanel`, `Calendar`, `TimePicker` |
 | Identity and theme | `IdentityAvatar`, `PersonOption`, `CollabPresence`, `Icon`, `icons` and the CSS variables in `/ui?view=theme` |
 
 For full-screen editors put the top bar and body inside `DocumentFrame`. The workspace variant activates the app shell's editor layout. Pass `workspace={false}` to all three on standalone shared pages. Use `leading` for the title or folder trail and top bar children for actions. Custom host views can use inline styles with theme variables or a scoped native client stylesheet. Backtick does not compile Tailwind utilities from plugin files.

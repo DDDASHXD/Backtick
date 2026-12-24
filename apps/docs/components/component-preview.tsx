@@ -41,6 +41,13 @@ import {
 } from "@backtick/ui/person-picker"
 import { FolderTrail } from "@backtick/ui/folder-trail"
 import type { FolderRecord } from "@backtick/shared/types"
+import { DatePicker } from "@backtick/ui/date-picker"
+import { Calendar, type DateRange } from "@backtick/ui/calendar"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@backtick/ui/popover"
 
 const PreviewFrame = ({
   title,
@@ -160,6 +167,67 @@ const TagFilterPreview = () => {
           : "No tag filter selected."}
       </p>
     </div>
+  )
+}
+
+const DatePickerPreview = ({
+  name,
+  mode,
+}: {
+  name: string
+  mode: "date" | "datetime" | "time"
+}) => {
+  const [value, setValue] = React.useState<Date | undefined>(
+    mode === "date" ? new Date(2026, 11, 24) : new Date(2026, 11, 24, 10, 14),
+  )
+  return (
+    <PreviewFrame title={name}>
+      <div className="w-full max-w-xs">
+        <DatePicker
+          mode={mode}
+          value={value ?? null}
+          onValueChange={setValue}
+        />
+      </div>
+    </PreviewFrame>
+  )
+}
+
+const DateRangePreview = () => {
+  const [range, setRange] = React.useState<DateRange | undefined>({
+    from: new Date(2026, 11, 24),
+    to: new Date(2026, 11, 31),
+  })
+  return (
+    <PreviewFrame title="Date range">
+      <Popover>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="outline"
+              className="min-w-56 justify-start font-normal"
+            />
+          }
+        >
+          {range?.from
+            ? range.to
+              ? range.from.toLocaleDateString() +
+                " – " +
+                range.to.toLocaleDateString()
+              : range.from.toLocaleDateString()
+            : "Pick a date range"}
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-auto p-3">
+          <Calendar
+            mode="range"
+            selected={range}
+            onSelect={setRange}
+            defaultMonth={range?.from}
+            weekStartsOn={1}
+          />
+        </PopoverContent>
+      </Popover>
+    </PreviewFrame>
   )
 }
 
@@ -303,6 +371,13 @@ export const ComponentPreview = ({ name }: { name: string }) => {
   if (name === "note-tags") return <NoteTagsPreview />
   if (name === "tag-filter") return <TagFilterPreview />
   if (name === "person-picker") return <PersonPickerPreview />
+  if (name === "date-picker")
+    return <DatePickerPreview name="DatePicker" mode="date" />
+  if (name === "date-time-picker")
+    return <DatePickerPreview name="Date and time" mode="datetime" />
+  if (name === "time-picker")
+    return <DatePickerPreview name="TimePicker" mode="time" />
+  if (name === "date-range") return <DateRangePreview />
   if (name === "folder-trail") {
     return (
       <PreviewFrame title="FolderTrail">

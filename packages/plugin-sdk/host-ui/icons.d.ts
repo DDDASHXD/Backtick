@@ -19,6 +19,11 @@ export declare const icons: {
     }][] | readonly (readonly [string, {
         readonly [key: string]: string | number;
     }])[];
+    calendar: [string, {
+        [key: string]: string | number;
+    }][] | readonly (readonly [string, {
+        readonly [key: string]: string | number;
+    }])[];
     close: [string, {
         [key: string]: string | number;
     }][] | readonly (readonly [string, {
