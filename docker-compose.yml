@@ -27,7 +27,7 @@ services:
 
   app:
     stop_grace_period: 45s
-    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.24}
+    image: ghcr.io/dddashxd/backtick:${BACKTICK_VERSION:-0.0.25}
     pull_policy: ${BACKTICK_PULL_POLICY:-missing}
     expose:
       - "3000"
@@ -51,6 +51,9 @@ services:
       PLUGIN_OFFLINE: ${PLUGIN_OFFLINE:-false}
       PLUGIN_ALLOWED_ENDPOINT: ${PLUGIN_ALLOWED_ENDPOINT:-}
       BACKTICK_SAFE_MODE: ${BACKTICK_SAFE_MODE:-false}
+      BACKTICK_VERSION: ${BACKTICK_VERSION:-0.0.25}
+      BACKTICK_TELEMETRY: ${BACKTICK_TELEMETRY:-}
+      BACKTICK_STATS_URL: ${BACKTICK_STATS_URL:-}
       UPLOAD_DIR: /data/uploads
       COLLAB_PATH: ${COLLAB_PATH:-/_collab}
       COLLAB_PORT: "1234"

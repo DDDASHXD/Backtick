@@ -9,6 +9,7 @@ import {
   invites,
   isRegistrationAllowed,
   memberships,
+  readInstanceStatsState,
   notes,
   oid,
   openInvites,
@@ -257,7 +258,7 @@ export const getMembers = async (slug: string) => {
 export const getAdminOverview = async () => {
   const user = await getRenderUser()
   if (!user || user.role !== "admin") return null
-  const [userCount, workspaceCount, noteCount, publishedCount, siteCount, commentCount, registrationAllowed] =
+  const [userCount, workspaceCount, noteCount, publishedCount, siteCount, commentCount, registrationAllowed, stats] =
     await Promise.all([
       (await users()).countDocuments(),
       (await workspaces()).countDocuments(),
@@ -273,6 +274,7 @@ export const getAdminOverview = async () => {
       }),
       (await comments()).countDocuments(),
       isRegistrationAllowed(),
+      readInstanceStatsState(),
     ])
   return {
     counts: {
@@ -284,6 +286,10 @@ export const getAdminOverview = async () => {
       comments: commentCount,
     },
     registrationAllowed,
+    telemetryAllowed: stats.telemetryAllowed !== false,
+    telemetryLocked: ["0", "false", "off", "no"].includes(
+      process.env.BACKTICK_TELEMETRY?.trim().toLowerCase() ?? "",
+    ),
   }
 }
 

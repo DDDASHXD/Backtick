@@ -12,12 +12,14 @@ Copy `.env.example` to `.env` at the repository root.
 | `MONGODB_URI` | MongoDB connection string for non-Docker development. |
 | `MEILI_HOST` | Meilisearch address. |
 | `MEILI_MASTER_KEY` | Optional server-side key override, at least 16 bytes. |
-| `BACKTICK_VERSION` | Image tag. Default `0.0.24`. |
+| `BACKTICK_VERSION` | Image tag. Default `0.0.25`. |
 | `BACKTICK_PULL_POLICY` | Compose image policy. Default `missing`. Use `always` to pull the tag on every start. |
 | `BACKTICK_PORT` | Host port. Default `3000`. |
 | `TZ` | Container timezone. Default `UTC`. |
 | `UPLOAD_DIR` | Local image files. Docker production uses `/data/uploads`. |
 | `PLUGIN_DIR` | Installed plugin packages. Docker production uses `/data/plugins`. |
+| `BACKTICK_TELEMETRY` | Set to `false` to opt out of anonymous instance statistics. |
+| `BACKTICK_STATS_URL` | Optional collector origin for instance heartbeats. |
 
 ## Email
 
@@ -38,3 +40,9 @@ Optional GitHub OAuth settings are `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, a
 ## Plugins
 
 Set `BACKTICK_SAFE_MODE=true` and recreate the containers to start with plugins disabled. `PLUGIN_OFFLINE=true` disconnects catalog access.
+
+## Anonymous statistics
+
+Production instances send a random instance ID and the Backtick version every few days. An admin can turn this off under **Admin → Overview**. The payload does not include notes, accounts, or the instance URL. Local development and `localhost` stay opted out unless `BACKTICK_TELEMETRY=true`.
+
+The official collector writes those heartbeats to the project NocoDB table. `NOCODB_URL`, `NOCODB_TOKEN`, `NOCODB_TABLE_ID`, and `NOCODB_BASE_ID` belong only on that collector deployment. Self-hosters do not set them.

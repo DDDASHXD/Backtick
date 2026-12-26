@@ -51,6 +51,9 @@ type InstanceSettingsDoc = {
   experimentals?: Partial<Experimentals>
   github?: SavedGithubOAuth
   imageUploadLimitMb?: number
+  instanceId?: string
+  telemetryAllowed?: boolean
+  lastHeartbeatAt?: Date
   /** One-shot: old owner/owner notes opened to workspace members. */
   workspaceMemberNoteAccessAt?: Date
 }
@@ -548,6 +551,44 @@ export const writeRegistrationAllowed = async (registrationAllowed: boolean) => 
     { _id: "instance" },
     { $set: { registrationAllowed } },
     { upsert: true }
+  )
+}
+
+export const readInstanceStatsState = async () => {
+  const settings = await (await instanceSettings()).findOne(
+    { _id: "instance" },
+    { projection: { instanceId: 1, telemetryAllowed: 1, lastHeartbeatAt: 1 } },
+  )
+  return {
+    instanceId: settings?.instanceId,
+    telemetryAllowed: settings?.telemetryAllowed,
+    lastHeartbeatAt: settings?.lastHeartbeatAt,
+  }
+}
+
+export const ensureInstanceId = async (createId: () => string) => {
+  const instanceId = createId()
+  const settings = await (await instanceSettings()).findOneAndUpdate(
+    { _id: "instance" },
+    [{ $set: { instanceId: { $ifNull: ["$instanceId", instanceId] } } }],
+    { upsert: true, returnDocument: "after" },
+  )
+  return settings?.instanceId || instanceId
+}
+
+export const writeTelemetryAllowed = async (telemetryAllowed: boolean) => {
+  await (await instanceSettings()).updateOne(
+    { _id: "instance" },
+    { $set: { telemetryAllowed } },
+    { upsert: true },
+  )
+}
+
+export const writeInstanceHeartbeatAt = async (lastHeartbeatAt: Date) => {
+  await (await instanceSettings()).updateOne(
+    { _id: "instance" },
+    { $set: { lastHeartbeatAt } },
+    { upsert: true },
   )
 }
 

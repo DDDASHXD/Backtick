@@ -11,6 +11,8 @@ docker compose up -d
 
 Set `APP_URL` when people open Backtick on a public domain. The Compose file exposes container port 3000 so a reverse proxy can reach the app. `docker-compose.override.yml` publishes that port on the host for local use.
 
+Anonymous instance statistics are optional. Turn them off in **Admin → Overview**, or set `BACKTICK_TELEMETRY=false`.
+
 ## Search
 
 Both Compose setups configure `http://meilisearch:7700` and wait for a healthy service. The search port stays private. Meilisearch stores searchable note text, titles, and tags. Protect its data volume like the MongoDB volume.

@@ -110,7 +110,7 @@ Database name comes from `MONGODB_URI` (`whackmd` in the compose files). Indexes
 
 `users`: `name`, `email` (unique), `emailUnverified` (true for self-registered accounts), `passwordHash`, `role`, `disabled`, `createdAt`, and an optional private S3 `avatar` reference.
 
-`settings`: singleton with `_id: "instance"`, `registrationAllowed` (defaults to false when missing), optional S3 `storage` settings, `storageArchive` for removed S3 destinations still used by existing images (both store encrypted credentials), and optional `imageUploadLimitMb` (defaults to 5).
+`settings`: singleton with `_id: "instance"`, `registrationAllowed` (defaults to false when missing), optional S3 `storage` settings, `storageArchive` for removed S3 destinations still used by existing images (both store encrypted credentials), optional `imageUploadLimitMb` (defaults to 5), a permanent `instanceId`, `telemetryAllowed` (defaults to true when missing), and `lastHeartbeatAt`.
 
 `sessions`: `userId`, `expiresAt`, `createdAt`.
 
@@ -175,7 +175,9 @@ Share and publication discussions have separate switches and threads. Anyone who
 | `/settings/editor` | session | Markdown source theme, font size, and writing options. |
 | `/settings/behaviour` | session | Choose the default view for editable notes. |
 | `/notifications` | session | Private inbox, read state, and invitation actions. |
-| `/admin` | app admin | Counts, registration setting, create user, instance invites, role, disable. |
+| `/admin` | app admin | Counts, registration setting, anonymous statistics opt-out, create user, instance invites, role, disable. |
+| `GET /api/instance-stats` | public on the collector | `{ count }` of instances with a heartbeat in the last 7 days. |
+| `POST /api/instance-stats` | public on the collector | Accepts `{ instanceId, version }` and upserts the NocoDB row. |
 | `/s/[slug]` | share rules | Shared note. The saved mode sets the default; Edit is only offered on an Edit link to a signed-in user with write access. |
 | `/p/[site]` | public | Published folder site, or a standalone published note. |
 | `/p/[site]/[...path]` | public | Nested folder listing or published page. |

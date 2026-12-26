@@ -11,6 +11,7 @@ import {
   adminInviteFor,
   adminSetDisabledFor,
   adminSetRegistrationAllowed,
+  adminSetTelemetryAllowed,
   adminSetRoleFor,
   createFolderFor,
   createNoteFor,
@@ -231,6 +232,9 @@ export const removeComment = async (commentId: string, context: CommentContext) 
 
 export const setRegistrationAllowed = async (allowed: boolean) =>
   adminSetRegistrationAllowed(allowed)
+
+export const setTelemetryAllowed = async (allowed: boolean) =>
+  adminSetTelemetryAllowed(allowed)
 
 export const createManagedUser = async (formData: FormData) =>
   adminCreateAccount({

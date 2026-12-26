@@ -5,6 +5,8 @@ description: First boot, accounts, registration, storage, and plugin management.
 
 Public registration is off by default. An admin can enable it in **Admin → Settings**.
 
+Anonymous instance statistics are on by default. **Admin → Overview** can turn them off. Each instance keeps a permanent random ID and sends that ID plus the Backtick version.
+
 - Zero users: every page redirects to `/setup`. That form creates the admin, a personal workspace, and a session.
 - After that, `/setup` redirects to `/sign-in`.
 - `/admin` loads the session from MongoDB and redirects non-admins home.

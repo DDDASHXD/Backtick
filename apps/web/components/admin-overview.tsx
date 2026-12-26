@@ -8,7 +8,7 @@ import {
   SettingsPage,
   SettingsSwitch,
 } from "@/components/settings-layout"
-import { setRegistrationAllowed } from "@/lib/server/mutations"
+import { setRegistrationAllowed, setTelemetryAllowed } from "@/lib/server/mutations"
 
 export type AdminCounts = {
   users: number
@@ -22,15 +22,17 @@ export type AdminCounts = {
 export const AdminOverview = ({
   counts,
   registrationAllowed,
+  telemetryAllowed,
+  telemetryLocked,
 }: {
   counts: AdminCounts
   registrationAllowed: boolean
+  telemetryAllowed: boolean
+  telemetryLocked: boolean
 }) => {
   const [allowed, setAllowed] = React.useState(registrationAllowed)
+  const [telemetry, setTelemetry] = React.useState(telemetryAllowed)
   const [pending, startTransition] = React.useTransition()
-  React.useEffect(() => {
-    setAllowed(registrationAllowed)
-  }, [registrationAllowed])
   const cards = [
     ["Users", counts.users],
     ["Workspaces", counts.workspaces],
@@ -80,6 +82,34 @@ export const AdminOverview = ({
                 setAllowed(previous)
                 toast.error(
                   "Could not save the registration setting. Try again."
+                )
+              }
+            })
+          }}
+        />
+      </SettingsGroup>
+      <SettingsGroup title="Anonymous statistics">
+        <SettingsSwitch
+          title="Share anonymous instance statistics"
+          description="Send a random instance ID and Backtick version so active installations can be counted. Notes, accounts, and URLs are never sent."
+          id="telemetry-allowed"
+          checked={telemetryLocked ? false : telemetry}
+          disabled={pending || telemetryLocked}
+          onCheckedChange={(checked) => {
+            const previous = telemetry
+            setTelemetry(checked)
+            startTransition(async () => {
+              try {
+                const result = await setTelemetryAllowed(checked)
+                if (!result.ok) {
+                  setTelemetry(previous)
+                  toast.error(result.error)
+                  return
+                }
+              } catch {
+                setTelemetry(previous)
+                toast.error(
+                  "Could not save the statistics setting. Try again."
                 )
               }
             })

@@ -1879,6 +1879,22 @@ export const adminSetRegistrationAllowed = async (allowed: boolean) => {
   return { ok: true as const }
 }
 
+export const adminSetTelemetryAllowed = async (allowed: boolean) => {
+  const admin = await requireAdmin()
+  if (!admin.ok) return admin
+  if (typeof allowed !== "boolean") return fail("Invalid statistics setting.")
+  if (
+    ["0", "false", "off", "no"].includes(
+      process.env.BACKTICK_TELEMETRY?.trim().toLowerCase() ?? "",
+    )
+  )
+    return fail("Statistics are disabled by BACKTICK_TELEMETRY.")
+  const { setTelemetryAllowed } = await import("@/lib/server/instance-stats")
+  await setTelemetryAllowed(allowed)
+  refresh()
+  return { ok: true as const }
+}
+
 export const adminCreateAccount = async (input: {
   name: string
   email: string

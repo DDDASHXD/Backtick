@@ -7,5 +7,7 @@ export async function register() {
     if (!process.env.BACKTICK_PREPARED) await prepare()
     const ready = await initialize("web")
     await ready?.()
+    const { startInstanceStats } = await import("./lib/server/instance-stats")
+    startInstanceStats()
   }
 }

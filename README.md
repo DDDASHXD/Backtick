@@ -49,13 +49,13 @@ docker compose -f docker-compose.yml -f docker-compose.override.yml -f docker-co
 | --- | --- |
 | `APP_URL` | Public origin, such as `https://notes.example.com`. Defaults to `http://localhost:3000`. |
 | `SESSION_SECRET` | Signs session cookies. Generated on first start when unset. |
-| `BACKTICK_VERSION` | Image tag. Default `0.0.24`. |
+| `BACKTICK_VERSION` | Image tag. Default `0.0.25`. |
 | `BACKTICK_PULL_POLICY` | Compose image policy. Default `missing`. Use `always` to pull the tag on every start. |
 | `MEILI_MASTER_KEY` | Optional server-side key override, at least 16 bytes. Both Compose setups generate a persistent key by default. |
 | `BACKTICK_PORT` | Host port. Default `3000`. |
 | `TZ` | Container timezone. Default `UTC`. |
 
-Optional SMTP, S3, GitHub OAuth, and Web Push settings are listed in [`.env.example`](.env.example).
+Optional SMTP, S3, GitHub OAuth, Web Push, and anonymous statistics settings are listed in [`.env.example`](.env.example). An admin can also opt out of statistics under **Admin → Overview**.
 
 ### Search
 
